@@ -9,7 +9,7 @@ import './social.css';
 import './clarity.css';
 import { BackgroundMusic } from './music.js';
 import { RoomSocial } from './room-social.js';
-import { TrumpReveal, renderTrumpDisplay, layoutTrumpDisplay } from './trump-display.js';
+import { TrumpReveal, renderTrumpDisplay } from './trump-display.js';
 import { validateName } from './player-names.js';
 import './variants.css';
 import { createPresence } from './presence.js';
@@ -40,7 +40,9 @@ import { turnStatus } from './turn-status.js';
 import { uuidV4 } from './uuid.js';
 import { backendId, backendStorage, isDomestic, gameLobbyURL, invitationURL, parseRoomCode, publicRoomCode, readInvitation, runtimeConfig } from './backend-entry.js';
 import './game-navigation.css';
-import { copyInvitation } from './share-link.js';
+import { copyShareValue } from './share-link.js';
+import { restoreDialogFocus } from './dialog.js';
+import { actionableTurn, nextTurnCue } from './turn-cue.js';
 import { readNickname, saveNickname } from './nickname-preference.js';
 import { ScoreBubbles } from './score-bubbles.js';
 import './score-bubbles.css';
@@ -151,7 +153,7 @@ const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
 const app = $('#app');
 let transport, game, state, isHost = false, practice = false, room = '', me = '', identities = {};
 let spectating = false;
-let botTimer, status = '', busy = false, rulesOpen = false, lobbyReturnOpen = false, networkReady = false;
+let botTimer, status = '', busy = false, rulesOpen = false, networkReady = false;
 let preferredBotDifficulty = 'smart';
 let lobbyPanelRoom = '', lobbyPanel = 'players', lobbyPanelScroll = {players:0,rules:0};
 let roomEpoch = 0;
@@ -161,14 +163,17 @@ let settingsOpen = false, turnTimer, serverClockOffset = 0;
 let joinOpen = new URLSearchParams(location.search).has('room');
 let joinDraft = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
+let confirmation = null, continuationMinimized = false, lobbyNavigationPending = false;
+let rulesTrigger = null, turnAudio = null, pendingTurnArrival = false, turnArrivalAt = null;
+const modalIsOpen = () => !!document.querySelector('dialog[open], #share-link-dialog');
 const handMotion = new HandMotion(showHoveredCard, {retainNodes:false});
 const tableMotion = new TableMotion();
 const trumpReveal = new TrumpReveal();
 const scoreBubbles = new ScoreBubbles();
 const qualityHint = new GraphicsQualityHint({
   canShow: () => !!tableScene && !tableScene.low && !sceneFailed && !document.hidden && document.hasFocus()
-    && state?.phase === 'play' && !state.lifecycle?.paused && !state.lifecycle?.reconnecting
-    && (practice || networkReady) && !menuOpen && !scoresOpen && !rulesOpen && !lobbyReturnOpen && !settingsOpen
+    && state?.phase === 'play' && !state.lifecycle?.paused && !state.lifecycle?.reconnecting && !state.lifecycle?.continuationVote
+    && (practice || networkReady) && !menuOpen && !scoresOpen && !rulesOpen && !confirmation && !settingsOpen && !modalIsOpen()
     && !state.foresightActive && !tableMotion.isAnimating()
     && (spectating || state.players[state.turn]?.id !== me),
   lower: () => { if (tableScene) { tableScene.setLow(true); updateGraphicsButton(); } },
@@ -189,7 +194,7 @@ document.addEventListener('pointermove', event => {
 document.addEventListener('pointercancel', () => { if (selectionPointer) selectionPointer.dragged = true; }, {capture:true, passive:true});
 // Capture before a control's handler can redraw the hand and detach its target.
 document.addEventListener('click', event => {
-  if (!selectedCard || pendingPlay || event.button !== 0 || selectionPointer?.dragged) return;
+  if (!selectedCard || pendingPlay || modalIsOpen() || event.button !== 0 || selectionPointer?.dragged) return;
   if (!(event.target instanceof Element) || event.target.closest('button,a,input,select,textarea,summary,label,dialog,[role="dialog"],[role="button"],[contenteditable="true"],#table-menu-panel,#table-score-panel,#room-chat,#rename-panel,.settings-content,.settlement-details-body')) return;
   selectedCard = null; refreshSelection();
 }, true);
@@ -223,7 +228,7 @@ function notify(message) {
   const joinStatus = $('#join-status'); if (joinStatus) joinStatus.textContent = message;
   // Recoverability is shown by the permanent room controls; this acknowledgement
   // must not sit over a seat for the rest of a round.
-  if (message && /^(已恢复|已回到|已加入|房间已准备|邀请链接已复制)/.test(message)) noticeTimer=setTimeout(()=>{
+  if (message && /^(已恢复|已回到|已加入|房间已准备|已复制邀请链接|已复制房间码)/.test(message)) noticeTimer=setTimeout(()=>{
     if(status===message) { status='';const current=$('#notice');if(current)current.textContent=''; }
   },3000);
 }
@@ -245,18 +250,20 @@ function cardLabel(c) {
 function uiModel(returnRooms = []) {
   return {
     state, me, domestic, practice, spectating, isHost, networkReady, room,
-    publicCode: room ? publicRoomCode(room) : '', invitation: !room || practice ? '' : invitationURL(room, spectating),
+    publicCode: room && !practice ? publicRoomCode(room) : '', invitation: !room || practice ? '' : invitationURL(room, spectating),
     lobbyURL: gameLobbyURL(), nickname, busy, joinOpen, joinDraft,
     roomInput: roomFromURL || storedRoom,
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
     lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard,
     handExpanded, handCollapsed, handSort, foresightSort, pendingPlay: !!pendingPlay,
     pendingSettlement: !!pendingSettlement, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
-    lobbyReturnText: lobbyReturnOpen && state ? roomDepartureText() : null,
+    confirmation, continuationMinimized,
     turnSound, renderEpoch: ++renderEpoch, cardTiming: id => tableMotion.timing(id),
   };
 }
 function render() {
+  const joinedFromDialog = state && joinOpen && !!$('#room-input');
+  const voteEnded = !state?.lifecycle?.continuationVote && !!document.activeElement?.closest('.continuation-panel, #continue-resume');
   // Entry dialogs must not reappear when a completed room later returns home.
   if (state) joinOpen = false;
   qualityHint.refresh();
@@ -267,7 +274,7 @@ function render() {
   if (previousLobby) lobbyPanelScroll[previousLobby.dataset.activePanel] = previousLobby.scrollTop;
   const tableKey = tableViewKey(state, [roomEpoch,me,isHost,practice,spectating,networkReady,!!pendingSettlement]);
   if (tableKey && tableKey === renderedTableKey && $('.table')) {
-    updateSocialRegions(); refreshSelection(); scoreBubbles.mount(app); htmlFrame.request();
+    updateSocialRegions(); refreshSelection(); scoreBubbles.mount(app); htmlFrame.request(); showTurnArrival();
     return;
   }
   renderedTableKey = tableKey; hoveredCard = null;
@@ -305,6 +312,7 @@ function render() {
     if (!joinOpen) $('#cancel-connect')?.addEventListener('click', () => leaveRoom());
     if (domestic) $('#random-nickname').onclick = () => { selectedNicknameId = randomNicknameId(); nickname = nicknameFromId(selectedNicknameId); persistName(); render(); };
     else $('#nickname').oninput = e => { nickname = e.target.value; automaticName = false; persistName(); };
+    if (voteEnded) restoreDialogFocus('#create', '[data-lobby-navigation]');
     return;
   }
   const p = state.players.find(p => p.id === me);
@@ -317,8 +325,6 @@ function render() {
   if (pendingPlay && (!p?.hand?.some(c=>c.id===pendingPlay.id) || pendingPlay.context!==pendingContext())) pendingPlay=null;
   if (!p?.hand?.some(c => c.id === selectedCard)) selectedCard = null;
   const oldHand = $('.hand'); if (oldHand && oldHand.offsetParent!==null) { if (oldHand.classList.contains('hand-grid')) gridScroll = oldHand.scrollTop; else handScroll = oldHand.scrollLeft; }
-  const myTurn = !spectating && state.players[state.turn]?.id === me;
-  const hostName = state.players[0]?.name;
   const invitation = practice ? '' : invitationURL(room, spectating);
   if (state.phase === 'lobby' && lobbyPanelRoom !== `${backendId()}:${room}:${me}`) {
     lobbyPanelRoom = `${backendId()}:${room}:${me}`;
@@ -341,16 +347,19 @@ function render() {
   const updatedLedger = $('.score-ledger .history-scroll');
   if (updatedLedger) { updatedLedger.scrollLeft = scoreScroll.left; updatedLedger.scrollTop = scoreScroll.row; }
   handMotion.attach($('.hand'),previousHand,selectedCard);
-  $('#invite')?.addEventListener('click', async () => {
-    if (await copyInvitation(invitation)) notify('邀请链接已复制，发给朋友吧。');
+  $('#invite')?.addEventListener('click', async event => {
+    if (await copyShareValue(invitation, {trigger:event.currentTarget, fallback:'#invite'})) notify('已复制邀请链接');
+  });
+  $('#room-code-chip')?.addEventListener('click', async event => {
+    if (await copyShareValue(publicRoomCode(room), {name:'房间码', trigger:event.currentTarget, fallback:'#room-code-chip'})) notify('已复制房间码');
   });
   $('#leave').onclick = requestLeave;
   $('#room-pause')?.addEventListener('click', () => roomControl(state.lifecycle?.paused ? 'resume' : 'pause'));
-  const dissolve = () => { if (confirm('解散后所有成员会收到通知，旧链接无法恢复。确定解散房间？')) { if (practice) { localStore.removeItem(PRACTICE_SAVE_KEY); leaveRoom('练习已解散。', false, false); } else roomControl('dissolve'); } };
-  $('#room-dissolve')?.addEventListener('click', dissolve);
-  $('#finished-dissolve')?.addEventListener('click', dissolve);
-  $('#continue-yes')?.addEventListener('click', () => roomControl('continuationVote', {accept:true}));
-  $('#continue-no')?.addEventListener('click', () => roomControl('continuationVote', {accept:false}));
+  $('#room-dissolve')?.addEventListener('click', requestDissolve);
+  $('#finished-dissolve')?.addEventListener('click', requestDissolve);
+  bindContinuationModal();
+  if (joinedFromDialog || voteEnded) restoreDialogFocus('#room-code-chip', '#table-menu', '[data-lobby-navigation]');
+  showTurnArrival();
   $('#confirm-results')?.addEventListener('click', () => submitSettlement('confirmResults'));
   bindHand();
   refreshForesightSort();
@@ -416,7 +425,7 @@ function bindCommon() {
     if (ownPlayer) { if (domestic) selectedNicknameId = ownPlayer.nicknameId; nickname = ownPlayer.name; automaticName = !!ownPlayer.automaticName; persistName(); }
     const table = $('.table');
     if (table) renderTrumpDisplay(table, state);
-    if ((!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.continuationVote) {
+    if ((!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) {
       document.querySelectorAll('#start, #rules-form input, #addbot, [data-remove], [data-bid], [data-trump], #confirm-play, #next, #rematch').forEach(control => { control.disabled = true; });
     }
     // Social controls survive render(), so they must also be re-enabled after recovery.
@@ -432,7 +441,7 @@ function bindCommon() {
   social.positionNotices?.();
   layoutSchedule.request({force:true});
   tableLayoutObserver.disconnect();
-  const observed = '.table,.own-status,.action-panel,.hand-section,.concealed-hand' + (state?.foresightActive ? ',.opponents .player,.foresight-heading,.trump-display' : '');
+  const observed = '.table,.own-status,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.game-room-controls' + (state?.foresightActive ? ',.opponents .player,.foresight-heading,.trump-display' : '');
   document.querySelectorAll(observed).forEach(node=>tableLayoutObserver.observe(node));
   syncScene(); updateGraphicsButton();
   if (trumpReveal.effect && !trumpReveal.root) layoutSchedule.flush();
@@ -445,15 +454,15 @@ function bindCommon() {
   trumpReveal.mount($('.table'), deckRect);
   cacheHTMLCards();
   decorateHand(); scoreBubbles.mount(app);
-  $('#rules').onclick = () => setRulesOpen(true);
+  $('#rules').onclick = event => setRulesOpen(true, event.currentTarget);
   if (rulesOpen) bindRulesModal();
-  if (lobbyReturnOpen) bindLobbyReturnModal();
+  if (confirmation) bindRoomConfirmation();
 }
 function bindJoinModal() {
   const close = $('#close-join'); if (!close) return;
-  const panel = close.closest('.modal'), input = $('#room-input');
-  close.onclick = () => setJoinOpen(false);
-  close.closest('.modal-backdrop').onclick = event => { if (event.target === event.currentTarget) setJoinOpen(false); };
+  const dialog = close.closest('dialog'), input = $('#room-input');
+  close.onclick = () => dialog.close();
+  dialog.onclose = () => { if (close.isConnected) setJoinOpen(false); };
   input.oninput = event => { joinDraft = event.target.value; };
   $('#join-form').onsubmit = event => {
     event.preventDefault();
@@ -462,14 +471,7 @@ function bindJoinModal() {
     launch(false);
   };
   const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
-  panel.onkeydown = event => {
-    if (event.key === 'Escape') { event.preventDefault(); setJoinOpen(false); return; }
-    if (event.key !== 'Tab') return;
-    const controls = [...panel.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
-    const edge = event.shiftKey ? controls[0] : controls.at(-1);
-    if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? controls.at(-1) : controls[0]).focus(); }
-  };
-  if (!panel.contains(document.activeElement)) (busy ? close : input).focus({preventScroll:true});
+  if (dialog.open && !dialog.contains(document.activeElement)) restoreDialogFocus(input, close);
 }
 function setJoinOpen(open, restoreFocus = true) {
   if (open && (state || busy)) return;
@@ -483,28 +485,23 @@ function setJoinOpen(open, restoreFocus = true) {
   if (open) bindJoinModal();
   else {
     const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
-    if (restoreFocus) (busy ? cancel : $('#join-menu'))?.focus({preventScroll:true});
+    if (restoreFocus) restoreDialogFocus(busy ? cancel : '#join-menu', '[data-lobby-navigation]');
   }
 }
 function bindRulesModal() {
   const close = $('#close-rules'); if (!close) return;
-  close.onclick = () => setRulesOpen(false);
-  close.closest('.modal-backdrop').onclick = event => { if (event.target === event.currentTarget) setRulesOpen(false); };
-  close.closest('.modal').onkeydown = event => {
-    if (event.key !== 'Tab') return;
-    const controls = [...event.currentTarget.querySelectorAll('button,a[href]')];
-    const edge = event.shiftKey ? controls[0] : controls.at(-1);
-    if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? controls.at(-1) : controls[0]).focus(); }
-  };
+  const dialog = close.closest('dialog');
+  close.onclick = () => dialog.close();
+  dialog.onclose = () => { if (close.isConnected) setRulesOpen(false); };
 }
-function setRulesOpen(open) {
+function setRulesOpen(open, trigger) {
   if (open && !state && joinOpen) setJoinOpen(false, false);
-  if (open) floatingLayers.closeOthers(null);
+  if (open) rulesTrigger = trigger;
   rulesOpen = open; updateUIDraft({rulesOpen});
-  if (open) { bindRulesModal(); $('#close-rules').focus(); }
+  if (open) bindRulesModal();
   else {
-    const trigger = $('#rules')?.getClientRects().length ? $('#rules') : $('#table-menu') || $('#quick-settings > summary');
-    trigger?.focus({preventScroll:true});
+    restoreDialogFocus(rulesTrigger, '#rules', '#table-menu', '#quick-settings > summary', '[data-lobby-navigation]');
+    rulesTrigger = null;
   }
 }
 function updateSocialRegions() {
@@ -636,7 +633,6 @@ function closeScores(restoreFocus = false) {
     (source || $('#table-scores'))?.focus({preventScroll:true});
   }
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && rulesOpen) setRulesOpen(false); });
 function saveName() {
   if (domestic) { nickname = nicknameFromId(selectedNicknameId); persistName(); return !!nickname; }
   try {
@@ -670,89 +666,146 @@ function persistRoom() {
   else saveRoomRecovery(localStore,{room,me,token,role:saved.role});
   if (!saveRoomSession(sessionStore, saved)) notify('浏览器存储不可用，刷新后可能无法恢复牌局。');
 }
+function persistPracticeDeparture(now = Date.now()) {
+  const saved = {role:'practice', room, me, game, identities, collection:practiceCollection,
+    paused:practicePaused, remainingMs:practicePaused ? practiceRemaining : Number.isFinite(game.turnDeadline) ? Math.max(0, game.turnDeadline - now) : null,
+    leftAt:now};
+  savePractice(localStore, saved, now, true);
+  saveRoomSession(sessionStore, saved);
+}
+
 function stopRoomTransport() {
   roomEpoch++;
-  trumpReveal.finish();
-  scoreBubbles.finish();
   const previous = transport;
   transport = null;
   clearTimeout(botTimer); clearTimeout(turnTimer);
   previous?.stop();
 }
 
-function leaveRoom(message = '', announce = true, keep = true) {
-  if (announce && !practice) transport?.send({type:'leave'});
-  if (practice && keep && game) {
-    const saved = {role:'practice',room,me,game,identities,collection:practiceCollection,paused:practicePaused,remainingMs:practicePaused ? practiceRemaining : Math.max(0,game.turnDeadline-Date.now()),leftAt:Date.now()};
-    savePractice(localStore,saved,Date.now(),true);saveRoomSession(sessionStore,saved);
-  }
-  const previous = transport;
-  roomEpoch++; transport = null; clearTimeout(botTimer); clearTimeout(turnTimer);
+function resetRoomEffects() {
+  lastTurnCue = '';
+  pendingTurnArrival = false;
+  turnArrivalAt = null;
+  continuationMinimized = false;
   trumpReveal.finish();
   scoreBubbles.finish();
-  previous?.stop();
-  if (!keep) { clearRoomSession(sessionStore); if (!practice) removeRoomRecovery(localStore,room,token); }
+}
+
+function leaveRoom(message = '', announce = false, keep = true) {
+  if (announce && !practice) transport?.send({type:'leave'});
+  if (practice && keep && game) persistPracticeDeparture();
+  stopRoomTransport();
+  resetRoomEffects();
+  if (!keep) {
+    clearRoomSession(sessionStore);
+    if (practice) localStore.removeItem(PRACTICE_SAVE_KEY);
+    else removeRoomRecovery(localStore, room, token);
+  }
   game = state = undefined; room = me = ''; identities = {};
   isHost = practice = spectating = networkReady = busy = false;
-  scoresOpen = menuOpen = rulesOpen = lobbyReturnOpen = settingsOpen = false; scoreSource = null;
+  scoresOpen = menuOpen = rulesOpen = settingsOpen = false; scoreSource = null;
+  confirmation = rulesTrigger = null;
   selectedCard = null; pendingPlay=null;pendingSettlement=null;seenEventSeq = null;
   practiceSaved = readPractice(localStore); handExpanded = false;handCollapsed=false;
   history.replaceState(null, '', location.pathname);
   notify(message); render();
 }
+
+function navigateToLobbySafely() {
+  if (lobbyNavigationPending) return;
+  lobbyNavigationPending = true;
+  if (practice && game) persistPracticeDeparture();
+  else persistRoom();
+  stopRoomTransport();
+  networkReady = false;
+  location.assign(gameLobbyURL());
+}
+
 function roomDepartureText() {
-  const life = state.lifecycle || {};
-  if (spectating) return '这会退出观战，不会解散房间。';
-  if (practice) return '这会暂离练习，不会解散；练习在原浏览器保留 10 分钟，暂停不延长。';
-  const deadline = life.retentionDeadline ? `现有截止 ${new Date(life.retentionDeadline).toLocaleString('zh-CN', {hour12:false})}。` : '';
-  const retention = life.continuationVote ? '当前续赛投票继续按原截止处理，离开不撤销投票。'
-    : life.closeAfterRound ? '仅完成当前轮，结果确认或展示到期后关闭。'
-    : isHost ? `房主最后一个有效连接离线后${life.paused ? '保留最多 4 小时；同次暂停首次离线固定截止，重连不顺延。' : '保留 30 分钟。'}${deadline}到期符合条件时先发起 60 秒当前轮续赛投票，否则关闭。`
-    : `房间期限由房主在线和暂停状态决定。${deadline}到期符合条件时先发起 60 秒当前轮续赛投票，否则关闭。`;
-  return `这会暂离房间，不会解散；座位与原身份保留。${retention}使用原浏览器返回当前游戏网址可恢复，房间码 ${room}。`;
+  if (practice) return '这会暂时返回游戏大厅。当前练习会在原浏览器保留 10 分钟，稍后可从游戏首页选择「恢复练习」。要放弃当前练习，请使用「退出房间」。';
+  if (spectating) return '这会暂时返回游戏大厅，观战房间继续按原规则保留。稍后可从游戏首页继续或使用原链接回来。要结束本次观战，请使用「退出房间」。';
+  return '这会暂时返回游戏大厅。当前房间与座位在保留期内继续保留，稍后可从游戏首页继续或使用原链接回来。要放弃座位，请使用「退出房间」。';
 }
-function requestLeave() {
-  if (confirm(`${roomDepartureText()}确定离开？`)) leaveRoom('已离开，可从原浏览器返回恢复。');
+
+function requestLeave(event) {
+  const message = practice ? '退出后将清除当前练习的恢复记录。' : spectating ? '退出后将清除此浏览器中的观战恢复入口。' : '退出后将清除此浏览器中的房间恢复入口。';
+  openRoomConfirmation('room-exit', '退出房间', message, event.currentTarget, () => {
+    leaveRoom('已退出房间。', true, false);
+    restoreDialogFocus('#create', '[data-lobby-navigation]');
+  });
 }
+
+function requestDissolve(event) {
+  openRoomConfirmation('dissolve-room', '解散房间', '解散后所有成员会收到通知，旧链接无法恢复。', event.currentTarget, () => {
+    if (practice) {
+      leaveRoom('练习已解散。', false, false);
+      restoreDialogFocus('#create', '[data-lobby-navigation]');
+    } else roomControl('dissolve');
+  });
+}
+
 document.addEventListener('click', event => {
   const control = event.target.closest?.('[data-lobby-navigation]');
   if (!control) return;
   event.preventDefault();
   if (control.disabled || busy && !state) return;
-  if (state) return setLobbyReturnOpen(true);
-  location.assign(gameLobbyURL());
+  if (state) {
+    openRoomConfirmation('lobby-return', '返回游戏大厅', roomDepartureText(), control, navigateToLobbySafely);
+  } else location.assign(gameLobbyURL());
 });
 
-function bindLobbyReturnModal() {
-  const close = $('#close-lobby-return'); if (!close) return;
-  close.onclick = $('#cancel-lobby-return').onclick = () => setLobbyReturnOpen(false);
-  $('#confirm-lobby-return').onclick = () => {
-    if (!lobbyReturnOpen) return;
-    lobbyReturnOpen = false;
-    if (state) { persistRoom(); leaveRoom(); }
-    location.assign(gameLobbyURL());
-  };
-  close.closest('.modal-backdrop').onclick = event => { if (event.target === event.currentTarget) setLobbyReturnOpen(false); };
-  close.closest('.modal').onkeydown = event => {
-    if (event.key === 'Escape') { event.preventDefault(); setLobbyReturnOpen(false); return; }
-    if (event.key !== 'Tab') return;
-    const controls = [...event.currentTarget.querySelectorAll('button')];
-    const edge = event.shiftKey ? controls[0] : controls.at(-1);
-    if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? controls.at(-1) : controls[0]).focus(); }
-  };
-}
-function setLobbyReturnOpen(open) {
-  if (open && lobbyReturnOpen) return;
-  if (open) {
-    floatingLayers.closeOthers(null);
-    rulesOpen = false;
-  }
-  lobbyReturnOpen = open;
-  updateUIDraft({rulesOpen, lobbyReturnText: open && state ? roomDepartureText() : null});
-  if (open) { bindLobbyReturnModal(); $('#cancel-lobby-return')?.focus(); }
-  else $('[data-lobby-navigation]')?.focus({preventScroll:true});
+function openRoomConfirmation(id, title, message, trigger, confirmAction) {
+  if (confirmation) return;
+  confirmation = {id, title, message, trigger, confirmAction};
+  updateUIDraft({confirmation});
+  bindRoomConfirmation();
 }
 
+function bindRoomConfirmation() {
+  const {id, trigger, confirmAction} = confirmation;
+  const close = $(`#close-${id}`), dialog = close.closest('dialog');
+  const restore = () => restoreDialogFocus(trigger, trigger.id && `#${trigger.id}`, '#table-menu', '[data-lobby-navigation]');
+  close.onclick = $(`#cancel-${id}`).onclick = () => dialog.close();
+  dialog.onclose = () => {
+    if (!close.isConnected) return;
+    confirmation = null;
+    updateUIDraft({confirmation});
+    restore();
+  };
+  $(`#confirm-${id}`).onclick = () => {
+    if (confirmation?.id !== id) return;
+    confirmation = null;
+    updateUIDraft({confirmation});
+    restore();
+    confirmAction();
+  };
+}
+
+function bindContinuationModal() {
+  const close = $('#close-continuation'), resume = $('#continue-resume');
+  if (resume) resume.onclick = () => {
+    continuationMinimized = false;
+    updateUIDraft({continuationMinimized});
+    bindContinuationModal();
+    updateCountdown();
+    layoutSchedule.request({force:true});
+  };
+  if (!close) return;
+  const dialog = close.closest('dialog');
+  close.onclick = $('#continue-minimize').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    if (!close.isConnected) return;
+    continuationMinimized = true;
+    updateUIDraft({continuationMinimized});
+    bindContinuationModal();
+    restoreDialogFocus('#continue-resume');
+    layoutSchedule.request({force:true});
+  };
+  if (dialog.open && !dialog.contains(document.activeElement)) restoreDialogFocus('#continue-minimize');
+  const yes = $('#continue-yes'), no = $('#continue-no');
+  if (yes) yes.onclick = () => roomControl('continuationVote', {accept:true});
+  if (no) no.onclick = () => roomControl('continuationVote', {accept:false});
+}
 function roomControl(type, extra = {}) {
   if (!practice) { if (!networkReady) return notify('连接恢复中，请稍候。'); return transport?.send({type,...extra}); }
   if (type === 'pause') {
@@ -846,7 +899,7 @@ function refreshForesightSort() {
   panel.dataset.sort = mode;
   updateUIDraft({foresightSort, handSort});
 }
-function updateEventEffects(initial = false) {
+function updateEventEffects(initial = seenEventSeq == null) {
   const seq = state?.eventSeq || 0;
   scoreBubbles.sync(state, {initial:initial || seenEventSeq == null, scope:roomEpoch, serverNow:Date.now() + serverClockOffset});
   trumpReveal.sync(state, { initial: initial || seenEventSeq == null, scope: roomEpoch,
@@ -854,14 +907,59 @@ function updateEventEffects(initial = false) {
   const leader = state?.trick.length ? state.trick.find(entry => entry.player === winner(state.trick, state.trump, state.options.deckMode))?.card.id : null;
   tableMotion.sync(state, { initial: initial || seenEventSeq == null, serverNow: Date.now() + serverClockOffset, leader, emphasisScale: document.body.dataset.tableLayout === 'strip' ? COMPACT_LEADING_CARD_SCALE : LEADING_CARD_SCALE, reducedMotion: motionMedia.matches });
   seenEventSeq = seq;
-  const myTurn = !spectating && (state?.canBid || (state?.players[state.turn]?.id === me && ['play','trump'].includes(state.phase)));
-  const cue = myTurn ? `${state.round}:${state.completedTricks}:${state.phase}:${state.turn}` : '';
-  if (cue && cue !== lastTurnCue && !state.lifecycle?.paused && networkReady) {
-    document.body.classList.remove('turn-arrival'); void document.body.offsetWidth; document.body.classList.add('turn-arrival');
-    if (turnSound && !initial) try { const ctx = new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=660;gain.gain.setValueAtTime(.035,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.18);osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.18);osc.onended=()=>ctx.close(); } catch {}
-  }
-  lastTurnCue = cue;
+  if (!state?.lifecycle?.continuationVote) continuationMinimized = false;
+  if (['lobby','rules','finished'].includes(state?.phase)) lastTurnCue = '';
+  const cue = nextTurnCue(state, me, {connected:practice || networkReady, spectating, initial, lastTurnCue, turnSound});
+  if (!cue) return;
+  lastTurnCue = cue.key;
+  pendingTurnArrival = true;
+  if (cue.playSound) void playTurnSound(cue.key, roomEpoch);
 }
+
+function showTurnArrival() {
+  const target = $('[data-your-turn="true"]');
+  if (pendingTurnArrival) {
+    turnArrivalAt = performance.now();
+    pendingTurnArrival = false;
+  }
+  if (!target) turnArrivalAt = null;
+  if (turnArrivalAt === null || target.classList.contains('turn-arrival')) return;
+  const elapsed = performance.now() - turnArrivalAt;
+  if (elapsed >= 1200) return;
+  // Continue the same pulse if an authoritative frame replaces the action dock.
+  target.style.setProperty('--turn-arrival-delay', `${-elapsed}ms`);
+  target.classList.add('turn-arrival');
+}
+
+async function resumeTurnAudio() {
+  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!Audio || !turnSound || navigator.userActivation?.hasBeenActive === false) return null;
+  try {
+    turnAudio ??= new Audio();
+    if (turnAudio.state !== 'running') await turnAudio.resume();
+    return turnAudio.state === 'running' ? turnAudio : null;
+  } catch { return null; }
+}
+
+async function playTurnSound(key, epoch) {
+  const context = await resumeTurnAudio();
+  if (!context || !turnSound || epoch !== roomEpoch || key !== lastTurnCue ||
+      !actionableTurn(state, me, {connected:practice || networkReady, spectating})) return;
+  try {
+    const oscillator = context.createOscillator(), gain = context.createGain(), now = context.currentTime;
+    oscillator.frequency.value = 660;
+    gain.gain.setValueAtTime(.035, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .18);
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    oscillator.start(now);
+    oscillator.stop(now + .18);
+  } catch {}
+}
+
+for (const event of ['click','keydown']) document.addEventListener(event, input => {
+  if (input.isTrusted && turnSound && (practice || state && !spectating) && turnAudio?.state !== 'running') void resumeTurnAudio();
+}, true);
 
 function syncPracticeCollection() {
   if (!['trickEnd','roundEnd','finished'].includes(game.phase)) { practiceCollection = null; return; }
@@ -914,7 +1012,7 @@ function send(action, requestId = null) {
 }
 function startPractice() {
   if (!saveName()) return;
-  stopRoomTransport(); clearRoomSession(sessionStore); identities = {};
+  stopRoomTransport(); resetRoomEffects(); clearRoomSession(sessionStore); identities = {};
   spectating = false;
   practice = true; isHost = true; me = uuidV4(); room = '离线练习';
   game = createGame(domestic ? 'cn' : 'global'); addPlayer(game, me, nickname, false, automaticName, domestic ? selectedNicknameId : undefined);
@@ -931,7 +1029,7 @@ function launch(host, restored = null) {
   if (!host && !code) return notify('请输入有效的 8 位房间码，也可带 C- 或 A- 前缀。');
   if (!host && code.backendId !== backendId()) return notify(FOREIGN_INVITATION);
   const entered = host ? restored?.room : code.room;
-  stopRoomTransport(); const epoch = roomEpoch, current = () => roomEpoch === epoch;
+  stopRoomTransport(); resetRoomEffects(); const epoch = roomEpoch, current = () => roomEpoch === epoch;
   busy = true; networkReady = false; isHost = host; practice = false; spectating = watching;
   game = undefined; state = undefined; me = restored?.me || '';
   room = entered || Array.from(crypto.getRandomValues(new Uint8Array(8)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n & 31]).join('');
@@ -1004,7 +1102,7 @@ const floatingLayers = new FloatingLayers([
     close:({restoreFocus}) => social.closeRename(restoreFocus),
   },
 ], {
-  blocked:() => rulesOpen || (!state && joinOpen) || lobbyReturnOpen || !!state?.lifecycle?.continuationVote || !!document.querySelector('dialog[open]'),
+  blocked:() => rulesOpen || (!state && joinOpen) || !!confirmation || modalIsOpen(),
   ignoreClick:() => !!selectionPointer?.dragged,
 });
 floatingLayers.listen(document);
@@ -1045,9 +1143,12 @@ function startPresence() {
 startPresence();
 function restoreRoom(saved) {
   if (!saved) return;
+  lobbyNavigationPending = false;
   busy = false;
   if (saved.role === 'practice') {
     stopRoomTransport();
+    resetRoomEffects();
+    seenEventSeq = null;
     ({ game, identities, room, me } = saved);
     practiceCollection = saved.collection ?? null;
     practicePaused = saved.paused === true;
@@ -1059,11 +1160,12 @@ function restoreRoom(saved) {
   } else launch(saved.role === 'host', saved);
 }
 window.addEventListener('pagehide', () => {
-  if (practice && game) {
-    const saved={role:'practice',room,me,game,identities,collection:practiceCollection,paused:practicePaused,remainingMs:practicePaused ? practiceRemaining : Math.max(0,game.turnDeadline-Date.now()),leftAt:Date.now()};
-    savePractice(localStore,saved,Date.now(),true);saveRoomSession(sessionStore,saved);
-  } else persistRoom();
-  stopRoomTransport(); networkReady = false; busy = false;
+  if (!lobbyNavigationPending) {
+    if (practice && game) persistPracticeDeparture();
+    else persistRoom();
+    stopRoomTransport();
+  }
+  networkReady = false; busy = false;
   presence?.stop();
 });
 window.addEventListener('pageshow', event => {
@@ -1092,4 +1194,7 @@ restoreRoom(watchFromURL && initialCode?.backendId === backendId() && savedSessi
   ? (savedSession?.role === 'spectator' ? savedSession : { role: 'spectator', room: initialCode.room, me: '' })
   : savedSession);
 
-document.addEventListener('click',event=>{if(event.target.closest?.('[data-safety-notice]'))showSafetyNotice(room || '');});
+document.addEventListener('click', event => {
+  const trigger = event.target.closest?.('[data-safety-notice]');
+  if (trigger) showSafetyNotice(room, trigger);
+});

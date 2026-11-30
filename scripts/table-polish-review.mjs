@@ -43,7 +43,7 @@ async function shot(name){await page.screenshot({path:`${evidence}/${before?'bef
 try {
   await page.goto(base); if(edition==='global')await page.locator('#nickname').fill('🐧企鹅');
   await page.locator('#create').click(); await page.locator('#start').waitFor();
-  room=(await page.locator('.room-code').textContent()).trim().replace(/^[AC]-/,'');
+  room=(await page.locator('.room-code-chip, .room-code').textContent()).trim().replace(/^[AC]-/,'');
   authority=app.contexts.get(room).controller.authority; host=authority.record.hostId;
   await shot('lobby');
   if(!before && edition==='global') {
@@ -63,9 +63,9 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight+1),true);
     if(!before) {
       await expect(page.locator('.avatar[data-bid-state="waiting"]')).toHaveCount(1);
-      await expect(page.locator('.action-panel.bid-attention')).toHaveCount(1);
+      await expect(page.locator('.action-panel[data-your-turn="true"]')).toHaveCount(1);
       assert.equal(await page.locator('.bid-options').evaluate(n=>getComputedStyle(n).scrollbarWidth),'none');
-      assert.equal(await page.locator('.bid-attention').evaluate(n=>getComputedStyle(n).animationName),'none');
+      assert.equal(await page.locator('.action-panel[data-your-turn="true"]').evaluate(n=>getComputedStyle(n).animationName),'none');
       await page.locator('[data-bid]').first().focus();await page.keyboard.press('End');
       await expect(page.locator('[data-bid]').last()).toBeFocused();
       assert.equal(await page.locator('[data-bid]').last().evaluate(n=>{const r=n.getBoundingClientRect(),g=n.parentElement.getBoundingClientRect();return r.left>=g.left-1&&r.right<=g.right+1;}),true);
@@ -79,12 +79,12 @@ try {
         for(let step=1;step<=7;step++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-step*25,y}]});await page.waitForTimeout(20);}
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await expect.poll(()=>page.locator('.bid-options').evaluate(n=>n.scrollLeft)).toBeGreaterThan(0);
-        await expect(page.locator('.bid-attention')).toHaveCount(1);await cdp.detach();
+        await expect(page.locator('.action-panel[data-your-turn="true"]')).toHaveCount(1);await cdp.detach();
       }
       checks.push(`${viewport.width}: public own cue, reduced motion, hidden scrollbar, Home/End and wheel`);
     }
   }
-  if(!before){await page.emulateMedia({reducedMotion:'no-preference'});assert.equal(await page.locator('.bid-attention').evaluate(n=>getComputedStyle(n).animationName),'bid-breathe');await page.emulateMedia({reducedMotion:'reduce'});}
+  if(!before){await page.emulateMedia({reducedMotion:'no-preference'});assert.equal(await page.locator('.action-panel[data-your-turn="true"]').evaluate(n=>getComputedStyle(n).animationDuration),'1.2s');await page.emulateMedia({reducedMotion:'reduce'});}
   await page.setViewportSize({width:1440,height:900});
   g=fixture('play'); await publish(g); await page.locator('.scene-host.ready canvas').waitFor(); await page.waitForTimeout(400); await shot('lighting');
   if(edition==='global') {
@@ -110,7 +110,7 @@ try {
       await expect(page.locator('.avatar[data-bid-state="waiting"]')).toHaveCount(mode==='public'?1:3);
       await page.locator('[data-bid="2"]').click();
       await expect(page.locator('.own-status .avatar')).toHaveAttribute('data-bid-state','submitted');
-      await expect(page.locator('.bid-attention')).toHaveCount(0);
+      await expect(page.locator('.action-panel[data-your-turn="true"]')).toHaveCount(0);
       if(mode!=='public') {
         const watcherContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),watcher=await watcherContext.newPage();
         await watcher.goto(`${base}/?room=${edition==='cn'?'A-':''}${room}&watch=1`);
@@ -126,7 +126,7 @@ try {
         await expect(page.locator('.avatar[data-bid-state="waiting"]')).toHaveCount(0);
         await context.setOffline(false);await page.reload();await page.locator('.table').waitFor();
         await expect(page.locator('.own-status .avatar')).toHaveAttribute('data-bid-state','submitted');
-        await expect(page.locator('.bid-attention')).toHaveCount(0);
+        await expect(page.locator('.action-panel[data-your-turn="true"]')).toHaveCount(0);
         // A later player's submission must move every observer's waiting cue.
         act(authority.game,'p1',{type:'bid',value:4});await publish(authority.game);
         await expect(watcher.locator('.avatar[data-bid-state="waiting"]')).toHaveCount(1);
@@ -134,7 +134,7 @@ try {
         await watcherContext.close();
       }
       for(const p of authority.game.players)if(viewFor(authority.game,p.id).canBid)act(authority.game,p.id,{type:'bid',value:0});
-      await publish(authority.game);await expect(page.locator('.avatar[data-bid-state="waiting"],.bid-attention')).toHaveCount(0);
+      await publish(authority.game);await expect(page.locator('.avatar[data-bid-state="waiting"],.action-panel[data-your-turn="true"]')).toHaveCount(0);
       checks.push(`${mode}: submit clears own cue; other pending players, spectator privacy and reconnect use latest state`);
     }
     if(edition==='cn')await expect(page.locator('#chat-toggle,#room-chat,.chat-notices,#rename-panel')).toHaveCount(0);

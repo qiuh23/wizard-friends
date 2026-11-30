@@ -14,6 +14,10 @@ export function IconButton({name, label, children, ...props}: ButtonHTMLAttribut
     <Icon name={name}/>{children && <span className="control-label">{children}</span>}
   </button>;
 }
+export function RoomCodeChip({code}: {code: string}) {
+  if (!code) return null;
+  return <button type="button" id="room-code-chip" className="room-code-chip" aria-description={code} aria-label="复制房间码" title="复制房间码">{code}<Icon name="copy"/></button>;
+}
 export function cardLabel(card: CardView) {
   return card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit!].split(' · ')[0]} ${card.rank}`;
 }

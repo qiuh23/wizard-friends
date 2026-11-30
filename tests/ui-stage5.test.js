@@ -50,8 +50,10 @@ test('fallback props and passive gold glow exist at desktop and mobile sizes, bu
 
 class Element {
   constructor(tag) {
+    this.ownerDocument = globalThis.document;
+    this.isConnected = true;
     this.tagName = tag; this.children = []; this.dataset = {}; this.attributes = {};
-    this.style = { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } };
+    this.style = { setProperty(name, value) { this[name] = value; }, getPropertyValue(name) { return this[name]; }, removeProperty(name) { delete this[name]; } };
     this.classList = { add: name => { this.className += ' ' + name; } };
   }
   append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
@@ -61,13 +63,18 @@ class Element {
   addEventListener(name, listener) { this[name + 'Listener'] = listener; }
   showModal() { this.open = true; }
   close() { this.open = false; this.closeListener(); }
-  focus() { this.focused = true; }
+  focus() { this.focused = true; this.ownerDocument.activeElement = this; }
+  matches() { return false; }
+  closest() { return this.parent; }
+  getClientRects() { return [this.getBoundingClientRect()]; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 22, height: 22 }; }
 }
 
 test('trump aura follows all four suits and both special cards without changing gameplay suit color', () => {
   const priorDocument = globalThis.document, priorWindow = globalThis.window, priorComputed = globalThis.getComputedStyle;
-  globalThis.document = { createElement: tag => new Element(tag), body: new Element('body') };
+  const priorDialog = globalThis.HTMLDialogElement;
+  globalThis.HTMLDialogElement = Element;
+  globalThis.document = { createElement: tag => new Element(tag), body: new Element('body'), querySelector: selector => document.body.querySelector(selector) };
   globalThis.window = { innerWidth: 390, innerHeight: 844 };
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '0' });
   try {
@@ -92,9 +99,12 @@ test('trump aura follows all four suits and both special cards without changing 
       assert.equal(badge.attributes['aria-live'], 'polite');
       if (example.reveal) {
         label.onclick();
-        const dialog = badge.children.at(-1);
+        const dialog = document.body.children.at(-1);
         assert.equal(dialog.open, true);
-        dialog.children.at(-1).onclick();
+        assert.equal(dialog.attributes.closedby, 'any');
+        assert.equal(dialog.style['--trump-aura-color'], example.aura);
+        dialog.children[0].onclick();
+        assert.equal(document.body.children.length, 0);
         assert.equal(badge.children.length, 1);
         assert.equal(label.focused, true);
         const reveal = new TrumpReveal(() => 1000);
@@ -110,6 +120,7 @@ test('trump aura follows all four suits and both special cards without changing 
       assert.equal(JSON.stringify(state), before);
     }
   } finally {
+    globalThis.HTMLDialogElement = priorDialog;
     globalThis.document = priorDocument; globalThis.window = priorWindow; globalThis.getComputedStyle = priorComputed;
   }
 });

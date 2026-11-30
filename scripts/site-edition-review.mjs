@@ -36,7 +36,7 @@ try {
     await page.reload();await expect(page.locator('#nickname')).toHaveText('北落师门');
    } else await page.locator('#nickname').fill('海外自定义');
    await page.locator('#create').click();await page.locator('[data-lobby-panel=players]').click();await expect(page.locator('#addbot')).toBeVisible();
-   const code=(await page.locator('.room-code').textContent()).trim();
+   const code=(await page.locator('.room-code-chip').textContent()).trim();
    if(edition==='cn') {await assertCN(page);await expect(page.locator('#random-nickname')).toHaveCount(0);}
    else {
     await page.locator('#chat-toggle').click();await page.locator('#chat-input').fill('海外聊天恢复');await page.locator('#chat-form button').click();await expect(page.locator('#chat-messages')).toContainText('海外聊天恢复');

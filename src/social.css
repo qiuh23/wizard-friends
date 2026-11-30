@@ -11,7 +11,7 @@
   align-items: center;
   gap: 9px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ui-surface);
   color: var(--trump-color);
   font-size: var(--font-size-11);

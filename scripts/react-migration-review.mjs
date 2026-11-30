@@ -64,7 +64,7 @@ async function contextPage(width, height, record, useWebGL = webgl) {
   const page = await context.newPage(); activePage = page;
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => { errors.push(`Unexpected browser ${dialog.type()} dialog`); void dialog.dismiss(); });
   await page.goto(base.href, { waitUntil: 'domcontentloaded' });
   await page.locator(`${record ? '.own-status' : '#create'},#app > [role="alert"]`).first().waitFor();
   const bootError = page.locator('#app > [role="alert"]');
@@ -292,6 +292,77 @@ async function actOnce(page, { allowPlay = true } = {}) {
   return false;
 }
 
+async function reviewRoomChrome(page, code) {
+  const chip = page.getByRole('button', {name:'复制房间码', exact:true});
+  await expect(chip).toHaveText(code);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable:true,
+      value:{writeText:async text => { window.wizardMigrationClipboard = text; }},
+    });
+  });
+  await chip.click();
+  await expect(page.locator('#notice')).toHaveText('已复制房间码');
+  expect(await page.evaluate(() => window.wizardMigrationClipboard)).toBe(code);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable:true, value:{writeText:async () => { throw Error('Clipboard denied'); }},
+    });
+  });
+  for (const dismissal of ['close', 'backdrop', 'escape']) {
+    await chip.click();
+    const copy = page.getByRole('dialog', {name:'房间码', exact:true});
+    const input = copy.getByRole('textbox', {name:'房间码'});
+    const close = copy.getByRole('button', {name:'关闭手动复制'});
+    await expect(input).toHaveValue(code);
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
+    if (dismissal === 'close') await close.click();
+    if (dismissal === 'backdrop') await page.mouse.click(2, 2);
+    if (dismissal === 'escape') await page.keyboard.press('Escape');
+    await expect(copy).toBeHidden();
+    await expect(chip).toBeFocused();
+  }
+  await page.evaluate(() => { delete navigator.clipboard; });
+
+  const returnChip = page.getByRole('link', {name:'返回游戏大厅', exact:true});
+  for (const dismissal of ['close', 'backdrop', 'escape']) {
+    await returnChip.click();
+    const confirmation = page.getByRole('dialog', {name:'返回游戏大厅？'});
+    await expect(confirmation.getByRole('button', {name:'留在这里'})).toBeFocused();
+    if (dismissal === 'close') await confirmation.getByRole('button', {name:'取消返回游戏大厅'}).click();
+    if (dismissal === 'backdrop') await page.mouse.click(2, 2);
+    if (dismissal === 'escape') await page.keyboard.press('Escape');
+    await expect(confirmation).toBeHidden();
+    await expect(returnChip).toBeFocused();
+  }
+  checks.push('public room code clipboard and toast, manual fallback, three dismissals and focus for both dialogs');
+}
+
+async function reviewCompactRoomCode(page, code) {
+  const original = page.viewportSize();
+  try {
+    await page.setViewportSize({width:320,height:568});
+    const chip = page.getByRole('button', {name:'复制房间码', exact:true});
+    await expect(chip).toHaveText(code);
+    const button = await chip.boundingBox();
+    expect(button.height).toBe(44);
+    const obstacles = page.locator('.roundbar,.lobby-return-button,.game-toolbar button:not(.room-code-chip),button.table-trump');
+    for (const element of await obstacles.all()) {
+      const box = await element.boundingBox();
+      if (!box) continue;
+      expect(button.x >= box.x + box.width || box.x >= button.x + button.width ||
+        button.y >= box.y + box.height || box.y >= button.y + button.height).toBe(true);
+    }
+  } finally {
+    await page.setViewportSize(original);
+  }
+  checks.push('320px in-game room code remains a 44px target and clears the round bar, return chip and toolbar controls');
+}
+
 async function network() {
   console.log(`[migration] ${runtime.siteEdition} real three-client five-round game`);
   const contexts = [], pages = [], sockets = [], apiOrigins = [];
@@ -312,7 +383,8 @@ async function network() {
     }
     const [host, guest, other] = pages;
     await host.locator('#create').click(); await connected(host);
-    const code = await host.locator('.room-code').innerText();
+    const code = await host.locator('.room-code-chip').innerText();
+    await reviewRoomChrome(host, code);
     for (const page of [guest, other]) {
       await page.locator('#join-menu').click(); await page.locator('#room-input').fill(code);
       await page.locator('#join').click(); await connected(page);
@@ -328,6 +400,7 @@ async function network() {
     }
     await host.locator('#start').click();
     for (const page of pages) await page.locator('.table').waitFor();
+    await reviewCompactRoomCode(host, code);
     for (let step = 0; step < 12 && (await state(host)).phase !== 'play'; step++) {
       for (const page of pages) await actOnce(page, { allowPlay: false });
       await host.waitForTimeout(80);

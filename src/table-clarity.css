@@ -191,7 +191,6 @@ body[data-screen="game"] .seat-details {
   background:none;box-shadow:none;color:inherit;font:inherit;text-shadow:inherit;cursor:pointer;
 }
 body[data-screen="game"] .seat-details:hover { background:var(--ui-surface); }
-body[data-screen="game"] .seat-details:focus-visible { outline:2px solid var(--ui-focus);outline-offset:2px; }
 body[data-screen="game"] .own-status > .seat-details,
 body[data-screen="game"][data-table-layout="strip"] .table .player > .seat-details {
   display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;

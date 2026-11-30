@@ -34,10 +34,6 @@ button:disabled {
   cursor: default;
   opacity: .4;
 }
-button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
-}
 a {
   color: var(--gold);
 }
@@ -759,25 +755,21 @@ td small {
   color: var(--ui-text-muted);
   margin-top: 4px;
 }
-.modal-backdrop {
+dialog.modal, dialog.safety-notice, dialog.trump-preview {
   position: fixed;
-  inset: 0;
+  color: var(--ui-text);
+}
+dialog.modal::backdrop, dialog.safety-notice::backdrop, dialog.trump-preview::backdrop {
   background: var(--ui-backdrop);
   backdrop-filter: blur(7px);
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  padding: 20px;
 }
-.modal {
-  position: relative;
-  max-width: 660px;
-  max-height: 90vh;
+dialog.modal {
+  width: min(660px, calc(100% - var(--space-6)));
   overflow-y: auto;
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-lg);
-  padding: 40px;
+  padding: var(--space-8);
 }
 .modal p,.modal li {
   font-size: var(--font-size-13);
@@ -793,18 +785,25 @@ td small {
 .modal a {
   font-size: var(--font-size-12);
 }
-.close {
+dialog .close {
   position: absolute;
-  right: 16px;
-  top: 12px;
+  right: var(--space-2);
+  top: var(--space-2);
+  min-width: var(--ui-touch-size);
+  min-height: var(--ui-touch-size);
+  width: var(--ui-touch-size);
+  height: var(--ui-touch-size);
   border: 0;
-  background: none;
+  background: transparent;
+  color: var(--ui-text);
   font-size: var(--font-size-24);
-  padding: 5px;
+  padding: 0;
 }
-.modal h2 {
+dialog h2 {
   font-size: var(--font-size-24);
+  padding-inline-end: var(--ui-touch-size);
 }
+#share-link-text { width: 100%; }
 @keyframes glow {
   50% {
     opacity: .35;
@@ -1080,8 +1079,8 @@ td small {
   .journal p {
     font-size: var(--font-size-11);
   }
-  .modal {
-    padding: 32px 23px;
+  dialog.modal {
+    padding: var(--space-6);
   }
   .modal p,.modal li {
     font-size: var(--font-size-12);

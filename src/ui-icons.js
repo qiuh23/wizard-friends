@@ -1,6 +1,8 @@
 // One stroke, grid and vocabulary for table controls. Card artwork stays intact.
 const paths = {
   back: '<path d="m10 5-7 7 7 7M3 12h18"/>',
+  exit: '<path d="M10 3H3v18h7m-2-9h13m-5-5 5 5-5 5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   enter: '<path d="M14 3h7v18h-7M3 12h13m-5-5 5 5-5 5"/>',
   chat: '<path d="M20 11a8 8 0 0 1-8 8H5l-3 3V11a9 9 0 0 1 18 0Z"/><path d="M7 10h8M7 14h5"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',

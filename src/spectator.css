@@ -38,7 +38,6 @@
   color: var(--gold-ink); background: var(--gold); font-size: var(--font-size-16); font-weight: 600; white-space: nowrap;
 }
 .room-directory-watch:hover:not(:disabled) { color: var(--gold-ink); background: var(--gold); }
-.room-directory button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .room-directory-empty { margin: 0; padding: 26px 8px; color: var(--ui-text-muted); text-align: center; font-size: var(--font-size-16); line-height: 1.7; }
 
 /* Public activity replaces a spectator's private hand, with its own scroll area. */
@@ -81,7 +80,7 @@ body[data-screen="game"][data-spectator="true"] .action-panel {
   bottom: calc(var(--spectator-log-height) + 52px + env(safe-area-inset-bottom));
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .room-directory { padding: 16px; border-radius: var(--radius-sm); gap: 13px; }
   .room-directory-heading { align-items: flex-start; gap: 10px; }
   .room-directory-heading h2 { font-size: var(--font-size-20); padding-top: 7px; }
@@ -96,7 +95,7 @@ body[data-screen="game"][data-spectator="true"] .action-panel {
   .spectator-activity h2 { font-size: var(--font-size-13); }
   .spectator-activity li { font-size: var(--font-size-12); }
 }
-@media (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 600px) {
   .room-directory { padding: 14px; gap: 8px; }
   body[data-spectator="true"] { --spectator-log-height: 80px; }
 }

@@ -10,7 +10,7 @@ const resizeSource = source.slice(source.indexOf('  resize() {'), source.indexOf
 let viewport = [1440,900];
 const resize = runInNewContext(`({${resizeSource}}}).resize`, {
   updateDrawingBuffer() {}, frameTableCamera, globalThis: { devicePixelRatio: 1 }, performance: { now: () => 0 },
-  matchMedia(query) { assert.equal(query,'(max-width:700px) and (orientation:portrait)'); return {matches:viewport[0]<=700&&viewport[1]>viewport[0]}; },
+  matchMedia(query) { assert.equal(query,'(max-width:640px) and (orientation:portrait)'); return {matches:viewport[0]<=640&&viewport[1]>viewport[0]}; },
 });
 function sceneFor(width,height,{lobby=false,game=false,compact=false}={}) {
   return {mode:game?'game':'hero',lobby,foresight:false,camera:new THREE.PerspectiveCamera(43,1,.1,80),
@@ -24,7 +24,7 @@ function centered(camera,width,height) {
 }
 
 test('desktop and landscape home retain their centered camera and three-card transform',()=>{
-  for(const [width,height] of [[1440,900],[1100,800],[800,700],[844,390],[701,900],[1440,900]]) {
+  for(const [width,height] of [[1440,900],[1100,800],[800,700],[844,390],[641,900],[1440,900]]) {
     viewport=[width,height];const scene=sceneFor(width,height),{camera}=scene;
     camera.setViewOffset(width,height,-width*.28,0,width,height);
     resize.call(scene);centered(camera,width,height);
@@ -35,7 +35,7 @@ test('desktop and landscape home retain their centered camera and three-card tra
 });
 
 test('phone home restores the exact original oblique hero camera without zoom or offset',()=>{
-  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[700,701]]) {
+  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[640,641]]) {
     viewport=[width,viewportHeight];const height=viewportHeight-200,scene=sceneFor(width,height),expected=new THREE.PerspectiveCamera(43,1,.1,80);
     resize.call(scene);expected.aspect=width/height;expected.position.set(0,7.3,10.2);expected.lookAt(0,0,0);expected.updateProjectionMatrix();expected.updateMatrixWorld();centered(scene.camera,width,height);
     assert.equal(scene.homePortrait,true);assert.equal(scene.surround.visible,false);
@@ -71,7 +71,7 @@ test('all three original home card meshes remain in canvas throughout a full tur
   const original=globalThis.matchMedia;globalThis.matchMedia=()=>({matches:false});
   const {TableScene}=await import('../src/table-scene.js');
   if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;
-  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[700,701]]) {
+  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[640,641]]) {
     viewport=[width,viewportHeight];const height=viewportHeight-200,scene=sceneFor(width,height);
     Object.assign(scene,{scene:new THREE.Scene(),cards:new Map(),material:TableScene.prototype.material,mesh:TableScene.prototype.mesh,face:()=>null});
     TableScene.prototype.buildTrump.call(scene);resize.call(scene);

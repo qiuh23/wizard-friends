@@ -26,9 +26,6 @@ body[data-screen="game"] .own-status.active {
   animation: none;
   text-shadow: 0 1px 3px var(--ui-text-shadow-color),0 0 6px var(--ui-text-shadow-color);
 }
-body.turn-arrival[data-screen="game"] .own-status.active {
-  animation: none;
-}
 body[data-screen="game"] .own-status:before {
   display: none;
 }
@@ -783,6 +780,6 @@ body[data-screen="lobby"] .topbar #chat-toggle.visual-icon-button {
   display: -webkit-box;
   overflow: hidden;
 }
-body:has(.modal-overlay,.safety-notice[open],#table-menu-panel:not([hidden]),#table-score-panel:not([hidden])) #room-social .chat-notices {
+body:has(dialog[open],#table-menu-panel:not([hidden]),#table-score-panel:not([hidden])) #room-social .chat-notices {
   visibility: hidden!important;
 }

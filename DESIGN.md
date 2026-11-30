@@ -17,9 +17,14 @@ typography:
     fontFamily: '"Noto Serif SC", "Songti SC", serif'
   card:
     fontFamily: Georgia, "Noto Serif SC", serif
+  weights: [400, 500, 600, 700, 800]
 rounded:
   control: 12px
   panel: 14px
+  pill: 999px
+focus:
+  outline: 3px solid var(--ui-focus)
+  outlineOffset: 3px
 spacing:
   sm: 8px
   md: 16px
@@ -67,7 +72,19 @@ components:
 ## Layout
 首页由背景牌桌、顶部品牌与工具、昵称和三列入口、恢复入口及折叠房间目录组成；加入房间使用独立弹窗。房间及对局保持场景、状态、手牌和操作的分层。
 
-首页布局由 `src/home-dock.css` 与 `src/home-menu.css` 实现：竖屏适配使用 max-width 700px，窄屏使用 max-width 359px；短横屏使用 orientation landscape 且 max-height 540px。`src/ui/theme.css` 在 max-width 850px 的竖屏里将自身行动、倒计时和跟牌要求分列排布。桌面保持牌桌与手牌的空间关系。
+首页、候场和观战外壳使用 ≤640px、641–1024px、>1024px 三档。短横屏为横向且高度 ≤600px。≤359px 时微调归航、轮次和工具栏的避让。对局的牌桌、手牌与座位继续使用各自的布局条件。
+
+## Stage & Camera
+
+首页在 ≤640px 的竖屏启用围桌道具构图，CSS 场景范围与 `table-scene.js` 的相机分支使用同一阈值。首页保留原斜俯视相机和三张示例牌。候场和对局沿用已有相机、毡面和手牌扇形几何。
+
+局内房间码位于工具栏左侧，手机竖屏移到工具栏下方。牌桌布局测量该组控件与轮次条、主牌徽章，给席位和出牌区域预留空间。
+
+## In-Game Feedback
+
+出牌、预测和选主以本人当前可操作的底部区域为准，使用金色边缘与一次 1.2s 的柔和到达脉冲。减少动态效果时保留静态边缘。行动提示音可关闭，在同一行动机会只播放一次。首次同步、观战、暂停、重连和续赛投票期间保持静音。
+
+续赛投票可暂收并从对局工具栏恢复。倒计时使用服务器的原截止时间，恢复时显示已投状态。复制成功提示由 `#notice` 播报并在 3 秒后消退。
 
 ## Elevation & Depth
 - `--shadow-1`：`0 2px 8px rgba(0, 0, 0, .18)`。
@@ -79,10 +96,10 @@ components:
 卡片厚度、主牌光晕、烛光、胜出牌与选中牌效果分别记录在 `--effect-*` 和 `--glow-candle`，不与普通面板阴影混为一类。完整值见 Tokens 表和 JSON 镜像。
 
 ## Shapes
-`--radius-sm` 为 8px，`--radius-md` 为 12px，`--radius-lg` 为 14px。首页入口使用 md；`--ui-radius` 引用 lg，供通用弹窗、菜单和确认出牌按钮使用。卡片、扇形手牌、桌沿和场景道具保留专用几何。
+`--radius-sm` 为 8px，`--radius-md` 为 12px，`--radius-lg` 为 14px，`--radius-pill` 为 999px。首页入口使用 md；`--ui-radius` 引用 lg，供通用弹窗、菜单和确认出牌按钮使用。卡片、扇形手牌、桌沿和场景道具保留专用几何。
 
 ## Tokens
-数值源为 `src/ui/theme.css`。下表完整记录根级默认 token，别名保留原始 `var()` 表达式；`.impeccable/design.json` 的 `extensions.tokens` 与此逐项镜像。frontmatter 的颜色分别对应 Colors 表中的角色；字体对应 `--ui-font`、`--font-display`、`--font-card`；control/panel 对应 `--radius-md`/`--radius-lg`；sm/md/lg 间距对应 `--space-2`/`--space-4`/`--space-6`；主按钮对应 `--gold`、`--gold-ink`、`--radius-md`。
+数值源为 `src/ui/theme.css`。下表完整记录根级默认 token，别名保留原始 `var()` 表达式；`.impeccable/design.json` 的 `extensions.tokens` 与此逐项镜像。frontmatter 的颜色分别对应 Colors 表中的角色；字体对应 `--ui-font`、`--font-display`、`--font-card`；control/panel/pill 对应 `--radius-md`/`--radius-lg`/`--radius-pill`；sm/md/lg 间距对应 `--space-2`/`--space-4`/`--space-6`；主按钮对应 `--gold`、`--gold-ink`、`--radius-md`。
 
 | Token | 默认值 |
 | --- | --- |
@@ -110,6 +127,7 @@ components:
 | `--radius-sm` | `8px` |
 | `--radius-md` | `12px` |
 | `--radius-lg` | `14px` |
+| `--radius-pill` | `999px` |
 | `--shadow-1` | `0 2px 8px rgba(0, 0, 0, .18)` |
 | `--shadow-2` | `0 8px 24px rgba(0, 0, 0, .28)` |
 | `--shadow-3` | `0 18px 54px rgba(0, 0, 0, .42)` |
@@ -134,6 +152,11 @@ components:
 | `--font-size-20` | `20px` |
 | `--font-size-24` | `24px` |
 | `--font-size-32` | `32px` |
+| `--font-weight-400` | `400` |
+| `--font-weight-500` | `500` |
+| `--font-weight-600` | `600` |
+| `--font-weight-700` | `700` |
+| `--font-weight-800` | `800` |
 | `--space-1` | `4px` |
 | `--space-2` | `8px` |
 | `--space-3` | `12px` |
@@ -227,7 +250,9 @@ components:
 - 首页主入口使用金色背景与深色文字，其余入口使用控件表面和正文色；悬停、禁用与焦点状态仍由对应语义色表达。
 - 菜单和弹窗使用面板边框、lg 圆角及二级阴影；滚动内容位于手牌与行动区域上方的可用空间。
 - 普通交互控件的触控尺寸基准为 `--ui-touch-size`（44px）；卡牌保留自己的交互几何。
-- 焦点轮廓为 `2px solid var(--ui-focus)`，outline-offset 为 `2px`。
+- 焦点轮廓为 `3px solid var(--ui-focus)`，outline-offset 为 `3px`。赢墩、预测和选牌保留各自的游戏状态描边。
+- 返回游戏大厅使用 44×44px 的左箭头芯片，四格徽记在悬停或键盘聚焦时提高不透明度。房间码使用有虚线内框的牌券芯片，复制值带线路前缀。
+- 弹窗支持遮罩、右上角 44×44px 关闭键和 Esc。Tab 在弹窗内循环，关闭后焦点回到触发控件或当前页面的对应入口。
 - 常规按钮的背景、边框和阴影过渡使用 `--ui-duration`（引用 `--duration-2`，180ms）与 `--ui-easing`。三级时长 token 为 120/180/240ms；场景演出独立处理。
 - 层级由 `--z-base`、`--z-sticky`、`--z-dock`、`--z-banner`、`--z-menu`、`--z-modal`、`--z-toast` 表达，对应 0/10/20/30/40/50/60。
 

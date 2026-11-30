@@ -6,10 +6,12 @@ const files = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.
 const roots = new Map(files.map(f => [f, postcss.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'))]));
 const theme = roots.get('src/ui/theme.css'), tokens = new Map();
 theme.walkDecls(d => {
-    if (d.parent.selector === ':root')
+    if (d.parent.selector === ':root' && d.parent.parent.type === 'root')
         tokens.set(d.prop, d.value);
 });
 const stage5 = JSON.parse(fs.readFileSync(new URL('fixtures/stage5-art-updates.json', import.meta.url), 'utf8'));
+const design = JSON.parse(fs.readFileSync(new URL('../.impeccable/design.json', import.meta.url), 'utf8'));
+const designDoc = fs.readFileSync(new URL('../DESIGN.md', import.meta.url), 'utf8');
 const art = JSON.parse(fs.readFileSync(new URL('fixtures/stage4-art-preservation.json', import.meta.url), 'utf8'));
 function context(n) {
     const a = [];
@@ -20,6 +22,11 @@ function context(n) {
             a.unshift('@' + p.name + ' ' + p.params);
     }
     return a.join(' | ');
+}
+function artContext(file, selector) {
+    // The two home portrait treatments moved with the camera's 640px breakpoint.
+    return /src\/(home-menu|visual-first)\.css/.test(file) && selector.includes('.home-screen .home-scene:after')
+        ? selector.replace('700px', '640px') : selector;
 }
 function originalValue(v) {
     const m = /^var\((--(?:effect-|glow-candle)[^)]*)\)$/.exec(v);
@@ -46,7 +53,7 @@ test('stage4 preserves stage3 artwork except the explicit stage5 felt and fallba
     assert.equal(art.length, 180);
     for (const row of art) {
         const update = stage5.find(u => ['file', 'context', 'property', 'nth'].every(k => u[k] === row[k]));
-        const current = lookup.get([row.file, update?.stage5Context || row.context, row.property, row.nth].join('\n'));
+        const current = lookup.get([row.file, artContext(row.file, update?.stage5Context || row.context), row.property, row.nth].join('\n'));
         assert.equal(originalValue(current), update?.stage5Value || row.value, JSON.stringify(row));
     }
 });
@@ -83,14 +90,48 @@ test('UI shadows are elevations or explicit exact-valued art effects', () => {
     assert.equal(tokens.get('--shadow-1'), '0 2px 8px rgba(0, 0, 0, .18)');
     assert.equal(tokens.get('--shadow-2'), '0 8px 24px rgba(0, 0, 0, .28)');
     assert.equal(tokens.get('--shadow-3'), '0 18px 54px rgba(0, 0, 0, .42)');
+    const exactNewEffects = new Map([
+        ['src/home-dock.css|.lobby-return-header .lobby-return-button', 'var(--shadow-1), inset 0 1px 0 rgba(255, 240, 203, .12)'],
+        ['src/table-polish.css|body[data-screen="game"] :is(.hand-section, .action-panel, #hand-collapse)[data-your-turn="true"]', 'inset 0 0 0 1px var(--gold)'],
+        ['src/table-polish.css|@keyframes your-turn-arrival | 0%, 100%', 'inset 0 0 0 1px var(--gold)'],
+        ['src/table-polish.css|@keyframes your-turn-arrival | 35%', 'inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent)'],
+    ]);
     for (const [file, ast] of roots)
-        ast.walkDecls('box-shadow', d => assert.match(d.value, /^(?:none|var\(--(?:shadow-|ui-shadow|effect-|glow-candle)[^)]*\))$/, file + ' ' + d.value));
+        ast.walkDecls('box-shadow', d => {
+            const exact = exactNewEffects.get(file + '|' + context(d));
+            if (exact) assert.equal(d.value, exact);
+            else assert.match(d.value, /^(?:none|var\(--(?:shadow-|ui-shadow|effect-|glow-candle)[^)]*\))$/, file + ' ' + d.value);
+        });
 });
-test('keyboard focus uses one 2px ring without repurposing gameplay outlines', () => {
+test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () => {
+    const {outline,outlineOffset} = design.extensions.focus;
+    assert.equal(outline, '3px solid var(--ui-focus)');
+    assert.equal(outlineOffset, '3px');
+    assert.equal(read('src/ui/theme.css', ':focus-visible', 'outline'), outline);
+    assert.equal(read('src/ui/theme.css', ':focus-visible', 'outline-offset'), outlineOffset);
+    assert.deepEqual(design.extensions.frontmatter.focus, design.extensions.focus);
+    assert.match(designDoc, /focus:\n  outline: 3px solid var\(--ui-focus\)\n  outlineOffset: 3px/);
+    assert.match(designDoc, /焦点轮廓为 `3px solid var\(--ui-focus\)`，outline-offset 为 `3px`/);
+
+    const tokenTable = designDoc.split('## Tokens')[1].split('###')[0];
+    const markdown = Object.fromEntries([...tokenTable.matchAll(/^\| `(--[^`]+)` \| `([^`]+)` \|$/gm)].map(([,name,value])=>[name,value]));
+    assert.deepEqual(markdown, Object.fromEntries(tokens));
+    assert.deepEqual(design.extensions.tokens, Object.fromEntries(tokens));
+    assert.equal(tokens.get('--radius-pill'), '999px');
+    assert.equal(design.extensions.frontmatter.rounded.pill, '999px');
+    assert.match(designDoc, /  pill: 999px/);
+    const weights = [400, 500, 600, 700, 800];
+    assert.deepEqual(design.extensions.frontmatter.typography.weights, weights);
+    assert.match(designDoc, /  weights: \[400, 500, 600, 700, 800\]/);
+    for (const weight of weights) assert.equal(tokens.get(`--font-weight-${weight}`), String(weight));
+
     for (const [, ast] of roots)
         ast.walkDecls(d => {
-            if (/:focus/.test(d.parent.selector || '') && d.prop === 'outline' && d.value !== 'none')
-                assert.equal(d.value, '2px solid var(--ui-focus)');
+            if (/:focus-visible/.test(d.parent.selector || '') && d.prop === 'outline' && d.value !== 'none')
+                assert.equal(d.value, outline);
+            if (/:focus-visible/.test(d.parent.selector || '') && d.prop === 'outline-offset')
+                assert.equal(d.value, outlineOffset);
+            if (d.prop === 'border-radius') assert.notEqual(d.value, '999px');
         });
     assert.equal(read('src/table-play.css', 'body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .card', 'outline'), '2px solid #8eeeff');
 });
@@ -111,12 +152,19 @@ test('touch controls and hand CSS have 44px floors, choice glyphs keep their ori
 test('all remaining literal UI color declarations are documented stage3 artwork', () => {
     const protectedKeys = new Set(art.map(row => {
         const update = stage5.find(u => ['file', 'context', 'property', 'nth'].every(k => u[k] === row[k]));
-        return [row.file, update?.stage5Context || row.context, row.property, row.nth].join('\n');
+        return [row.file, artContext(row.file, update?.stage5Context || row.context), row.property, row.nth].join('\n');
     }));
     for (const [key, value] of lookup) {
         const [file, ctx, property] = key.split('\n');
         if (property.startsWith('--') || !/^(?:color|background(?:-color)?|border(?:-[\w-]+)?|outline(?:-color)?|text-shadow|scrollbar-color|accent-color|fill|stroke)$/.test(property) || !/#[\da-f]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/i.test(value) || /gradient\(|url\(/.test(value))
             continue;
+        if (file === 'src/home-dock.css' && property === 'background') {
+            const swatch = /^\.lobby-family-mark i:nth-child\(([1-4])\)$/.exec(ctx);
+            if (swatch) {
+                assert.equal(value, ['#e6c486','#9acbaf','#fff0cb','#4e8a7c'][swatch[1]-1]);
+                continue;
+            }
+        }
         assert(protectedKeys.has(key), `Unclassified literal UI color: ${file} ${ctx} ${property}: ${value}`);
     }
     for (const [, ast] of roots)

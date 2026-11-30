@@ -29,16 +29,16 @@ for(const edition of ['global','cn']) test(`${edition}: modal submit enters a re
  const host=connect({host:true,room:'ABCD2345',token:crypto.randomUUID(),name:edition==='cn'?'':'房主',nicknameId:edition==='cn'?'wizard-cn-01':undefined,onData:value=>{if(value.type==='state')hostState=value.state;}});
  await until(()=>hostState);
  const currentBackend=edition==='cn'?'aliyun':'cloudflare',prefix=edition==='cn'?'A':'C';
- const doc={activeElement:null};const node=id=>({id,value:'',focus(){doc.activeElement=this;},closest:selector=>selector==='.modal'?panel:backdrop});
- const input=node('input'),close=node('close'),submit=node('submit'),trigger=node('trigger'),cancel=node('cancel'),form={},backdrop={};
- const panel={querySelectorAll:()=>[close,input,submit],contains:node=>[close,input,submit,cancel].includes(node)};
+ const doc={activeElement:null};const node=id=>({id,value:'',focus(){doc.activeElement=this;},closest:()=>panel, isConnected:true});
+ const input=node('input'),close=node('close'),submit=node('submit'),trigger=node('trigger'),cancel=node('cancel'),form={};
+ const panel={open:true,close:()=>panel.onclose(),contains:node=>[close,input,submit,cancel].includes(node)};
  const map={'#room-input':input,'#close-join':close,'#join-form':form,'#join-menu':trigger,'#cancel-connect':cancel};
  const statuses=[];
  const ctx={$:key=>map[key],document:doc,state:undefined,game:undefined,transport:null,roomEpoch:0,busy:false,joinOpen:false,joinDraft:null,rulesOpen:false,settingsOpen:false,
   practice:false,spectating:false,isHost:false,networkReady:false,me:'',room:'',nickname:'访客',token:crypto.randomUUID(),domestic:edition==='cn',selectedNicknameId:'wizard-cn-02',automaticName:false,
   seenEventSeq:null,selectedCard:null,pendingPlay:null,pendingSettlement:null,serverClockOffset:0,crypto,Date,
   saveName:()=>true,parseRoomCode:value=>parseRoomCode(value,currentBackend),backendId:()=>currentBackend,FOREIGN_INVITATION,migrateCNGame,
-  floatingLayers:{closeOthers(){}},updateUIDraft(){},notify:message=>statuses.push(message),
+  floatingLayers:{closeOthers(){}},updateUIDraft(){},restoreDialogFocus(node){node?.focus();},resetRoomEffects(){},notify:message=>statuses.push(message),
   updateEventEffects(){},persistRoom(){},trumpReveal:{finish(){}},scoreBubbles:{finish(){}},
   createRoomTransport:connect,stopRoomTransport(){ctx.roomEpoch++;ctx.transport?.stop();},
   render(){if(ctx.state)ctx.joinOpen=false;},
