@@ -8,6 +8,7 @@ const layouts = new WeakMap();
 let trickLayout = null;
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
+const headerControls = '.roundbar,.trump-display,.game-toolbar,.game-room-controls';
 function css(node, property, value) {
   const text = String(value);
   if (node && node.style.getPropertyValue(property) !== text) node.style.setProperty(property, text);
@@ -24,7 +25,7 @@ function attribute(node, name, value) {
 // Positions of the animated face are deliberately excluded: only stable docks,
 // owners and layout inputs may change the public cards' established slots.
 function layoutInputs(table, state, me, reducedMotion, metrics) {
-  const nodes = [table, ...metrics, ...all('.opponents [data-player],.opponents .avatar,.own-status .avatar,.hand-section,.concealed-hand,.hand-section.expanded > .play-confirm,.trump-display,.roundbar,.foresight-hands,.lifecycle-banner,.play-confirm')];
+  const nodes = [table, ...metrics, ...all('.opponents [data-player],.opponents .avatar,.own-status .avatar,.hand-section,.concealed-hand,.hand-section.expanded > .play-confirm,.trump-display,.roundbar,.game-toolbar,.game-room-controls,.foresight-hands,.lifecycle-banner,.play-confirm')];
   const geometry = nodes.map(node => {
     if (!node) return null;
     const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
@@ -95,12 +96,19 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   const seatWidth = foresight ? Math.min(!strip && rect.width < 600 ? 68 : 140, (rect.width - side - rightSide) / opponentCount - 8) : shortPortrait ? Math.min(68, (rect.width - side - rightSide) / opponentCount - 6) : strip ? Math.min(108, (rect.width - side - rightSide) / ordered.length - 8) : rect.width < 600 ? 68 : 78;
   css(table, '--seat-width', `${seatWidth}px`);
   const round = $('.roundbar')?.getBoundingClientRect(), trump = table.querySelector('.trump-display');
-  if (foresight && trump && round) {
-    css(trump, 'left', `${round.left - rect.left}px`); css(trump, 'top', `${round.bottom + 4 - rect.top}px`);
+  const roomControls = $('.game-room-controls')?.getBoundingClientRect();
+  const roomControlBottom = roomControls?.height ? roomControls.bottom : rect.top;
+  css(document.body, '--room-controls-bottom', `${roomControlBottom}px`);
+  if (trump && round) {
+    const top = round.bottom + 4;
+    const overlapsControls = roomControls?.height && top < roomControlBottom &&
+      round.left < roomControls.right && round.left + trump.offsetWidth > roomControls.left;
+    css(trump, 'left', `${round.left - rect.left}px`);
+    css(trump, 'top', `${(overlapsControls ? roomControlBottom + 4 : top) - rect.top}px`);
   }
   // During foresight every identity has its own reserved top slot. Measure the
   // whole row (including predictions and status), not just avatar positions.
-  const headerBottom = foresight ? Math.max(rect.top, ...all('.roundbar,.trump-display,.game-toolbar').map(node => node.getBoundingClientRect().bottom)) : 0;
+  const headerBottom = Math.max(rect.top, ...all(headerControls).map(node => node.getBoundingClientRect().bottom));
   const identityHeight = foresight ? Math.max(...all('.opponents .player').map(node => node.getBoundingClientRect().height)) : 0;
   const safeTop = Math.max(0, parseFloat(tableStyle.paddingTop) || 0);
   const seatTop = Math.max(rect.width < 600 ? 132 : 98, safeTop + 98);
@@ -111,7 +119,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     const rawX = foresight || portraitSeats || expandedPortrait ? side + (rect.width - side - rightSide) / opponentCount * (player.seat + (hasOwnSeat ? -.5 : .5)) : strip ? side + (rect.width - side - rightSide) / ordered.length * (player.seat + .5) : side + (rect.width - side - rightSide) * pos.x / 100;
     const x = Math.max(side + seatWidth / 2, Math.min(rect.width - rightSide - seatWidth / 2, rawX));
     const y = foresight ? headerBottom - rect.top + 8 + identityHeight / 2 : portraitSeats || expandedPortrait ? Math.max(shortPortrait ? 110 : 132, safeTop + 94) : strip ? Math.max(low ? 84 : 92, safeTop + 76) : seatTop + (pos.y - 12) / 78 * Math.max(80, seatBottom - seatTop);
-    return { node, x, y };
+    return { node, x, y:Math.max(y, roomControlBottom - rect.top + (node?.offsetHeight || 0) / 2 + 4) };
   });
   for (const { node, x, y } of seatWrites) {
     css(node, '--seat-x', `${x}px`); css(node, '--seat-y', `${y}px`);
@@ -121,9 +129,6 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (strip || portraitSeats || expandedPortrait) {
     const seatBottoms = seatWrites.filter(({ node }) => node).map(({ node }) => node.getBoundingClientRect().bottom);
     area.top = Math.max(area.top, ...seatBottoms.map(bottom => bottom + 8));
-  }
-  if (!foresight && trump && round) {
-    css(trump, 'left', `${round.left - rect.left}px`); css(trump, 'top', `${round.bottom + 4 - rect.top}px`);
   }
   if (foresight) layoutForesight(table, rect, strip, side, rightSide);
 
@@ -135,7 +140,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (adaptive) {
     area.left = rect.left + side; area.right = rect.right - rightSide;
     area.top = Math.max(rect.top + 8, ...seatWrites.filter(({node})=>node).map(({node})=>node.getBoundingClientRect().bottom+8),
-      ...all('.roundbar,.trump-display,.game-toolbar').filter(node=>node.offsetWidth&&node.offsetHeight).map(node=>node.getBoundingClientRect().bottom+8));
+      ...all(headerControls).filter(node=>node.offsetWidth&&node.offsetHeight).map(node=>node.getBoundingClientRect().bottom+8));
     area.bottom = rect.bottom - Math.max(8,parseFloat(tableStyle.paddingBottom)||0);
     // The user-opened expanded hand remains the existing temporary overlay.
     // Keep a normal table lane beneath it, including fresh mounts/rotation;
@@ -152,7 +157,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
 
   const avatarRects = new Map([...avatars].map(([id, avatar]) => [id, avatar?.getBoundingClientRect()]));
   if (played && avatars.size) {
-    const obstacles = all('.opponents .player,.seat-details,.trump-display,.foresight-hands,.lifecycle-banner,.play-confirm,.own-status,.hand-section,.concealed-hand,.action-panel,.hand-tools,.table-result,.game-toolbar,.roundbar')
+    const obstacles = all('.opponents .player,.seat-details,.trump-display,.foresight-hands,.lifecycle-banner,.play-confirm,.own-status,.hand-section,.concealed-hand,.action-panel,.hand-tools,.table-result,.game-toolbar,.game-room-controls,.roundbar')
       .filter(node => node.offsetWidth && node.offsetHeight && getComputedStyle(node).visibility !== 'hidden' &&
         !(handOverlay && node.matches('.hand-section.expanded,.own-status,.own-status *,.play-confirm'))).map(node => node.getBoundingClientRect());
     const center = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
@@ -229,7 +234,7 @@ function layoutForesight(table, rect, strip, side, rightSide) {
   const panel = table.querySelector('.foresight-hands');
   if (!panel) return;
   const visibleRects = selector => all(selector).filter(node => node.offsetWidth && node.offsetHeight && getComputedStyle(node).visibility !== 'hidden').map(node => node.getBoundingClientRect());
-  const top = Math.max(rect.top, ...visibleRects('.opponents .player,.trump-display,.roundbar,.lifecycle-banner').map(box => box.bottom)) + 8;
+  const top = Math.max(rect.top, ...visibleRects('.opponents .player,.trump-display,.roundbar,.game-room-controls,.lifecycle-banner').map(box => box.bottom)) + 8;
   css(document.body, '--foresight-dock-top', `${top}px`);
   let left = rect.left + side, right = rect.right - rightSide;
   // A short landscape keeps prediction controls beside the reading area;

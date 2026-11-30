@@ -37,7 +37,7 @@ try {
   }
   const [host, guest, other] = pages;
   await host.locator('#create').click(); await connected(host);
-  const room = await host.locator('.room-code').innerText();
+  const room = await host.locator('.room-code-chip').innerText();
   for (const page of [guest, other]) {
     await page.locator('#join-menu').click(); await page.locator('#room-input').fill(room); await page.locator('#join').click(); await connected(page);
   }

@@ -5,7 +5,6 @@
   font-size: var(--font-size-13); text-decoration: none; border-radius: var(--radius-sm);
 }
 .entry-context a:hover, .room-lobby-link:hover { color: var(--ui-text); text-decoration: underline; }
-.entry-context a:focus-visible, .room-lobby-link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .entry-context a[aria-disabled="true"] { opacity: .45; cursor: wait; }
 .lobby-navigation { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--ui-border); margin-top: 4px; padding-top: 12px; }
 .server-entry-choices { display: flex; flex-direction: column; gap: 8px; }

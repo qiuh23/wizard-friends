@@ -3,7 +3,7 @@ import { avatarCharacter } from '../graphemes.js';
 import { RULE_LABELS, ruleSummary } from '../rule-ui.js';
 import { RULE_CHOICES } from '../rules-options.js';
 import type { UIModel, RoomModel } from './types';
-import { Card, Icon } from './primitives';
+import { Card, Icon, RoomCodeChip } from './primitives';
 import { ModalFrame } from './modal';
 
 /** The existing home composition, with imperative directory/presence islands. */
@@ -52,7 +52,7 @@ export function JoinRoomModal({ model }: { model: UIModel }) {
     <h2 id="join-title">加入房间</h2>
     <form id="join-form" className="join-room-form">
       <label htmlFor="room-input">房间码</label>
-      <input id="room-input" placeholder="输入房间码" maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck={false} defaultValue={model.joinDraft ?? model.roomInput} disabled={model.busy} />
+      <input id="room-input" data-modal-initial="" placeholder="输入房间码" maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck={false} defaultValue={model.joinDraft ?? model.roomInput} disabled={model.busy} />
       <p id="join-status" role="status" aria-live="polite">{model.status}</p>
       <button id="join" type="submit" className="primary" disabled={model.busy}>{model.busy ? '正在连接…' : '加入'}</button>
       {model.busy && <button id="cancel-connect" type="button" className="text-button">取消连接</button>}
@@ -66,11 +66,11 @@ export function RoomHeading({ model, children }: { model: RoomModel; children?: 
   return <div className="room-heading">
     <div className="room-identity">
       <span>{practice ? '练习牌桌' : spectating ? '观战房间' : '房间'}</span>
-      <span className="room-code">{practice ? '' : publicCode}</span>
+      {!practice && <RoomCodeChip code={publicCode}/>}
       <span className="seat-count">{state.players.length} / 6{!practice && ` · ${state.spectatorCount || 0} 人观战`}</span>
     </div>
     <div className="room-buttons">
-      {!practice && <button id="invite" className="visual-icon-button" aria-label={spectating ? '复制观战邀请' : '复制邀请链接'} title={spectating ? '复制观战邀请' : '复制邀请链接'}><Icon name="invite" /></button>}
+      {!practice && <button type="button" id="invite" aria-label="邀请朋友" title="邀请朋友"><Icon name="invite" />邀请朋友</button>}
     </div>
     <nav className="room-tabs" role="tablist" aria-label="房间设置">
       <button type="button" id="room-players-tab" role="tab" data-lobby-panel="players" aria-controls="room-players-panel" aria-selected={lobbyPanel === 'players'} tabIndex={lobbyPanel === 'players' ? 0 : -1}>玩家入座 <span>{state.players.length} / 6</span></button>
@@ -140,6 +140,6 @@ export function LobbyStart({ model }: { model: RoomModel }) {
   const { state, isHost } = model;
   const startHint = state.players.length < 3 ? `还差 ${3 - state.players.length} 人` : state.players.some(player => !player.online) ? '等待玩家重连' : state.options.deckMode === 'mono' && state.players.length > 4 ? '单色限 3–4 人，请选择标准牌库' : '';
   return <div className="lobby-controls"><div className="lobby-start">
-    {isHost ? <>{startHint && <span className="start-hint">{startHint}</span>}<button id="start" className="primary" disabled={!!startHint}>开始游戏 →</button></> : <span className="start-hint">等待 {state.players[0]?.name} 开始游戏</span>}
+    {isHost ? <>{startHint && <span className="start-hint">{startHint}</span>}<button id="start" className="primary" disabled={!!startHint}>开始游戏</button></> : <span className="start-hint">等待 {state.players[0]?.name} 开始游戏</span>}
   </div></div>;
 }

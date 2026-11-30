@@ -38,7 +38,8 @@ export interface UIModel {
   lobbyPanel: string; preferredBotDifficulty: string; status: string;
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handCollapsed: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean;
-  scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean; lobbyReturnText?: string | null;
+  scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
+  confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;
   turnSound: boolean; renderEpoch: number;
   cardTiming: (id?: string) => {enterMs: number; collectMs: number | null};
 }

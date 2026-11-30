@@ -346,7 +346,7 @@ export class TableScene {
     // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
     // Only the props move inward; the original oblique hero camera is retained.
     this.homePortrait = this.mode === 'hero' && !this.lobby
-      && matchMedia('(max-width:700px) and (orientation:portrait)').matches;
+      && matchMedia('(max-width:640px) and (orientation:portrait)').matches;
     const layoutKey = [width,height,compact,this.mode,this.foresight,this.lobby,this.low,this.homePortrait].join(':');
     const changed = layoutKey !== this.layoutKey;
     this.layoutKey = layoutKey;

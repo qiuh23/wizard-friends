@@ -1,8 +1,5 @@
 /* One visual hierarchy: readable text, generous targets, and one primary action. */
 button, input, summary { touch-action: manipulation; }
-button:focus-visible, summary:focus-visible, input:focus-visible {
-  outline: 2px solid var(--ui-focus); outline-offset: 2px;
-}
 .muted, .fine { color: var(--ui-text-muted); }
 body[data-screen="lobby"] .top-actions button { min-height: 44px; font-size: var(--font-size-14); color: var(--ui-text); }
 #quick-settings { position: relative; }

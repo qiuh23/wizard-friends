@@ -469,30 +469,8 @@ body[data-screen="game"].hand-expanded .selected-preview {
   color: var(--ui-text-muted);
   font-size: var(--font-size-12);
 }
-.continuation-panel {
-  position: fixed;
-  z-index: 25;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%,-50%);
-  width: min(450px,calc(100vw - 28px));
-  padding: 25px;
-  background: var(--ui-surface);
-  border: 2px solid var(--ui-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--effect-table-ui-continuation-panel-53);
-}
-.continuation-panel h2 {
-  font-size: var(--font-size-24);
-  color: var(--ui-text);
-}
-.continuation-panel p {
-  font-size: var(--font-size-16);
-  line-height: 1.8;
-}
-.continuation-panel button {
-  margin: 5px;
-}
+dialog.modal.continuation-panel { width: min(450px, calc(100% - var(--space-6))); }
+.continuation-panel button:not(.close) { margin: var(--space-1); }
 body[data-paused="true"] .table *,body[data-paused="true"] .action-panel *,body[data-paused="true"] .hand * {
   animation-play-state: paused!important;
 }
@@ -501,9 +479,6 @@ body[data-screen="game"] .played.card-enter {
 }
 body[data-screen="game"] .played.collect-winner .card {
   animation: trick-win 1s ease-in-out;
-}
-body.turn-arrival .action-panel.your-action {
-  animation: action-arrival 1.8s ease-out;
 }
 @keyframes seat-card-enter {
   from {
@@ -519,11 +494,6 @@ body.turn-arrival .action-panel.your-action {
   50% {
     translate: 0 -8px;
     scale: 1.08;
-  }
-}
-@keyframes action-arrival {
-  20%,65% {
-    box-shadow: var(--effect-table-ui-effect-54);
   }
 }
 body[data-screen="game"] .trump-display {
@@ -1266,7 +1236,7 @@ body[data-screen="game"] .played > small {
   .own-action #turn-countdown {
     font-size: var(--font-size-16);
     padding: 3px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--ui-surface);
     white-space: nowrap;
   }
@@ -1311,9 +1281,6 @@ body[data-screen="game"] .played > small {
   body[data-screen="game"]:has(.own-action) .own-status {
     padding-top: 5px;
     padding-bottom: 5px;
-  }
-  body.turn-arrival[data-screen="game"] .own-status.active {
-    animation: action-arrival 1.8s ease-out;
   }
 }
 #hand-collapse {

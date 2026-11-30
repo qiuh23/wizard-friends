@@ -78,7 +78,7 @@ try {
   const guest = await prepare(await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }), '续赛甲'); clients.push(guest);
   const other = await prepare(await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }), '续赛乙'); clients.push(other);
   await host.locator('#create').click(); await connected(host);
-  const room = parseRoomCode(await host.locator('.room-code').innerText()).room;
+  const room = parseRoomCode(await host.locator('.room-code-chip').innerText()).room;
   for (const page of [guest, other]) {
     await page.locator('#join-menu').click(); await page.locator('#room-input').fill(room);
     await page.locator('#join').click(); await connected(page);

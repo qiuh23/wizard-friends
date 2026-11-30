@@ -9,12 +9,11 @@ body[data-screen="game"] .avatar[data-bid-state="submitted"] .bid-state-mark { b
 
 /* Two rows where useful; short landscape keeps one scrollable row. */
 body[data-screen="game"][data-phase="bid"] .action-panel.bid-phase-bid:has(.bid-options) { left:50%;right:auto;top:auto;bottom:calc(var(--hand-bottom) + var(--hand-height) + 10px);transform:translateX(-50%);width:fit-content;max-width:min(466px,calc(100% - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)));padding:7px 8px;gap:7px;border:1px solid transparent;border-radius:var(--radius-lg);overflow:visible; }
-body[data-screen="game"] .action-panel.bid-attention { border-color:var(--ui-control-border);background:var(--ui-control);animation:bid-breathe 2.8s ease-in-out infinite; }
-body[data-screen="game"] .bid-options { display:grid;grid-auto-flow:row;grid-template-columns:repeat(var(--bid-columns,7),44px);grid-auto-rows:44px;justify-content:start;gap:6px;width:max-content;max-width:100%;min-width:0;padding:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;scroll-padding:5px;overscroll-behavior-x:contain;touch-action:pan-x; }
+body[data-screen="game"] .bid-options { display:grid;grid-auto-flow:row;grid-template-columns:repeat(var(--bid-columns,7),44px);grid-auto-rows:44px;justify-content:start;gap:6px;width:max-content;max-width:100%;min-width:0;padding:calc(var(--space-1) + 2px);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;scroll-padding:5px;overscroll-behavior-x:contain;touch-action:pan-x; }
 body[data-screen="game"] .bid-options::-webkit-scrollbar { display:none;width:0;height:0; }
-body[data-screen="game"] .bid-options .bid { width:44px;height:44px;margin:0;min-width:44px;min-height:44px;padding:0;border:1px solid var(--ui-control-border);border-radius:var(--radius-md);background:var(--ui-control);color:var(--ui-text);box-shadow:var(--shadow-1);font-variant-numeric:tabular-nums;outline-offset:-3px; }
+body[data-screen="game"] .bid-options .bid { width:44px;height:44px;margin:0;min-width:44px;min-height:44px;padding:0;border:1px solid var(--ui-control-border);border-radius:var(--radius-md);background:var(--ui-control);color:var(--ui-text);box-shadow:var(--shadow-1);font-variant-numeric:tabular-nums; }
 body[data-screen="game"] .bid-options .bid:first-child,body[data-screen="game"] .bid-options .bid:last-child { margin:0; }
-body[data-screen="game"] .bid-options .bid:focus-visible { outline:2px solid var(--ui-focus);background:var(--ui-control-hover);color:var(--ui-text); }
+body[data-screen="game"] .bid-options .bid:focus-visible { background:var(--ui-control-hover);color:var(--ui-text); }
 body[data-screen="game"] .bid-options[data-after="true"] { mask-image:linear-gradient(to right,#000 calc(100% - 13px),transparent); }
 body[data-screen="game"] .bid-options[data-before="true"] { mask-image:linear-gradient(to right,transparent,#000 13px); }
 body[data-screen="game"] .bid-options[data-before="true"][data-after="true"] { mask-image:linear-gradient(to right,transparent,#000 13px,#000 calc(100% - 13px),transparent); }
@@ -25,7 +24,7 @@ body[data-screen="game"][data-table-layout="strip"][data-phase="bid"] .action-pa
 /* The WebGL card meshes use DOM contact shadows too: no raised caster. */
 body[data-screen="game"] .played .card { box-shadow:var(--effect-table-polish-played-card-45)!important; }
 body[data-screen="game"][data-table-layout].has-webgl .table .played-cards .played .card-contact-shadow { position:absolute;left:50%;top:calc(var(--played-width,56px) * .75 * (var(--leader-scale) - 1) + 22px);width:var(--played-width,56px);height:calc(var(--played-width,56px) * 1.5);margin-left:calc(var(--played-width,56px) / -2);border-radius:5px;box-shadow:var(--effect-table-polish-played-cards-played-card-contact-shadow-46);pointer-events:none;z-index:-1; }
-@media(prefers-reduced-motion:reduce) { body[data-screen="game"] .avatar[data-bid-state="waiting"],body[data-screen="game"] .action-panel.bid-attention { animation:none;box-shadow:var(--effect-table-polish-avatar-action-panel-bid-attention-47); } }
+@media(prefers-reduced-motion:reduce) { body[data-screen="game"] .avatar[data-bid-state="waiting"] { animation:none;box-shadow:var(--effect-table-polish-avatar-action-panel-bid-attention-47); } }
 
 /* Foresight retains its side dock, leaving the disclosed hands readable. */
 body[data-screen="game"][data-foresight="true"][data-table-layout="strip"][data-phase="bid"] .action-panel.bid-phase-bid:has(.bid-options) { left:auto;right:max(10px,env(safe-area-inset-right));top:var(--foresight-dock-top);bottom:calc(var(--hand-bottom) + var(--hand-height) + 8px);transform:none;width:min(280px,34vw);max-height:calc(100dvh - var(--foresight-dock-top) - 100px);overflow:auto;scrollbar-width:none; }
@@ -39,3 +38,17 @@ body[data-screen="game"] .action-panel:has(.bid-options) .action-title { gap:0; 
 body[data-screen="game"] .action-panel:has(.bid-options) .action-title .win-reason:empty { display:none; }
 body[data-screen="game"] .bid-options .bid:hover:not(:disabled) { background:var(--ui-control-hover);color:var(--ui-text); }
 body[data-screen="game"] .bid-options .bid:disabled { background:var(--ui-control);color:var(--ui-text-muted);border-style:dashed;opacity:.45;box-shadow:none; }
+
+
+body[data-screen="game"] :is(.hand-section, .action-panel, #hand-collapse)[data-your-turn="true"] {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-screen="game"] [data-your-turn="true"].turn-arrival {
+    animation: your-turn-arrival 1.2s ease-out var(--turn-arrival-delay, 0ms);
+  }
+}
+@keyframes your-turn-arrival {
+  0%, 100% { box-shadow: inset 0 0 0 1px var(--gold); }
+  35% { box-shadow: inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent); }
+}

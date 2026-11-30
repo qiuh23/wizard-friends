@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { HomeScreen, JoinRoomModal, RoomHeading, LobbyScreen, LobbyStart } from './entry';
 import { TableScreen, HandTools } from './table';
 import { RulesModal } from './rules-modal';
-import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, GameMenu, Lifecycle, LobbyNavigation, LobbyReturnModal } from './chrome';
+import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, GameMenu, Lifecycle, LobbyNavigation, RoomConfirmation, ContinuationModal, ContinuationResume } from './chrome';
 import { useUIModel, publish, patchDraft } from './store';
 import type { UIModel, RoomModel } from './types';
 import './theme.css';
@@ -26,7 +26,7 @@ function Interface() {
       </header>}
       {!model.state ? <HomeScreen model={model}/> : null}
       {model.state && (lobby ? <>
-        <RoomHeading model={room}><LobbyOperations model={room}/><Lifecycle model={room}/></RoomHeading><LobbyScreen model={room}/>
+        <RoomHeading model={room}><LobbyOperations model={room}/><Lifecycle model={room}/><ContinuationResume model={room}/></RoomHeading><LobbyScreen model={room}/>
       </> : <>
         <TableScreen model={room}/><GameToolbar model={room}/><HandTools model={room}/><GameMenu model={room}/><Lifecycle model={room}/>
       </>)}
@@ -35,7 +35,8 @@ function Interface() {
     <div id="notice" className="notice" role="status" aria-live="polite">{model.status}</div>
     {!model.state && model.joinOpen && !model.rulesOpen && <JoinRoomModal model={model}/>}
     {model.rulesOpen && <RulesModal/>}
-    {model.lobbyReturnText && <LobbyReturnModal message={model.lobbyReturnText}/>}
+    {model.confirmation && <RoomConfirmation key={model.confirmation.id} confirmation={model.confirmation}/>}
+    {model.state && <ContinuationModal model={room}/>}
   </>;
 }
 

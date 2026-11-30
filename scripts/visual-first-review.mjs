@@ -29,21 +29,24 @@ try {
       await shot(page,`after-${edition}-home-${name}`);
       if (edition === 'global') await page.locator('#nickname').fill('春山访客的十六字以内长昵称');
       await page.locator('#join-menu').click(); await page.locator('#room-input').fill(edition === 'cn' ? 'A-ABCD2345' : 'C-ABCD2345');
+      await page.keyboard.press('Escape'); await expect(page.locator('#join-menu')).toBeFocused();
       await page.locator('#rules').click(); await expect(page.locator('.modal')).toBeVisible();
       await page.locator('.modal p').first().click(); await expect(page.locator('.modal')).toBeVisible();
-      await page.locator('.modal-backdrop').click({position:{x:2,y:2}}); await expect(page.locator('.modal')).toHaveCount(0);
+      await page.mouse.click(2, 2); await expect(page.locator('.modal')).toHaveCount(0);
+      await page.locator('#join-menu').click();
       await expect(page.locator('#room-input')).toHaveValue(edition === 'cn' ? 'A-ABCD2345' : 'C-ABCD2345');
+      await page.locator('#close-join').click();
       await page.locator('#quick-settings > summary').click(); await expect(page.locator('.settings-content')).toBeVisible();
       await page.locator('#close-settings').click(); await expect(page.locator('.settings-content')).toBeHidden();
-      await page.locator('#quick-settings > summary').click(); await page.locator('.home-title').click(); await expect(page.locator('.settings-content')).toBeHidden();
+      await page.locator('#quick-settings > summary').click(); await page.locator('.home-brand').click(); await expect(page.locator('.settings-content')).toBeHidden();
       await page.locator('#quick-settings > summary').click(); await page.keyboard.press('Escape'); await expect(page.locator('.settings-content')).toBeHidden();
-      await page.locator('#join-form button').click(); await expect(page.locator('#notice')).not.toBeEmpty();
+      await page.locator('#join-menu').click(); await page.locator('#join').click(); await expect(page.locator('#notice')).not.toBeEmpty();
       await fits(page);
       results.push({edition,name,home:true,joinDraft:true,rulesInsideAndBackdrop:true,settingsCloseOutsideEscape:true,joinError:true});
     }
     await page.goto(base); if (edition === 'global') await page.locator('#nickname').fill('春山访客的长昵称');
     await page.locator('#create').click(); await page.locator('.lobby-table').waitFor();
-    const code = (await page.locator('.room-code').textContent()).trim();
+    const code = (await page.locator('.room-code-chip').textContent()).trim();
     for (const [name,width,height] of sizes) {
       await page.setViewportSize({width,height}); await page.locator('[data-lobby-panel="rules"]').click();
       assert.equal(await page.locator('.rule-groups fieldset').count(),5);
@@ -57,8 +60,11 @@ try {
     const invite = await page.evaluate(() => navigator.clipboard.readText());
     const address = new URL(invite); assert.equal(address.origin,new URL(base).origin); assert.equal(address.searchParams.get('room'),code);
     const guestContext = await browser.newContext(); const guest = await guestContext.newPage(); listen(guest); await guest.goto(invite);
-    if (edition === 'global') await guest.locator('#nickname').fill('受邀朋友');
-    await guest.locator('#join').click(); await guest.locator('.lobby-table').waitFor(); await expect(guest.locator('.room-code')).toHaveText(code);
+    if (edition === 'global') {
+      await guest.locator('#close-join').click(); await guest.locator('#nickname').fill('受邀朋友');
+      await guest.locator('#join-menu').click();
+    }
+    await guest.locator('#join').click(); await guest.locator('.lobby-table').waitFor(); await expect(guest.locator('.room-code-chip')).toHaveText(code);
     if (edition === 'cn') assert.equal(await guest.locator('#chat-toggle').count(),0);
     else {
       await page.locator('#chat-toggle').click(); await page.locator('#chat-input').fill('未提交的聊天草稿');

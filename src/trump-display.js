@@ -1,3 +1,4 @@
+import { dialogCloseButton, restoreDialogFocus, showWizardDialog } from './dialog.js';
 import { cardImage } from './card-art.js';
 import { cardMark, cardMarksHTML } from './card-face.js';
 import { SUIT_NAMES } from './game.js';
@@ -53,16 +54,21 @@ export function renderTrumpDisplay(table, state) {
     label.type = 'button';
     label.setAttribute('aria-label', `${display.label}，查看翻牌 ${display.cardLabel}`);
     label.onclick = () => {
+      if (document.querySelector('.trump-preview')) return;
       const dialog = document.createElement('dialog');
       dialog.className = 'trump-preview';
-      const title = document.createElement('p'); title.textContent = display.label;
+      dialog.style.setProperty('--trump-aura-color', root.style.getPropertyValue('--trump-aura-color'));
+      const title = document.createElement('h2'); title.id = 'trump-preview-title'; title.textContent = display.label;
+      dialog.setAttribute('aria-labelledby', title.id);
       const face = faceElement(display.card); face.classList.add('trump-preview-face');
       face.setAttribute('aria-label', display.cardLabel);
-      const close = document.createElement('button'); close.textContent = '返回牌桌';
-      close.onclick = () => dialog.close();
-      dialog.append(title,face,close); root.append(dialog);
-      dialog.addEventListener('close', () => { dialog.remove(); label.focus(); });
-      dialog.showModal();
+      face.setAttribute('role', 'img');
+      const close = dialogCloseButton(document, '关闭主牌预览');
+      dialog.append(close,title,face); document.body.append(dialog);
+      showWizardDialog(dialog, {initial:close, onClose:() => {
+        dialog.remove();
+        restoreDialogFocus(label, 'button.table-trump', '#table-menu', '[data-lobby-navigation]');
+      }});
     };
   }
   root.append(label);

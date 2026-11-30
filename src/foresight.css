@@ -13,7 +13,6 @@ body[data-screen="game"][data-foresight="true"] .foresight-hands {
   overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:auto;scrollbar-color:var(--ui-control-border) var(--ui-surface);
   scroll-padding-block:56px 12px;
 }
-.foresight-hands:focus-visible,.foresight-heading button:focus-visible { outline:2px solid var(--ui-focus);outline-offset:2px; }
 .foresight-heading { display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;background:linear-gradient(90deg,#103a2ce8,#103a2c99);backdrop-filter:blur(8px); }
 .foresight-heading > b { font-size:var(--font-size-14);color:var(--ui-text); }
 body[data-screen="game"] .foresight-heading button { flex:none;min-height:44px;min-width:112px;padding:6px 10px;font-size:var(--font-size-14);white-space:nowrap; }

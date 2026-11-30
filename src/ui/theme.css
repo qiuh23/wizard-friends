@@ -41,6 +41,7 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 14px;
+  --radius-pill: 999px;
   --shadow-1: 0 2px 8px rgba(0, 0, 0, .18);
   --shadow-2: 0 8px 24px rgba(0, 0, 0, .28);
   --shadow-3: 0 18px 54px rgba(0, 0, 0, .42);
@@ -65,6 +66,11 @@
   --font-size-20: 20px;
   --font-size-24: 24px;
   --font-size-32: 32px;
+  --font-weight-400: 400;
+  --font-weight-500: 500;
+  --font-weight-600: 600;
+  --font-weight-700: 700;
+  --font-weight-800: 800;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -166,15 +172,11 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--ui-duration) var(--ui-easing), border-color var(--ui-duration) var(--ui-easing), box-shadow var(--ui-duration) var(--ui-easing);
 }
-body[data-game-theme="wizard"][data-screen] :is(button, a, input, select, summary):focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
-}
 [data-game-theme="wizard"] button:active:not(:disabled) {
   filter: brightness(1.12);
 }
 [data-game-theme="wizard"] dialog {
-  max-width: min(440px, calc(100vw - var(--ui-space-3) * 2));
+  max-width: min(660px, calc(100vw - var(--ui-space-3) * 2));
   max-height: calc(100dvh - var(--ui-space-3) * 2);
   border-radius: var(--ui-radius);
   box-shadow: var(--ui-shadow);
@@ -238,6 +240,8 @@ body[data-game-theme="wizard"][data-screen="game"] #table-menu-panel {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   box-shadow: var(--ui-shadow);
+  color-scheme: dark;
+  scrollbar-color: var(--ui-control-border) transparent;
 }
 body[data-game-theme="wizard"][data-screen="game"] .table-menu-panel {
   font: 400 var(--font-size-14)/1.5 var(--ui-font);
@@ -334,10 +338,6 @@ body[data-screen="game"] .table-icon-button[aria-expanded="true"] {
   color: var(--ui-text);
   background: var(--ui-control-active);
 }
-body[data-screen="game"] .table-icon-button:focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
-}
 body[data-screen="game"] .table-icon-button:hover:not(:disabled) {
   background: var(--ui-control-hover);
 }
@@ -366,11 +366,10 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
   background: var(--ui-control-hover);
   border-color: color-mix(in srgb, var(--gold) 60%, transparent);
 }
-/* Stage 4: shared keyboard focus and 44px interaction targets. Existing check/radio
-   glyphs stay small; their existing labels own the larger hit area. */
-body[data-game-theme="wizard"][data-screen] :is(button, a, input, select, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
+/* Existing check/radio glyphs stay small; labels own the larger hit area. */
+:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
 }
 body[data-game-theme="wizard"][data-screen] :is(button:not(.card), a, select, summary, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])) {
   min-width: var(--ui-touch-size);

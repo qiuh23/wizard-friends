@@ -11,4 +11,3 @@
   background:var(--ui-control);color:var(--ui-text-muted);font:inherit;white-space:nowrap;
 }
 .graphics-quality-hint [data-quality-close] { margin-left:auto;min-width:32px; }
-.graphics-quality-hint button:focus-visible { outline:2px solid var(--ui-focus);outline-offset:2px; }
