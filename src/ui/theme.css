@@ -95,6 +95,7 @@
   --score-minus: #e39782;
   --score-stripe: rgba(255, 255, 255, .03);
   --effect-trump-halo: var(--shadow-2), 0 0 16px color-mix(in srgb, currentColor 35%, transparent);
+  --effect-home-title: 0 4px 24px #0006;
   --ui-positive-surface: color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface));
   --ui-negative-surface: color-mix(in srgb, var(--score-minus) 12%, var(--ui-surface));
   --effect-cinematic-panel-1: 0 20px 55px #0005,inset 0 1px #e0c4820e;
@@ -253,6 +254,17 @@ body[data-game-theme="wizard"][data-screen="game"] .score-ledger :is(th, td) {
 body[data-game-theme="wizard"][data-screen="game"] .table-menu-panel button {
   min-height: var(--ui-touch-size);
 }
+#table-menu-panel > #close-table-menu {
+  align-self: flex-end;
+  flex: none;
+  width: var(--ui-touch-size);
+  min-width: var(--ui-touch-size);
+  min-height: var(--ui-touch-size);
+  padding: 0;
+  text-align: center;
+  font-size: var(--font-size-24);
+  color: var(--gold);
+}
 @media (max-width: 850px) and (orientation: portrait) {
   body[data-game-theme="wizard"][data-screen="game"] .own-action {
     display: grid;
@@ -355,6 +367,9 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
   gap: 3px;
   box-shadow: none;
   line-height: 1;
+}
+body[data-game-theme="wizard"][data-screen="game"] .game-toolbar > #room-pause {
+  width: max-content;
 }
 body[data-game-theme="wizard"][data-screen="game"] .table-icon-button[aria-expanded="true"],
 body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button[aria-expanded="true"] {

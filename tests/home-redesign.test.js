@@ -171,6 +171,11 @@ test('room code and room actions expose the same public vocabulary', () => {
   assert.deepEqual(ids(menu).filter(id=>['invite','leave','room-dissolve'].includes(id)),practice?['leave','room-dissolve']:['invite','leave','room-dissolve']);
   assert.match(menu,/aria-label="退出房间" title="退出房间"/);
   assert.match(menu,/aria-label="玩法规则" title="玩法规则"/);
+  assert.match(menu,/<button type="button" id="close-table-menu" aria-label="关闭" title="关闭">×<\/button>/);
+  for(const [paused,label] of [[false,'暂停对局'],[true,'继续对局']]) {
+   assert.match(render(LobbyOperations,{...waiting,state:{...waiting.state,lifecycle:{paused}}}),new RegExp(`id="room-pause"[^>]*aria-label="${label}" title="${label}"`));
+   assert.match(render(GameToolbar,{...playing,state:{...playing.state,lifecycle:{paused}}}),new RegExp(`id="room-pause"[^>]*aria-label="${label}" title="${label}".*?<span class="control-label">${label}</span>`));
+  }
  }
  assert.match(render(LobbyStart),/>开始游戏<\/button>/);
  assert.match(read('src/room-directory.js'),/暂无公开房间/);
@@ -232,6 +237,7 @@ test('join form is a standalone existing shell, with draft, status and only one 
   assert.match(dialog,/value="C-ABCD2345"/);assert.match(dialog,/id="join-status"[^>]*>房间未找到/);
   assert.equal(/id="cancel-connect"/.test(dialog),busy);
   assert.equal(/id="join"[^>]*disabled/.test(dialog),busy);
+  assert.match(dialog,new RegExp(`id="join"[^>]*>${busy ? '正在连接…' : '加入房间'}</button>`));
  }
  const root=read('src/ui/root.tsx');
  assert.match(root,/!model.state && model.joinOpen && !model.rulesOpen && <JoinRoomModal/);
@@ -253,11 +259,14 @@ test('join dialog returns focus and preserves the draft through native dismissal
  for(const dismissal of ['close','native']) {
   const f=joinFixture();f.ctx.setJoinOpen(true);
   assert.equal(f.ctx.joinOpen,true);assert.equal(f.ctx.rulesOpen,false);assert.equal(f.ctx.settingsOpen,false);assert.equal(f.doc.activeElement,f.input);
-  f.input.value='A-ABCD2345';f.input.oninput({target:f.input});
+  f.input.value=' a- abcd\t2345 ';f.input.oninput({target:f.input});
+  assert.equal(f.input.value,'A-ABCD2345');
   if(dismissal==='close')f.close.onclick();else f.panel.close();
   assert.equal(f.ctx.joinOpen,false);assert.equal(f.ctx.joinDraft,'A-ABCD2345');assert.equal(f.doc.activeElement,f.trigger);
   f.ctx.setJoinOpen(true);assert.equal(f.ctx.joinDraft,'A-ABCD2345');assert.equal(f.doc.activeElement,f.input);
+  f.input.value=' a-            abcd            2345 ';
   f.form.onsubmit({preventDefault(){}});assert.deepEqual(f.events.find(Array.isArray),['launch',false]);
+  assert.equal(f.input.value,'A-ABCD2345');assert.equal(f.ctx.joinDraft,'A-ABCD2345');
  }
 });
 test('busy join cannot submit twice, dismissing exposes working cancel; missing nickname returns to its field', () => {

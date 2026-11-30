@@ -184,7 +184,7 @@ test('final ranking highlights every tied winner without changing ranks, totals,
   assert.match(html, /class="final-delta positive">\+20<\/td>/);
   assert.match(html, /class="final-delta negative">-10<\/td>/);
   assert.match(html, /aria-label="最终分数播报，可滚动"/);
-  assert.match(html, /id="rematch"/);
+  assert.match(html, /id="rematch"[^>]*>再来一局<\/button>/);
   assert.equal(JSON.stringify(value), before);
   value.state.lifecycle = { closeAfterRound: true };
   assert.match(render(value), /id="confirm-results"/);

@@ -30,7 +30,7 @@ test('round results use a labelled outcome and signed score; the ledger owns det
 test('finished, spectator, offline and continuation preserve their authority boundaries', () => {
   const g=game('finished');
   let html=settlementHTML(g,{me:'a',isHost:true});
-  assert.match(html,/青川 赢得本局/);assert.match(html,/id="rematch"/);assert.doesNotMatch(html,/id="next"/);
+  assert.match(html,/青川 赢得本局/);assert.match(html,/id="rematch"[^>]*>再来一局<\/button>/);assert.doesNotMatch(html,/id="next"/);
   assert.doesNotMatch(html,/id="finished-dissolve"/);
   html=settlementHTML(g,{me:'a'});assert.doesNotMatch(html,/id="rematch"|id="next"|id="finished-dissolve"/);
   assert.doesNotMatch(settlementHTML(g,{me:'',isHost:true,spectating:true}),/id="finished-dissolve"/);

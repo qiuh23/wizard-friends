@@ -33,7 +33,7 @@ export function settlementHTML(state, { me, isHost = false, practice = false, sp
     const confirmed=state.lifecycle.resultsConfirmed?.includes(me);
     action=!spectating&&player&&!player.bot ? `<button id="confirm-results" class="primary" ${confirmed||pending?'disabled':''}>${confirmed?'已确认，等待其他玩家':pending?'正在确认…':'确认结果并离开'}</button>` : '<span class="settlement-wait">等待玩家确认结果</span>';
   } else if(finished) {
-    action=isHost&&!spectating ? `<button id="rematch" class="primary" ${pending?'disabled aria-busy="true"':''}>${pending?'正在提交…':'再来一局 →'}</button>` : '<span class="settlement-wait">本局结束</span>';
+    action=isHost&&!spectating ? `<button id="rematch" class="primary" ${pending?'disabled aria-busy="true"':''}>${pending?'正在提交…':'再来一局'}</button>` : '<span class="settlement-wait">本局结束</span>';
   } else return `<div class="table-result" role="status">${icon('trophy')}${escape(state.players[state.lastWinner]?.name)} · 赢墩<small id="trick-review-timer" role="timer">下一墩</small></div>`;
   return `<section class="action-panel settlement-panel${finished?'':' round-settlement'}" aria-label="${finished?'整局结果':'本轮结果确认'}">${finalResults}<div class="settlement-summary"><div class="action-title"><h3 title="${title}">${title}</h3></div></div><div class="settlement-actions">${action}</div></section>`;
 }

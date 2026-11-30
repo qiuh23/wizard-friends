@@ -52,9 +52,9 @@ export function JoinRoomModal({ model }: { model: UIModel }) {
     <h2 id="join-title">加入房间</h2>
     <form id="join-form" className="join-room-form">
       <label htmlFor="room-input">房间码</label>
-      <input id="room-input" data-modal-initial="" placeholder="输入房间码" maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck={false} defaultValue={model.joinDraft ?? model.roomInput} disabled={model.busy} />
+      <input id="room-input" data-modal-initial="" placeholder="输入房间码" autoComplete="off" autoCapitalize="characters" spellCheck={false} defaultValue={model.joinDraft ?? model.roomInput} disabled={model.busy} />
       <p id="join-status" role="status" aria-live="polite">{model.status}</p>
-      <button id="join" type="submit" className="primary" disabled={model.busy}>{model.busy ? '正在连接…' : '加入'}</button>
+      <button id="join" type="submit" className="primary" disabled={model.busy}>{model.busy ? '正在连接…' : '加入房间'}</button>
       {model.busy && <button id="cancel-connect" type="button" className="text-button">取消连接</button>}
     </form>
   </ModalFrame>;

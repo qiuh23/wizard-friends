@@ -672,14 +672,6 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
-    "context": ".lobby-content .bot-controls select",
-    "property": "background-image",
-    "nth": 0,
-    "value": "linear-gradient(45deg,transparent 50%,#cbb889 50%),linear-gradient(135deg,#cbb889 50%,transparent 50%)",
-    "reason": "gradient/image"
-  },
-  {
     "file": "src/round-summary.css",
     "context": "@media (max-width:850px) | .prop-book",
     "property": "border",

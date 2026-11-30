@@ -81,6 +81,10 @@ function updateOnlineCount() {
 }
 
 let tableScene, scenePending = false, sceneFailed = false;
+function syncHomeSceneOverlay() {
+  tableScene?.setHomeOverlayOpen(!state && !!document.querySelector('dialog[open], #quick-settings[open], .home-directory[open]'));
+}
+const homeSceneOverlayObserver = new MutationObserver(syncHomeSceneOverlay);
 let refreshHandOnLayout = false;
 const layoutSchedule = createLayoutScheduler(({force}) => {
   if (updateLayoutMetrics(force)) tableScene?.resize();
@@ -124,7 +128,13 @@ function syncScene() {
     target.prepend(mount);
   }
   if (!state) tableMotion.sync(null);
-  if (tableScene) { tableScene.motion = tableMotion; tableScene.viewer = me; tableScene.attach(mount, state, {deferResize:true}); layoutSchedule.request(); }
+  if (tableScene) {
+    if (state) homeSceneOverlayObserver.disconnect();
+    else homeSceneOverlayObserver.observe(document.body, {subtree:true, childList:true, attributeFilter:['open']});
+    syncHomeSceneOverlay();
+    tableScene.motion = tableMotion; tableScene.viewer = me;
+    tableScene.attach(mount, state, {deferResize:true}); layoutSchedule.request();
+  }
   else if (target && !scenePending && !sceneFailed) {
     scenePending = true;
     import('./table-scene.js').then(({ TableScene }) => {
@@ -463,10 +473,12 @@ function bindJoinModal() {
   const dialog = close.closest('dialog'), input = $('#room-input');
   close.onclick = () => dialog.close();
   dialog.onclose = () => { if (close.isConnected) setJoinOpen(false); };
-  input.oninput = event => { joinDraft = event.target.value; };
+  const normalizeInput = () => { joinDraft = input.value = input.value.replace(/\s+/g, '').toUpperCase(); };
+  input.oninput = normalizeInput;
   $('#join-form').onsubmit = event => {
     event.preventDefault();
     if (busy) return;
+    normalizeInput();
     if (!saveName()) { setJoinOpen(false); $('#nickname')?.focus(); return; }
     launch(false);
   };
@@ -615,6 +627,7 @@ function updateCountdown() {
 function setupGameHUD() {
   const close = $('.close-scores');
   $('#table-menu').onclick = () => { floatingLayers.closeOthers('menu'); menuOpen = !menuOpen; updateFloatingHUD(); };
+  $('#close-table-menu').onclick = () => closeTableMenu(true);
   $('#table-scores').onclick = () => { floatingLayers.closeOthers('scores'); scoresOpen = !scoresOpen; scoreSource = null; updateFloatingHUD(); };
   close.onclick = () => closeScores(true);
   document.querySelectorAll('[data-player-details]').forEach(avatar => avatar.onclick = () => {
@@ -626,6 +639,10 @@ function setupGameHUD() {
   updateFloatingHUD();
 }
 function updateFloatingHUD() { updateUIDraft({menuOpen, scoresOpen, scoreSource}); }
+function closeTableMenu(restoreFocus = false) {
+  menuOpen = false; updateFloatingHUD();
+  if (restoreFocus) $('#table-menu')?.focus({preventScroll:true});
+}
 function closeScores(restoreFocus = false) {
   scoresOpen = false; updateFloatingHUD();
   if (restoreFocus) {
@@ -1024,7 +1041,7 @@ function launch(host, restored = null) {
   const watching = !host && restored?.role === 'spectator';
   if (!restored && !watching && !saveName()) return;
   if (busy) return;
-  const input = restored?.room || $('#room-input')?.value.trim().toUpperCase();
+  const input = restored?.room || $('#room-input')?.value;
   const code = parseRoomCode(input);
   if (!host && !code) return notify('请输入有效的 8 位房间码，也可带 C- 或 A- 前缀。');
   if (!host && code.backendId !== backendId()) return notify(FOREIGN_INVITATION);
@@ -1081,10 +1098,7 @@ const floatingLayers = new FloatingLayers([
   {
     id:'menu', isOpen:() => menuOpen,
     contains:event => containsEvent(event, [$('#table-menu-panel'), $('#table-menu')]),
-    close:({restoreFocus}) => {
-      menuOpen = false; updateFloatingHUD();
-      if (restoreFocus) $('#table-menu')?.focus({preventScroll:true});
-    },
+    close:({restoreFocus}) => closeTableMenu(restoreFocus),
   },
   {
     id:'scores', isOpen:() => scoresOpen,
