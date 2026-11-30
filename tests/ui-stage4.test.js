@@ -50,7 +50,7 @@ const read = (file, selector, property) => {
     return result;
 };
 test('stage4 preserves stage3 artwork except the explicit stage5 felt and fallback glow changes', () => {
-    assert.equal(art.length, 180);
+    assert.equal(art.length, 179);
     for (const row of art) {
         const update = stage5.find(u => ['file', 'context', 'property', 'nth'].every(k => u[k] === row[k]));
         const current = lookup.get([row.file, artContext(row.file, update?.stage5Context || row.context), row.property, row.nth].join('\n'));
@@ -117,6 +117,8 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
     const markdown = Object.fromEntries([...tokenTable.matchAll(/^\| `(--[^`]+)` \| `([^`]+)` \|$/gm)].map(([,name,value])=>[name,value]));
     assert.deepEqual(markdown, Object.fromEntries(tokens));
     assert.deepEqual(design.extensions.tokens, Object.fromEntries(tokens));
+    assert.equal(tokens.get('--effect-home-title'), '0 4px 24px #0006');
+    assert.equal(read('src/home-dock.css', ':root', '--effect-home-title'), undefined);
     assert.equal(tokens.get('--radius-pill'), '999px');
     assert.equal(design.extensions.frontmatter.rounded.pill, '999px');
     assert.match(designDoc, /  pill: 999px/);
@@ -137,6 +139,12 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
 });
 test('touch controls and hand CSS have 44px floors, choice glyphs keep their original size', () => {
     assert.equal(tokens.get('--ui-touch-size'), '44px');
+    for (const dimension of ['min-width', 'min-height'])
+        assert.equal(read('src/ui/theme.css', '#table-menu-panel > #close-table-menu', dimension), 'var(--ui-touch-size)');
+    const difficulty = '.lobby-content .bot-controls #bot-difficulty';
+    assert.equal(read('src/lobby.css', difficulty, 'padding-inline'), 'var(--space-3)');
+    assert.equal(read('src/lobby.css', '.lobby-content .bot-controls select', 'background-image'), undefined);
+    assert.equal(read('src/lobby.css', '.lobby-content .bot-controls :is(select,button)', 'min-height'), '46px');
     assert.equal(read('src/style.css', '.check input', 'width'), '17px');
     assert.equal(read('src/round-summary.css', '.rule-choices input', 'width'), '18px');
     const hand = 'body[data-screen="game"] .hand .card';

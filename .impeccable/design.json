@@ -80,6 +80,7 @@
       "--score-minus": "#e39782",
       "--score-stripe": "rgba(255, 255, 255, .03)",
       "--effect-trump-halo": "var(--shadow-2), 0 0 16px color-mix(in srgb, currentColor 35%, transparent)",
+      "--effect-home-title": "0 4px 24px #0006",
       "--ui-positive-surface": "color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface))",
       "--ui-negative-surface": "color-mix(in srgb, var(--score-minus) 12%, var(--ui-surface))",
       "--effect-cinematic-panel-1": "0 20px 55px #0005,inset 0 1px #e0c4820e",

@@ -37,7 +37,7 @@ export class TableScene {
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.textures = new Map(); this.cards = new Map(); this.flames = []; this.candles = [];
     this.refreshRenderCapabilities();
-    this.mode = 'hero'; this.key = ''; this.frame = 0;
+    this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = false;
     this.figurines = new SpecialFigurines();
     this.trumpMotion = !motionMedia.matches;
     this.drawFrame = frameScheduler.add(time => {
@@ -263,16 +263,15 @@ export class TableScene {
     if (this.paused !== paused) this.frame = 0;
     this.paused = paused;
     this.state = state;
-    this.mode=state && !['lobby','rules'].includes(state.phase) ? 'game' : 'hero';
-    this.lobby = ['lobby','rules'].includes(state?.phase);
+    this.mode = !state ? 'hero' : ['lobby','rules'].includes(state.phase) ? 'lobby' : 'game';
     this.foresight = Boolean(state?.foresightActive);
     this.surround.visible = this.mode === 'game';
     this.trumpRingMaterial.color.set(this.mode === 'game' ? trumpStyle(state).color : '#ae8f51');
     this.trumpRingMaterial.opacity = this.mode === 'game' ? .22 : .35;
     this.updateTrump(state);
     const sample=[{kind:'number',suit:'blue',rank:13,id:'sample-blue'},{kind:'number',suit:'red',rank:7,id:'sample-red'}];
-    const cards=this.mode==='hero' ? sample.map((card,player)=>({card,player})) : state.trick;
-    const newKey=this.mode==='hero' ? 'hero' : `${state.round}-${state.completedTricks}-${cards.map(x=>x.card.id).join(',')}-${state.phase}`;
+    const cards = this.mode === 'hero' ? sample.map((card,player)=>({card,player})) : this.mode === 'game' ? state.trick : [];
+    const newKey = this.mode === 'game' ? `${state.round}-${state.completedTricks}-${cards.map(x=>x.card.id).join(',')}-${state.phase}` : this.mode;
     if(newKey!==this.key){
       this.key=newKey;this.updateCards(cards,state);
     }
@@ -334,7 +333,7 @@ export class TableScene {
       group.userData.rotation=(i-(entries.length-1)/2)*(this.mode==='hero' ? -.14 : -.035);
       group.userData.face.material.emissive?.set(isWinner?'#9e742f':'#000000');
       if ('emissiveIntensity' in group.userData.face.material) group.userData.face.material.emissiveIntensity=isWinner ? .25 : 0;
-      if(motionMedia.matches){group.position.copy(group.userData.target);group.rotation.y=group.userData.rotation;}
+      if(motionMedia.matches || this.homeOverlayOpen){group.position.copy(group.userData.target);group.rotation.y=group.userData.rotation;}
     });
   }
   resize() {
@@ -345,9 +344,9 @@ export class TableScene {
     const compact = this.host.closest('.table')?.dataset.layoutMode === 'strip';
     // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
     // Only the props move inward; the original oblique hero camera is retained.
-    this.homePortrait = this.mode === 'hero' && !this.lobby
+    this.homePortrait = this.mode === 'hero'
       && matchMedia('(max-width:640px) and (orientation:portrait)').matches;
-    const layoutKey = [width,height,compact,this.mode,this.foresight,this.lobby,this.low,this.homePortrait].join(':');
+    const layoutKey = [width,height,compact,this.mode,this.foresight,this.low,this.homePortrait].join(':');
     const changed = layoutKey !== this.layoutKey;
     this.layoutKey = layoutKey;
     updateDrawingBuffer(this.renderer,{width,height,devicePixelRatio:globalThis.devicePixelRatio,
@@ -378,7 +377,7 @@ export class TableScene {
       this.camera.fov = 43;
       for (const surface of this.tableSurface) surface.scale.set(1,1,1);
       this.camera.position.set(0,7.3,10.2);
-      if (this.lobby && width < 700) this.camera.position.multiplyScalar(1.4);
+      if (this.mode === 'lobby' && width < 700) this.camera.position.multiplyScalar(1.4);
       this.trump.scale.setScalar(1.5);
       this.trump.position.set(0, 1.9, 0);
     }
@@ -394,10 +393,16 @@ export class TableScene {
   }
   requestDraw() { if (!this.drawing) this.drawFrame?.request(); }
   requestResize() { this.resizePending = true; this.requestDraw(); }
+  setHomeOverlayOpen(open) {
+    if (this.homeOverlayOpen === open) return;
+    this.homeOverlayOpen = open;
+    this.frame = 0;
+    if (!open) this.requestDraw();
+  }
   updateAssetLighting() {
-    return this.assets?.update({ mode: this.mode, width: this.width, height: this.height,
+    return this.assets?.update({ mode: this.mode === 'game' ? 'game' : 'hero', width: this.width, height: this.height,
       compact: this.host?.closest('.table')?.dataset.layoutMode === 'strip',
-      lowPower: this.low, reducedMotion: motionMedia.matches, paused: this.paused,
+      lowPower: this.low, reducedMotion: motionMedia.matches, paused: this.paused || this.homeOverlayOpen,
       time: this.animationTime || 0 });
   }
   dispose() {
@@ -624,11 +629,12 @@ export class TableScene {
   }
   animate(time) {
     if(this.lost||document.hidden||!this.host?.isConnected)return null;
+    const paused = this.paused || this.homeOverlayOpen;
     const sample = this.motion?.snapshot(time);
     const interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
     const elapsed = Math.max(0, Math.min(100, time - (this.frame || time)));
     this.frame=time;
-    if (!this.paused) this.animationTime = (this.animationTime || 0) + elapsed;
+    if (!paused) this.animationTime = (this.animationTime || 0) + elapsed;
     const sceneTime = this.animationTime || 0;
     const t=motionMedia.matches?0:sceneTime*.001;
     if (!this.assetLighting) for(const {flame,point,offset} of this.flames){flame.scale.y=1.7+Math.sin(t*1.7+offset)*.06;point.intensity=(this.mode==='game' ? 6 : 12)+Math.sin(t*1.4+offset)*.12;}
@@ -641,7 +647,7 @@ export class TableScene {
       this.trump.position.y = this.trump.userData.baseHeight + Math.sin(trumpTime * Math.PI / 2.4) * (animateTrump ? .07 * (this.mode === 'game' ? this.trump.scale.y : 1) : 0);
       this.trumpCard.rotation.y = this.mode === 'game' ? -.12 + Math.sin(trumpTime * .65) * .22 : -.25 + trumpTime * Math.PI / 8;
     }
-    for(const group of this.paused || this.mode === 'game' && this.motion ? [] : this.cards.values()){
+    for(const group of paused || this.mode === 'game' && this.motion ? [] : this.cards.values()){
       if (motionMedia.matches) { group.position.copy(group.userData.target); group.rotation.y = group.userData.rotation; continue; }
       group.position.lerp(group.userData.target,.19);
       group.rotation.y=THREE.MathUtils.lerp(group.rotation.y,group.userData.rotation,.15);
@@ -650,7 +656,7 @@ export class TableScene {
     this.cardsDirty = false; this.cardsAnimating = sample?.animating;
     this.updateAssetLighting();
     this.renderer.render(this.scene,this.camera);
-    if (!this.paused && !motionMedia.matches) return interval;
+    if (!paused && !motionMedia.matches) return interval;
     return null;
   }
 }

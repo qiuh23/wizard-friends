@@ -46,9 +46,9 @@ for(const edition of ['global','cn']) test(`${edition}: modal submit enters a re
  };
  runInNewContext(launchCode+'\n'+modalCode,ctx);
  ctx.setJoinOpen(true);input.value='bad';input.oninput({target:input});form.onsubmit({preventDefault(){}});
- assert.match(statuses.at(-1),/有效的 8 位房间码/);assert.equal(ctx.busy,false);assert.equal(ctx.joinOpen,true);assert.equal(ctx.joinDraft,'bad');
+ assert.match(statuses.at(-1),/有效的 8 位房间码/);assert.equal(ctx.busy,false);assert.equal(ctx.joinOpen,true);assert.equal(ctx.joinDraft,'BAD');
  input.value=`${prefix==='A'?'C':'A'}-ABCD2345`;form.onsubmit({preventDefault(){}});assert.equal(statuses.at(-1),FOREIGN_INVITATION);assert.equal(ctx.transport,null);
- input.value=`${prefix}-ABCD2345`;input.oninput({target:input});form.onsubmit({preventDefault(){}});form.onsubmit({preventDefault(){}});
+ input.value=` ${prefix.toLowerCase()}- abcd 2345 `;form.onsubmit({preventDefault(){}});form.onsubmit({preventDefault(){}});
  await until(()=>ctx.state?.players.length===2);assert.equal(transports.length,2,'busy duplicate submit creates no second connection');
  assert.equal(ctx.state.phase,'lobby');assert.equal(ctx.joinOpen,false);assert.equal(ctx.busy,false);const guest=ctx.me;
  ctx.transport.wake();await until(()=>ctx.networkReady && ctx.state.players.find(p=>p.id===guest)?.online);assert.equal(ctx.me,guest);assert.equal(ctx.state.players.length,2);

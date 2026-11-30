@@ -54,7 +54,8 @@ body[data-screen="lobby"] .room-heading .lifecycle-banner { position:static; ins
 .lobby-table .offline { opacity:.65; }
 .lobby-content .bot-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); align-items:stretch; width:min(100%,420px); margin:0; padding:var(--space-2); border:1px solid var(--ui-border); border-radius:var(--radius-md); background:var(--ui-surface); }
 .lobby-content .bot-controls :is(select,button) { box-sizing:border-box; width:100%; min-width:0; height:46px; min-height:46px; margin:0; padding:0 var(--space-3); border:1px solid var(--ui-control-border); border-radius:var(--radius-sm); background:var(--ui-control); color:var(--ui-text); font-family:inherit; font-size:var(--font-size-14); font-weight:500; line-height:1.3; cursor:pointer; touch-action:manipulation; transition:background .15s,border-color .15s; }
-.lobby-content .bot-controls select { -webkit-appearance:none; appearance:none; padding-right:30px; color-scheme:dark; background-image:linear-gradient(45deg,transparent 50%,#cbb889 50%),linear-gradient(135deg,#cbb889 50%,transparent 50%); background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%; background-size:5px 5px; background-repeat:no-repeat; }
+.lobby-content .bot-controls select { color-scheme:dark; }
+.lobby-content .bot-controls #bot-difficulty { padding-inline:var(--space-3); }
 .lobby-content .bot-controls #addbot { padding:0 var(--space-3); min-height:46px; font-size:var(--font-size-14); font-weight:500; background:var(--ui-surface); }
 .lobby-content .bot-controls :is(select,button):hover:not(:disabled) { background-color:var(--ui-control-hover); border-color:var(--ui-control-border); }
 .lobby-content .bot-controls :is(select,button):active:not(:disabled) { background-color:var(--ui-control-active); }

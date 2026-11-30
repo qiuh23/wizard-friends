@@ -6,9 +6,11 @@ import type { UIModel, RoomModel } from './types';
 
 function RoomOperations({model, toolbar = false}: {model: RoomModel; toolbar?: boolean}) {
   const {state, isHost, spectating} = model;
-  if (toolbar) return isHost && !spectating ? <IconButton id="room-pause" name={state.lifecycle?.paused ? 'play' : 'pause'} label={state.lifecycle?.paused ? '恢复牌局' : '暂停牌局'}>{state.lifecycle?.paused ? '继续' : '暂停'}</IconButton> : null;
+  const pauseIcon = state.lifecycle?.paused ? 'play' : 'pause';
+  const pauseLabel = state.lifecycle?.paused ? '继续对局' : '暂停对局';
+  if (toolbar) return isHost && !spectating ? <IconButton id="room-pause" name={pauseIcon} label={pauseLabel}>{pauseLabel}</IconButton> : null;
   return <nav className="room-operations" aria-label="房间操作">
-    {state.phase === 'lobby' && isHost && !spectating && <button id="room-pause" className="visual-icon-button" aria-label={state.lifecycle?.paused ? '恢复牌局' : '暂停牌局'} title={state.lifecycle?.paused ? '恢复牌局' : '暂停牌局'}><Icon name={state.lifecycle?.paused ? 'play' : 'pause'}/></button>}
+    {state.phase === 'lobby' && isHost && !spectating && <button type="button" id="room-pause" className="visual-icon-button" aria-label={pauseLabel} title={pauseLabel}><Icon name={pauseIcon}/></button>}
     {state.phase !== 'lobby' && !model.practice && <button type="button" id="invite" aria-label="邀请朋友" title="邀请朋友"><Icon name="invite"/>邀请朋友</button>}
     <button type="button" id="leave" className="text-button" aria-label="退出房间" title="退出房间"><Icon name="exit"/>退出房间</button>
     {isHost && !spectating && <button id="room-dissolve" className="danger">解散房间</button>}
@@ -51,6 +53,7 @@ export function GameToolbar({model}: {model: RoomModel}) {
 export function GameMenu({model}: {model: RoomModel}) {
   const reason = winnerReason(model.state.trick, model.state.trump, model.state.options.deckMode);
   return <section id="table-menu-panel" className="table-menu-panel" aria-label="菜单与设置" hidden={!model.menuOpen}>
+    <button type="button" id="close-table-menu" aria-label="关闭" title="关闭">×</button>
     {model.practice && <p>离线练习</p>}
     <p className="menu-result-info">预测命中：20 + 10 × 实赢；未中：每差 1 墩扣 10 分。轮末自动发牌，离线时等待重连。</p>
     {reason && <p>{reason}</p>}<p className="current-rules">{ruleSummary(model.state.options)}</p>

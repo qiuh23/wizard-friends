@@ -230,8 +230,8 @@ async function interactions(page) {
   page.once('dialog',async dialog=>{confirmations++;expect(dialog.message()).toContain('确定解散房间');await dialog.dismiss();});
   await menuTrigger.click();await page.locator('#room-dissolve').click();expect(confirmations).toBe(1);await expect(page.locator('.table')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.locator('#room-pause').click();await expect(page.locator('#room-pause')).toHaveAttribute('aria-label','恢复牌局');
-  await page.locator('#room-pause').click();await expect(page.locator('#room-pause')).toHaveAttribute('aria-label','暂停牌局');
+  await page.locator('#room-pause').click();await expect(page.locator('#room-pause')).toHaveAttribute('aria-label','继续对局');
+  await page.locator('#room-pause').click();await expect(page.locator('#room-pause')).toHaveAttribute('aria-label','暂停对局');
   await page.locator('#hand-collapse').click();await expect(page.locator('.hand')).toBeHidden();
   await page.locator('#hand-collapse').click();await expect(page.locator('.hand')).toBeVisible();
   const invalid=await page.locator('.hand .card:not(.playable)').evaluateAll(nodes=>{

@@ -13,7 +13,7 @@ const resize = runInNewContext(`({${resizeSource}}}).resize`, {
   matchMedia(query) { assert.equal(query,'(max-width:640px) and (orientation:portrait)'); return {matches:viewport[0]<=640&&viewport[1]>viewport[0]}; },
 });
 function sceneFor(width,height,{lobby=false,game=false,compact=false}={}) {
-  return {mode:game?'game':'hero',lobby,foresight:false,camera:new THREE.PerspectiveCamera(43,1,.1,80),
+  return {mode:game?'game':lobby?'lobby':'hero',foresight:false,camera:new THREE.PerspectiveCamera(43,1,.1,80),
     host:{getBoundingClientRect:()=>({width,height}),closest:()=>game?{dataset:{layoutMode:compact?'strip':'ring'}}:null},
     trump:new THREE.Object3D(),tableSurface:[new THREE.Object3D()],tableInlay:new THREE.Object3D(),
     surround:Object.assign(new THREE.Object3D(),{visible:game}),trumpRingMaterial:{},layoutDecorations(){}};

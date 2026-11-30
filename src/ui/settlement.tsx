@@ -40,7 +40,7 @@ export function Settlement({ model }: { model: RoomModel }) {
     <div className="settlement-summary"><div className="action-title"><h3 title={title}>{title}</h3></div></div>
     <div className="settlement-actions">{state.lifecycle?.closeAfterRound
       ? !spectating && player && !player.bot ? <button id="confirm-results" className="primary" disabled={!!confirmed || pending}>{confirmed ? '已确认，等待其他玩家' : pending ? '正在确认…' : '确认结果并离开'}</button> : <span className="settlement-wait">等待玩家确认结果</span>
-      : isHost && !spectating ? <button id="rematch" className="primary" disabled={pending} aria-busy={pending}>{pending ? '正在提交…' : '再来一局 →'}</button> : <span className="settlement-wait">本局结束</span>}
+      : isHost && !spectating ? <button id="rematch" className="primary" disabled={pending} aria-busy={pending}>{pending ? '正在提交…' : '再来一局'}</button> : <span className="settlement-wait">本局结束</span>}
     </div>
   </section>;
 }
