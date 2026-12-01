@@ -21,11 +21,11 @@ export function RoomCodeChip({code}: {code: string}) {
 export function cardLabel(card: CardView) {
   return card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit!].split(' · ')[0]} ${card.rank}`;
 }
-export function Card({card, inspectable = false, legal = false, selected = false}: {card: CardView; inspectable?: boolean; legal?: boolean; selected?: boolean}) {
+export function Card({card, inspectable = false, legal = false, selected = false, suitBreak = false}: {card: CardView; inspectable?: boolean; legal?: boolean; selected?: boolean; suitBreak?: boolean}) {
   const mark = cardMark(card);
   useEffect(() => { void loadCardImage(card).catch(() => {}); }, [card.kind, card.suit, card.rank]);
   const identity = inspectable ? {'data-card': card.id, 'aria-pressed': selected} : {'data-visible-card': card.id};
-  return <button type="button" {...identity} className={`card ${card.suit || card.kind} ${legal ? 'playable' : ''} ${selected ? 'selected' : ''}`}
+  return <button type="button" {...identity} data-suit-break={suitBreak ? 'true' : undefined} className={`card ${card.suit || card.kind} ${legal ? 'playable' : ''} ${selected ? 'selected' : ''}`}
     style={{'--card-color': mark.color, backgroundImage: `url('${cardImage(card)}')`} as CSSProperties}
     disabled={!inspectable} tabIndex={inspectable ? undefined : -1}
     aria-label={`${cardLabel(card)}${legal ? '，合法牌' : ''}${selected ? '，已选中' : ''}`} title={`${mark.name} ${mark.value}`}>

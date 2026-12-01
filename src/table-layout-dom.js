@@ -166,7 +166,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
 
   const avatarRects = new Map([...avatars].map(([id, avatar]) => [id, avatar?.getBoundingClientRect()]));
   if (played && state.trick.length) {
-    const obstacles = all('.opponents .player,.seat-details,.trump-display,.foresight-hands,.lifecycle-banner,.play-confirm,.own-status,.hand-section,.concealed-hand,.action-panel,.hand-tools,.table-result,.game-toolbar,.game-room-controls,.roundbar')
+    const obstacles = all('.opponents .player,.seat-details,.trump-display,.foresight-hands,.lifecycle-banner,.play-confirm,.own-status,.hand-section,.concealed-hand,.action-panel,.hand-tools,.table-result,.game-toolbar,.game-room-controls,.roundbar,.last-trick-anchor')
       .filter(node => node.offsetWidth && node.offsetHeight && getComputedStyle(node).visibility !== 'hidden' &&
         !(handOverlay && node.matches('.hand-section.expanded,.own-status,.own-status *,.play-confirm'))).map(node => node.getBoundingClientRect());
     const center = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };

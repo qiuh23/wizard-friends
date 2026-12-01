@@ -36,8 +36,8 @@ body[data-screen="game"].hand-collapsed { --hand-height:44px; }
 body[data-screen="game"].hand-collapsed[data-table-layout] .hand-section.collapsed .hand { display:none!important; }
 body[data-screen="game"] .hand-tools > #hand-expand { width:44px;min-height:44px;height:44px;padding:4px;border:1px solid var(--ui-border);border-radius:var(--radius-md);background:var(--ui-surface); }
 body[data-screen="game"]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .hand-tools { display:none; }
-body[data-screen="game"]:has(.table-result) { --hand-height:0px; }
-body[data-screen="game"]:has(.table-result) .hand-section { display:none; }
+body[data-screen="game"]:not([data-phase="trickEnd"]):has(.table-result) { --hand-height:0px; }
+body[data-screen="game"]:not([data-phase="trickEnd"]):has(.table-result) .hand-section { display:none; }
 body[data-screen="game"] .hand-section.expanded .hand { height:100%; }
 body[data-screen="game"] .foresight-heading { min-height:48px;background:var(--ui-surface);backdrop-filter:none; }
 body[data-screen="game"] .foresight-heading > b { font-size:var(--font-size-13); }

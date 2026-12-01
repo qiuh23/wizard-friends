@@ -1,3 +1,6 @@
+import type { CSSProperties } from 'react';
+import { seatColor } from '../table-summary.js';
+import { shortSeatName } from '../table-layout.js';
 import type { RoomModel } from './types';
 import { Icon } from './primitives';
 
@@ -24,9 +27,23 @@ export function Settlement({ model }: { model: RoomModel }) {
       : state.lifecycle?.closeAfterRound ? '等待玩家确认结果'
       : state.players.some(p => !p.online) ? '等待重连' : '下轮自动发牌';
     const label = roundEnd ? `第 ${state.round} 轮结算${own ? `，预测 ${own.bid}，实赢 ${own.won}，得分 ${signed(own.delta)}，累计 ${own.total}` : ''}` : `${lastWinner} 赢得本墩`;
-    return <div className={`table-result${roundEnd && own ? own.bid === own.won ? ' result-hit' : ' result-miss' : ''}`} role="status" aria-label={label}>
-      {roundEnd ? own && <><span className="result-icon"><Icon name={own.bid === own.won ? 'check' : 'miss'} />{own.bid === own.won ? '命中' : '未中'}</span><strong>{signed(own.delta)}</strong></> : <span className="result-icon"><Icon name="trophy" />{lastWinner} · 赢墩</span>}
-      <small id={roundEnd ? undefined : 'trick-review-timer'} role={roundEnd ? undefined : 'timer'}>{wait}</small>
+    return <div className={`table-result${roundEnd && own ? own.bid === own.won ? ' result-hit' : ' result-miss' : ''}`} role="status" aria-label={label} data-has-deltas={roundEnd && finalRound?.result?.length ? 'true' : undefined}>
+      <div className="table-result-headline">
+        {roundEnd ? own && <><span className="result-icon"><Icon name={own.bid === own.won ? 'check' : 'miss'} />{own.bid === own.won ? '命中' : '未中'}</span><strong>{signed(own.delta)}</strong></> : <span className="result-icon"><Icon name="trophy" />{lastWinner} · 赢墩</span>}
+        <small id={roundEnd ? undefined : 'trick-review-timer'} role={roundEnd ? undefined : 'timer'}>{wait}</small>
+      </div>
+      {roundEnd && !!finalRound?.result?.length && <div className="round-delta-chips" aria-label="全桌本轮得分">
+        {finalRound.result.map(result => {
+          const index = state.players.findIndex(p => p.id === result.id);
+          const seat = state.players[index];
+          if (!seat) return null;
+          return <span key={seat.id} className={`round-delta-chip${seat.id === me ? ' is-self' : ''}`} title={seat.name}>
+            <i className="round-delta-dot" style={{ '--chip-color': seatColor(index) } as CSSProperties} />
+            <span className="round-delta-name">{shortSeatName(seat.name, index, seat.id === me)}</span>
+            <b className={`round-delta-val ${result.delta >= 0 ? 'positive' : 'negative'}`}>{signed(result.delta)}</b>
+          </span>;
+        })}
+      </div>}
     </div>;
   }
   const title = finished ? `${winners.map(p => p.name).join('、')}${winners.length > 1 ? ' 并列获胜' : ' 赢得本局'}` : `第 ${state.round} 轮结算`;

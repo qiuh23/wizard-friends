@@ -37,10 +37,10 @@ function tableGame() {
   return game;
 }
 
-function renderTable(state, me = 'p2', spectating = false) {
+function renderTable(state, me = 'p2', spectating = false, patch = {}) {
   return renderToStaticMarkup(createElement(TableScreen, { model: {
     state, me, spectating, practice: false, networkReady: true, scoresOpen: false,
-    cardTiming: () => ({ enterMs: 1000, collectMs: null }),
+    cardTiming: () => ({ enterMs: 1000, collectMs: null }), ...patch,
   } }));
 }
 
@@ -88,5 +88,90 @@ test('table HUD styles only the target values disclosed to the current player or
         assert.ok([...output.matchAll(/class="seat-plate" data-target-state="([^"]+)"/g)].every(([, state]) => state === 'unknown'));
       }
     }
+  }
+});
+
+test('bid workbench renders every position, accessible forbidden reason and only a submission count in private modes', () => {
+  const game = tableGame();
+  game.phase = 'bid'; game.turn = 2; game.cardsPerRound = 4; game.options.strict = true;
+  game.players.forEach((p,i) => { p.bid = [0,2,null,1][i]; });
+  let html = renderTable(viewFor(game,'p2'));
+  const bids = html => [...html.matchAll(/<button[^>]+class="bid"[^>]*>/g)].map(m => m[0]);
+  assert.deepEqual(bids(html).map(b => +b.match(/data-bid="(\d+)"/)[1]),[0,1,2,3,4]);
+  assert.match(bids(html)[1],/disabled=""/);
+  assert.match(bids(html)[1],/data-bid-forbidden="true"/);
+  assert.match(bids(html)[1],/aria-disabled="true"/);
+  assert.match(bids(html)[1],/aria-label="不可选 1：加减预估总和不能等于 4"/);
+  assert.match(html,/已预测 3 \/ 本轮 4 墩/); assert.match(html,/还差 1/); assert.match(html,/--bid-ratio:75%/);
+  assert.match(html,/class="bid-options" data-bid-scope="\d+:bid"/);
+  const waiting = renderTable(viewFor(game,'p1'),'p1');
+  assert.match(waiting,/已预测 3 \/ 本轮 4 墩/);
+  assert.doesNotMatch(waiting,/class="bid-workbench"|data-bid-forbidden/);
+  html = renderTable(viewFor(game,'p2'),'p2',false,{pendingBid:0});
+  assert.ok(bids(html).every(b=>b.includes('disabled=""')));
+  assert.match(bids(html)[0],/data-submitting="true"/);
+  for (const mode of ['hidden','secret']) {
+    game.options.predictionMode = mode;
+    for (const id of ['p2','p1','']) {
+      const state = id ? viewFor(game,id) : spectatorView(game);
+      const output = renderTable(state,id,!id);
+      const summary = output.split('class="bid-summary"')[1].split(/class="bid-workbench"|<\/section>/)[0];
+      assert.match(summary,/已提交 3 \/ 4 人/);
+      assert.doesNotMatch(summary,/已预测|本轮|还差|持平|超叫|不可选|bid-forbidden|bid-summary-delta/);
+      assert.doesNotMatch(output,/data-bid-forbidden/);
+      assert.equal(output.includes('class="bid-workbench"'),id === 'p2');
+    }
+  }
+});
+
+test('trump renders visible suit counts, conceals foresight counts and locks all chips after submission', () => {
+  const game = tableGame(); game.phase = 'trump'; game.turn = 2;
+  game.players[2].hand = [{kind:'number',suit:'red',rank:3,id:'red-3'},{kind:'wizard',id:'wizard-0'}];
+  const permitted = viewFor(game,'p2');
+  const html = renderTable(permitted,'p2',false,{pendingTrump:'red'});
+  assert.match(html,/选择红色为主牌，手牌 1 张/);
+  assert.equal((html.match(/class="suit-hand-count"/g)||[]).length,4);
+  for (const tag of html.matchAll(/<button[^>]+data-trump=[^>]+>/g)) assert.match(tag[0],/disabled=""/);
+  game.options.foresight = true;
+  const concealed = renderTable(viewFor(game,'p2')).split('class="trump-options"')[1].split('</section>')[0];
+  assert.doesNotMatch(concealed,/张|suit-hand-count/);
+  assert.match(concealed,/红色<\/button>/);
+});
+
+test('hand confirmation follows selection, pending and collapse; suit separators follow the active sort', () => {
+  const game = tableGame(); game.turn = 2;
+  game.players[2].hand = [{id:'blue-3',kind:'number',suit:'blue',rank:3},{id:'red-5',kind:'number',suit:'red',rank:5}];
+  const view = viewFor(game,'p2');
+  const render = patch => renderTable(view,'p2',false,{handSort:'suit',...patch});
+  assert.match(render({}),/>选择出牌<\/button>/);
+  assert.match(render({selectedCard:'red-5'}),/>打出 红 5<\/button>/);
+  assert.match(render({selectedCard:'red-5',pendingPlay:true}),/>正在提交…<\/button>/);
+  assert.doesNotMatch(render({handCollapsed:true,selectedCard:'red-5'}),/id="confirm-play"|class="play-confirm"/);
+  assert.equal((render({}).match(/data-suit-break="true"/g)||[]).length,1);
+  assert.doesNotMatch(render({handSort:'rank'}),/data-suit-break/);
+});
+
+test('last trick is available to spectators; ordinary settlement keeps its outcome class and all signed deltas', () => {
+  const game = tableGame();
+  const view = spectatorView(game);
+  assert.doesNotMatch(renderTable(view,'',true),/id="last-trick-toggle"/);
+  game.completedTricks = 1; game.playedCards = game.players.map((p,player)=>({player,card:{kind:'number',id:'red-'+(player+1),suit:'red',rank:player+1}}));
+  const html = renderTable(spectatorView(game),'',true,{lastTrickOpen:true});
+  assert.match(html,/id="last-trick-toggle"[^>]*aria-expanded="true"/);
+  assert.match(html,/id="last-trick-toggle"[^>]*>[\s\S]*?<span class="control-label">上墩<\/span><\/button>/);
+  assert.match(html,/id="last-trick-panel" class="last-trick-panel" aria-labelledby=/);
+  assert.equal((html.match(/class="last-trick-order"/g)||[]).length,4);
+  assert.match(html,/<div class="last-trick-footer"><b>星河 赢得本墩<\/b><small>[^<]+<\/small><\/div>/);
+  assert.doesNotMatch(html,/<footer class="last-trick-footer"/);
+  game.phase = 'roundEnd';
+  game.history = [{round:game.round,result:game.players.map((p,i)=>({id:p.id,bid:0,won:i%2,delta:i%2?-10:20,total:20}))}];
+  for (const id of ['p2','p3']) {
+    const result = renderTable(viewFor(game,id),id);
+    assert.match(result,id === 'p2' ? /class="table-result result-hit"/ : /class="table-result result-miss"/);
+    assert.match(result,/data-has-deltas="true"/);
+    const chips = result.split('class="round-delta-chips"')[1].split('</div>')[0];
+    assert.equal((chips.match(/class="round-delta-dot"/g)||[]).length,4);
+    assert.equal((chips.match(/class="round-delta-val positive">\+20/g)||[]).length,2);
+    assert.equal((chips.match(/class="round-delta-val negative">-10/g)||[]).length,2);
   }
 });

@@ -10,7 +10,10 @@ export function tableViewKey(state, context) {
     delete life.collectionRemainingMs;
     delete life.reconnectRemainingMs;
   }
-  return JSON.stringify([context, table, life]);
+  const lastTrickEvents = state.completedTricks > 0 ? events?.filter(e => e.round === state.round &&
+    ((e.type === 'play' && e.trick === state.completedTricks) ||
+      (e.type === 'trickEnd' && e.completedTricks === state.completedTricks))) : undefined;
+  return JSON.stringify([context, table, life, lastTrickEvents]);
 }
 
 /** Update selection without replacing the hand, focused card or submit button. */
@@ -53,7 +56,7 @@ export function updateHandSelection(root, { id, card, label, faceHTML, reason, p
     const title = reason || (card ? `打出 ${label}` : '请先选择手牌');
     if (button.title !== title) button.title = title;
     button.setAttribute('aria-label', pending ? '正在提交出牌' : card ? `确认打出 ${label}${reason ? `，${reason}` : ''}` : '请先选择手牌后确认出牌');
-    const text = pending ? '正在提交…' : '出牌';
+    const text = pending ? '正在提交…' : card ? `打出 ${label}` : '选择出牌';
     if (button.textContent !== text) button.textContent = text;
     const busy = String(!!pending);
     if (button.parentElement.dataset.submitting !== busy) button.parentElement.dataset.submitting = busy;

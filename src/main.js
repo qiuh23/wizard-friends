@@ -33,7 +33,7 @@ import { frameScheduler } from './frame-scheduler.js';
 import { createLayoutScheduler } from './layout-scheduler.js';
 import { updateTableLayout } from './table-layout-dom.js';
 import { tableViewKey } from './ui-regions.js';
-import { playBlockedReason, isSwipe } from './hand-model.js';
+import { playBlockedReason, isSwipe, isUpwardPlaySwipe, autoSelectedCard } from './hand-model.js';
 import { readRoomRecoveries, saveRoomRecovery, removeRoomRecovery } from './room-recovery.js';
 import { PRACTICE_SAVE_KEY, PRACTICE_KEEP_MS, readPractice, savePractice, restorePracticeClock,
   syncPracticeCollection, pausePracticeCollection, resumePracticeCollection, practiceCollectionLifecycle } from './practice-save.js';
@@ -58,6 +58,7 @@ import './home-menu.css';
 import './visual-first.css';
 import './table-polish.css';
 import './table-play.css';
+import './table-stage2.css';
 import { bindBidControls, disposeBidControls } from './bid-controls.js';
 import { FloatingLayers, containsEvent } from './floating-layers.js';
 import { renderUI, updateUIDraft } from './ui/root.tsx';
@@ -173,6 +174,8 @@ let scoreSource = null;
 let settingsOpen = false, turnTimer, serverClockOffset = 0;
 let joinOpen = new URLSearchParams(location.search).has('room');
 let joinDraft = null;
+let quickPlay = localStore.getItem('wizard-quick-play') !== 'false';
+let pendingBid = null, pendingTrump = null, lastTrickOpen = false, lastTrickRound = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
 let confirmation = null, continuationMinimized = false, lobbyNavigationPending = false;
 let rulesTrigger = null, turnAudio = null, pendingTurnArrival = false, turnArrivalAt = null;
@@ -193,6 +196,7 @@ globalThis.addEventListener('blur', () => qualityHint.dismiss());
 document.addEventListener('visibilitychange', () => { if (document.hidden) qualityHint.dismiss(); });
 let renderEpoch = 0, hoveredCard = null;
 let selectedCard = null, handExpanded = false, handCollapsed = false, handSort = sessionStore.getItem('wizard-hand-sort') === 'rank' ? 'rank' : 'suit', handScroll = 0, gridScroll = 0, selectionContext = '';
+let selectionAuto = false;
 let foresightSort = ['suit', 'rank'].includes(sessionStore.getItem('wizard-foresight-sort')) ? sessionStore.getItem('wizard-foresight-sort') : null;
 let renderedTableKey = null;
 let selectionPointer = null;
@@ -206,8 +210,10 @@ document.addEventListener('pointercancel', () => { if (selectionPointer) selecti
 // Capture before a control's handler can redraw the hand and detach its target.
 document.addEventListener('click', event => {
   if (!selectedCard || pendingPlay || modalIsOpen() || event.button !== 0 || selectionPointer?.dragged) return;
-  if (!(event.target instanceof Element) || event.target.closest('button,a,input,select,textarea,summary,label,dialog,[role="dialog"],[role="button"],[contenteditable="true"],#table-menu-panel,#table-score-panel,#room-chat,#rename-panel,.settings-content,.settlement-details-body')) return;
-  selectedCard = null; refreshSelection();
+  if (!(event.target instanceof Element) || event.target.closest('button,a,input,select,textarea,summary,label,dialog,[role="dialog"],[role="button"],[contenteditable="true"],#table-menu-panel,#table-score-panel,#last-trick-panel,#last-trick-toggle,#room-chat,#rename-panel,.settings-content,.settlement-details-body')) return;
+  selectedCard = null;
+  selectionAuto = false;
+  refreshSelection();
 }, true);
 let seenEventSeq = null, lastTurnCue = '', turnSound = localStore.getItem('wizard-turn-sound') !== 'false';
 let practicePaused = false, practiceRemaining = null, practiceCollection = null;
@@ -247,7 +253,10 @@ function showHoveredCard(id) {
   if (hoveredCard === id) return;
   hoveredCard = id; updateUIDraft({hoveredCard});
 }
-function pendingContext(value=state) {return value ? `${value.round}:${value.completedTricks}:${value.phase}:${value.turn}:${!!value.lifecycle?.paused}:${networkReady}` : '';}
+function pendingContext() {
+  return [roomEpoch, me, state.round, state.completedTricks, state.phase, state.turn, networkReady,
+    !!state.lifecycle?.paused, !!state.lifecycle?.reconnecting, !!state.lifecycle?.continuationVote].join(':');
+}
 
 function persistName() {
   if (domestic) {
@@ -267,6 +276,7 @@ function uiModel(returnRooms = []) {
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
     lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard,
     handExpanded, handCollapsed, handSort, foresightSort, pendingPlay: !!pendingPlay,
+    pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
     pendingSettlement: !!pendingSettlement, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
     confirmation, continuationMinimized,
     turnSound, renderEpoch: ++renderEpoch, cardTiming: id => tableMotion.timing(id),
@@ -283,6 +293,8 @@ function render() {
   const foresightFocus = previousForesight?.contains(document.activeElement) ? document.activeElement.id || 'foresight-hands' : null;
   const previousLobby = $('.lobby-table');
   if (previousLobby) lobbyPanelScroll[previousLobby.dataset.activePanel] = previousLobby.scrollTop;
+  if (lastTrickRound !== state?.round || (state?.completedTricks ?? 0) < 1) lastTrickOpen = false;
+  lastTrickRound = state?.round;
   const tableKey = tableViewKey(state, [roomEpoch,me,isHost,practice,spectating,networkReady,!!pendingSettlement]);
   if (tableKey && tableKey === renderedTableKey && $('.table')) {
     updateSocialRegions(); refreshSelection(); scoreBubbles.mount(app); htmlFrame.request(); showTurnArrival();
@@ -302,8 +314,8 @@ function render() {
   }
   const scorePanel = $('#table-score-panel'), ledger = $('.score-ledger .history-scroll');
   const scoreScroll = { top: scorePanel?.scrollTop || 0, left: ledger?.scrollLeft || 0, row: ledger?.scrollTop || 0 };
-  disposeBidControls();
   if (!state) {
+    bindBidControls(null);
     if (!domestic && automaticName) { nickname = ''; automaticName = false; persistName(); }
     const invitedRoom = parseRoomCode(roomFromURL)?.backendId === backendId() ? parseRoomCode(roomFromURL).room : roomFromURL;
     const returnSession = readRoomSession(sessionStore,invitedRoom);
@@ -330,11 +342,20 @@ function render() {
   if (['lobby','roundEnd','finished'].includes(state.phase)) void preloadCardFaces();
   const settlementContext = `${room}:${state.round}:${state.completedTricks}:${state.phase}`;
   if (pendingSettlement && (pendingSettlement.context !== settlementContext || !networkReady && !practice)) pendingSettlement = null;
-  const selfIndex = state.players.findIndex(p => p.id === me);
-  const context = `${state.round}:${state.completedTricks}:${state.phase}:${state.turn}:${!!state.lifecycle?.paused}:${networkReady}`;
-  if (context !== selectionContext) { selectedCard = null; pendingPlay=null; selectionContext = context; }
+  const context = pendingContext();
+  if (context !== selectionContext) {
+    selectedCard = autoSelectedCard(state, me, { connected: practice || networkReady, spectating, handCollapsed });
+    selectionAuto = selectedCard !== null;
+    pendingPlay = null;
+    selectionContext = context;
+  }
+  if (pendingBid && (pendingBid.context !== context || !state.canBid)) pendingBid = null;
+  if (pendingTrump && pendingTrump.context !== context) pendingTrump = null;
   if (pendingPlay && (!p?.hand?.some(c=>c.id===pendingPlay.id) || pendingPlay.context!==pendingContext())) pendingPlay=null;
-  if (!p?.hand?.some(c => c.id === selectedCard)) selectedCard = null;
+  if (!p?.hand?.some(c => c.id === selectedCard)) {
+    selectedCard = null;
+    selectionAuto = false;
+  }
   const oldHand = $('.hand'); if (oldHand && oldHand.offsetParent!==null) { if (oldHand.classList.contains('hand-grid')) gridScroll = oldHand.scrollTop; else handScroll = oldHand.scrollLeft; }
   const invitation = practice ? '' : invitationURL(room, spectating);
   if (state.phase === 'lobby' && lobbyPanelRoom !== `${backendId()}:${room}:${me}`) {
@@ -342,8 +363,18 @@ function render() {
     lobbyPanel = isHost ? 'rules' : 'players';
     lobbyPanelScroll = {players:0,rules:0};
   }
+  const previousPeek = $('#last-trick-panel');
+  const peekScroll = previousPeek?.scrollTop || 0;
+  const peekFocus = previousPeek?.contains(document.activeElement) ? document.activeElement.id : '';
+  disposeBidControls();
   renderUI(uiModel());
   bindCommon();
+  const nextPeek = lastTrickOpen && $('#last-trick-panel');
+  if (nextPeek) {
+    nextPeek.scrollTop = peekScroll;
+    const focused = peekFocus && document.getElementById(peekFocus);
+    if (focused && nextPeek.contains(focused)) focused.focus({ preventScroll:true });
+  }
   if ($('.lobby-table')) $('.lobby-table').scrollTop = lobbyPanelScroll[lobbyPanel] || 0;
   document.querySelectorAll('[data-lobby-panel]').forEach(button => {
     const activate = panel => { lobbyPanel = panel; render(); $(`[data-lobby-panel="${panel}"]`)?.focus({preventScroll:true}); };
@@ -393,9 +424,33 @@ function render() {
     if (!practice) return roomControl('remove', {id:b.dataset.remove});
     game.players = game.players.filter(p => p.id !== b.dataset.remove); broadcast();
   });
-  bindBidControls($('.bid-options'));
-  document.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => send({ type: 'bid', value: Number(b.dataset.bid) }));
-  document.querySelectorAll('button[data-trump]').forEach(b => b.onclick = () => send({ type: 'trump', suit: b.dataset.trump }));
+  bindBidControls($('.bid-options'), $('.bid-summary')?.dataset.bidScope);
+  document.querySelectorAll('[data-bid]').forEach(button => {
+    button.onclick = () => {
+      const value = Number(button.dataset.bid);
+      if (button.disabled || pendingBid || !state.canBid || !state.bids.includes(value)) return;
+      const requestId = uuidV4();
+      pendingBid = { value, context: pendingContext(), requestId };
+      updateUIDraft({ pendingBid: value });
+      if (!send({ type: 'bid', value }, requestId)) {
+        pendingBid = null;
+        updateUIDraft({ pendingBid: null });
+      }
+    };
+  });
+  document.querySelectorAll('button[data-trump]').forEach(button => {
+    button.onclick = () => {
+      const suit = button.dataset.trump;
+      if (button.disabled || pendingTrump || state.phase !== 'trump' || state.players[state.turn]?.id !== me) return;
+      const requestId = uuidV4();
+      pendingTrump = { suit, context: pendingContext(), requestId };
+      updateUIDraft({ pendingTrump: suit });
+      if (!send({ type: 'trump', suit }, requestId)) {
+        pendingTrump = null;
+        updateUIDraft({ pendingTrump: null });
+      }
+    };
+  });
 
   $('#next')?.addEventListener('click', () => submitSettlement('next'));
   $('#rematch')?.addEventListener('click', () => submitSettlement('rematch'));
@@ -408,6 +463,7 @@ function bindCommon() {
   document.body.dataset.screen = !state ? 'home' : pregame ? 'lobby' : 'game';
   document.body.dataset.connection = !state ? 'home' : practice || networkReady ? 'connected' : 'reconnecting';
   document.body.dataset.spectator = String(spectating);
+  document.body.dataset.quickPlay = String(quickPlay);
   if (!state) { updateOnlineCount(); directory.mount($('.home-room-list')); }
   const graphics = $('#graphics');
   graphics.onclick = () => { if (tableScene) { qualityHint.once.consumed = true; qualityHint.dismiss(); tableScene.setLow(!tableScene.low); updateGraphicsButton(); } };
@@ -416,6 +472,12 @@ function bindCommon() {
     localStore.setItem('wizard-trump-motion', trumpMotionPreference); updateTrumpMotion();
   };
   updateTrumpMotion();
+  $('#quick-play').onclick = () => {
+    quickPlay = !quickPlay;
+    document.body.dataset.quickPlay = String(quickPlay);
+    localStore.setItem('wizard-quick-play', String(quickPlay));
+    updateUIDraft({ quickPlay });
+  };
   $('#turn-sound').onclick = () => {
     turnSound = !turnSound; localStore.setItem('wizard-turn-sound', String(turnSound));
     updateUIDraft({turnSound});
@@ -637,9 +699,24 @@ function setupGameHUD() {
     scoreSource = avatar.dataset.playerDetails; updateFloatingHUD();
     if (scoresOpen) close.focus({preventScroll:true});
   });
+  const peek = $('#last-trick-toggle'), closePeek = $('#close-last-trick');
+  if (peek) {
+    peek.onclick = () => {
+      floatingLayers.closeOthers('last-trick');
+      lastTrickOpen = !lastTrickOpen;
+      updateFloatingHUD();
+      if (lastTrickOpen) closePeek.focus({preventScroll:true});
+    };
+    closePeek.onclick = () => closeLastTrick(true);
+  }
   updateFloatingHUD();
 }
-function updateFloatingHUD() { updateUIDraft({menuOpen, scoresOpen, scoreSource}); }
+function updateFloatingHUD() { updateUIDraft({menuOpen, scoresOpen, scoreSource, lastTrickOpen}); }
+function closeLastTrick(restoreFocus) {
+  lastTrickOpen = false;
+  updateFloatingHUD();
+  if (restoreFocus) $('#last-trick-toggle')?.focus({preventScroll:true});
+}
 function closeTableMenu(restoreFocus = false) {
   menuOpen = false; updateFloatingHUD();
   if (restoreFocus) $('#table-menu')?.focus({preventScroll:true});
@@ -702,6 +779,12 @@ function stopRoomTransport() {
 
 function resetRoomEffects() {
   lastTurnCue = '';
+  disposeBidControls({ reset: true });
+  pendingBid = pendingTrump = null;
+  lastTrickOpen = false;
+  lastTrickRound = null;
+  selectionContext = '';
+  selectionAuto = false;
   pendingTurnArrival = false;
   turnArrivalAt = null;
   continuationMinimized = false;
@@ -860,7 +943,9 @@ function decorateHand() {
 }
 function refreshSelection() {
   hoveredCard = null;
-  updateUIDraft({selectedCard, hoveredCard, pendingPlay:!!pendingPlay, networkReady});
+  const hand = $('.hand');
+  if (hand) hand.dataset.swipeReady = String(!!selectedCard && !selectionAuto);
+  updateUIDraft({selectedCard, hoveredCard, pendingPlay:!!pendingPlay, pendingBid:pendingBid?.value ?? null, pendingTrump:pendingTrump?.suit ?? null, networkReady});
   handMotion.selected = selectedCard; handMotion.layout();
 }
 function refreshHand({sort = false} = {}) {
@@ -874,36 +959,86 @@ function refreshHand({sort = false} = {}) {
   hand.scrollLeft = handExpanded ? 0 : handScroll; hand.scrollTop = handExpanded ? gridScroll : 0;
   refreshSelection(); layoutSchedule.request();
 }
+function submitPlay(cardId) {
+  const card = state?.players.find(p => p.id === me)?.hand?.find(c => c.id === cardId);
+  if (pendingPlay || handCollapsed || spectating || !card || (!practice && !networkReady) || playBlockedReason(state, me, card)) return;
+  const requestId = uuidV4();
+  pendingPlay = { id: cardId, context: pendingContext(), requestId };
+  refreshSelection();
+  if (!send({ type: 'play', card: cardId }, requestId)) {
+    pendingPlay = null;
+    refreshSelection();
+  }
+}
+
 function bindHand() {
   const hand = $('.hand');
   if (hand) {
     hand.scrollLeft = handExpanded ? 0 : handScroll; hand.scrollTop = handExpanded ? gridScroll : 0;
+    hand.dataset.swipeReady = String(!!selectedCard && !selectionAuto);
     let start = null, dragged = false;
-    hand.onpointerdown = event => { start = {x:event.clientX,y:event.clientY}; dragged = false; };
-    hand.onpointermove = event => { if (start && isSwipe(start,{x:event.clientX,y:event.clientY})) dragged = true; };
-    hand.onpointercancel = () => { dragged = true; };
+    hand.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const card = event.target.closest('[data-card]');
+      const swipeCard = quickPlay && event.pointerType === 'touch' && selectedCard && !selectionAuto &&
+        !pendingPlay && !handCollapsed && (practice || networkReady) &&
+        card?.dataset.card === selectedCard && !playBlockedReason(state, me, { id:selectedCard });
+      start = { x:event.clientX, y:event.clientY, pointerId:event.pointerId, selected:swipeCard ? selectedCard : null };
+      dragged = false;
+      if (swipeCard) {
+        try { card?.setPointerCapture?.(event.pointerId); } catch {}
+      }
+    };
+    hand.onpointermove = event => {
+      if (start?.pointerId === event.pointerId && isSwipe(start,{x:event.clientX,y:event.clientY})) dragged = true;
+    };
+    hand.onpointercancel = event => {
+      if (start?.pointerId !== event.pointerId) return;
+      start = null;
+      dragged = true;
+    };
+    hand.onpointerup = event => {
+      if (!start || start.pointerId !== event.pointerId) return;
+      const end = { x:event.clientX, y:event.clientY };
+      dragged ||= isSwipe(start, end);
+      if (quickPlay && event.pointerType === 'touch' && start.selected && !selectionAuto &&
+          start.selected === selectedCard && isUpwardPlaySwipe(start, end)) {
+        submitPlay(selectedCard);
+      }
+      start = null;
+    };
     hand.onclick = event => {
-      const card = event.target.closest('[data-card]'); if (!card || dragged) { dragged = false; return; }
-      if (pendingPlay) return;
-      selectedCard = card.dataset.card; refreshSelection();
+      const card = event.target.closest('[data-card]');
+      if (!card || (event.detail !== 0 && dragged)) { dragged = false; return; }
+      if (pendingPlay || handCollapsed) return;
+      const id = card.dataset.card;
+      if (quickPlay && id === selectedCard && !selectionAuto) submitPlay(id);
+      else {
+        selectedCard = id;
+        selectionAuto = false;
+        refreshSelection();
+      }
     };
     hand.onscroll = () => { if (handExpanded) gridScroll = hand.scrollTop; else handScroll = hand.scrollLeft; };
   }
   if ($('#hand-expand')) $('#hand-expand').onclick = () => {handCollapsed=false;handExpanded=!handExpanded;refreshHand();};
-  if ($('#hand-collapse')) $('#hand-collapse').onclick = () => {handCollapsed=!handCollapsed;refreshHand();};
+  if ($('#hand-collapse')) $('#hand-collapse').onclick = () => {
+    handCollapsed = !handCollapsed;
+    if (handCollapsed) {
+      selectedCard = null;
+      selectionAuto = false;
+    }
+    refreshHand();
+  };
   if ($('#hand-sort')) $('#hand-sort').onclick = () => {handSort=handSort==='suit' ? 'rank' : 'suit';sessionStore.setItem('wizard-hand-sort',handSort);refreshHand({sort:true});refreshForesightSort();};
   if ($('#foresight-sort')) $('#foresight-sort').onclick = () => {
     foresightSort = (foresightSort || handSort) === 'suit' ? 'rank' : 'suit';
     sessionStore.setItem('wizard-foresight-sort', foresightSort);
     refreshForesightSort();
   };
-  if ($('#confirm-play')) $('#confirm-play').onclick = () => {
-    const card = state.players.find(p => p.id === me)?.hand?.find(c => c.id === selectedCard);
-    if (pendingPlay || !card || !practice && !networkReady || playBlockedReason(state,me,card)) return;
-    const id=selectedCard; pendingPlay={id,context:pendingContext(),requestId:uuidV4()};
-    refreshSelection();
-    if (!send({type:'play',card:id},pendingPlay.requestId)) pendingPlay=null;
-    refreshSelection();
+  const section = $('.hand-section');
+  if (section) section.onclick = event => {
+    if (event.target.closest('#confirm-play')) submitPlay(selectedCard);
   };
 }
 function refreshForesightSort() {
@@ -1048,7 +1183,7 @@ function launch(host, restored = null) {
     onStatus(value) {
       if (!current()) return;
       networkReady = value === 'connected'; busy = !networkReady;
-      if (!networkReady) { selectedCard = null;pendingPlay=null; seenEventSeq = null; trumpReveal.finish(); scoreBubbles.finish(); }
+      if (!networkReady) { selectedCard = null; selectionAuto = false; pendingPlay=pendingBid=pendingTrump=null; seenEventSeq = null; trumpReveal.finish(); scoreBubbles.finish(); }
       notify(networkReady ? '' : '正在恢复连接，同步牌局与计时…'); render();
     },
     onData(msg) {
@@ -1061,7 +1196,13 @@ function launch(host, restored = null) {
         serverClockOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
         updateEventEffects(initial); persistRoom(); transport.ready(); render();
       }
-      if (msg?.type === 'error') {if(pendingPlay?.requestId===msg.requestId)pendingPlay=null;if(pendingSettlement && (!msg.requestId || pendingSettlement.requestId===msg.requestId))pendingSettlement=null;notify(msg.message);render();}
+      if (msg?.type === 'error') {
+        if (pendingPlay?.requestId === msg.requestId) pendingPlay = null;
+        if (pendingBid?.requestId === msg.requestId) pendingBid = null;
+        if (pendingTrump?.requestId === msg.requestId) pendingTrump = null;
+        if (pendingSettlement && (!msg.requestId || pendingSettlement.requestId === msg.requestId)) pendingSettlement = null;
+        notify(msg.message); render();
+      }
       if (msg?.type === 'removed') leaveRoom('你已被移出房间。',false,false);
       if (msg?.type === 'room-closed') leaveRoom(msg.message || '房间已关闭，旧链接无法恢复。',false,false);
     },
@@ -1085,6 +1226,11 @@ const detailsLayer = (id, selector) => ({
 const floatingLayers = new FloatingLayers([
   detailsLayer('settings', '#quick-settings'),
   detailsLayer('settlement', '.settlement-details'),
+  {
+    id:'last-trick', isOpen:() => lastTrickOpen,
+    contains:event => containsEvent(event, [$('#last-trick-panel'), $('#last-trick-toggle')]),
+    close:({restoreFocus}) => closeLastTrick(restoreFocus),
+  },
   {
     id:'menu', isOpen:() => menuOpen,
     contains:event => containsEvent(event, [$('#table-menu-panel'), $('#table-menu')]),
@@ -1110,6 +1256,13 @@ const floatingLayers = new FloatingLayers([
   ignoreClick:() => !!selectionPointer?.dragged,
 });
 floatingLayers.listen(document);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.defaultPrevented && !modalIsOpen() && !rulesOpen && !confirmation && !pendingPlay && selectedCard) {
+    selectedCard = null;
+    selectionAuto = false;
+    refreshSelection();
+  }
+});
 const music = new BackgroundMusic();
 const directory = new RoomDirectory({
   onJoin(selectedRoom) {
@@ -1192,7 +1345,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { layoutSchedule.request(); htmlFrame.request(); tableScene?.requestDraw(); }
 });
 window.addEventListener('offline',()=>{
-  if(!practice) {networkReady=false;pendingPlay=null;selectedCard=null;seenEventSeq=null;trumpReveal.finish();transport?.wake();if(state){notify('网络已断开，正在恢复连接…');render();}}
+  if(!practice) {networkReady=false;pendingPlay=pendingBid=pendingTrump=null;selectedCard=null;selectionAuto=false;seenEventSeq=null;trumpReveal.finish();transport?.wake();if(state){notify('网络已断开，正在恢复连接…');render();}}
   presence?.wake();
 });
 window.addEventListener('online', () => { transport?.wake(); presence?.wake(); });

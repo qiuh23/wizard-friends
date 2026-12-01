@@ -1,62 +1,111 @@
 let activeDispose = null;
+let preserved = { key: undefined, page: 0, expanded: false };
 
-export function disposeBidControls() {
+export function disposeBidControls({ reset = false } = {}) {
   activeDispose?.();
+  if (reset) preserved = { key: undefined, page: 0, expanded: false };
 }
 
-// Keep every option reachable by touch, wheel, Tab and arrow/Home/End keys.
-export function bindBidControls(root) {
+export function computeBidColumns(count, availableWidth, isStrip = false) {
+  const gap = !isStrip && availableWidth <= 390 ? 5 : 6;
+  const fit = Math.max(1, Math.floor((availableWidth + gap) / (44 + gap)));
+  if (isStrip) return Math.min(fit, 7, count);
+  if (count <= Math.min(fit, 11)) return count;
+  return Math.min(fit, count <= 14 ? Math.ceil(count / 2) : 7);
+}
+
+export function bindBidControls(root, scope = root?.dataset.bidScope) {
   disposeBidControls();
   root?._disposeBidControls?.();
+  if (scope === undefined || scope !== preserved.key) preserved = { key: scope, page: 0, expanded: false };
   if (!root) return () => {};
-  const boundWindow = window;
-  let disposed = false;
+  const win = window;
   const buttons = [...root.querySelectorAll('[data-bid]')];
-  const update = () => {
+  const workbench = root.closest('.bid-workbench');
+  const controls = workbench.querySelector('.bid-strip-controls');
+  const [prev, next] = controls.querySelectorAll('.bid-strip-nav');
+  const expand = controls.querySelector('.bid-strip-expand');
+  let { page, expanded } = preserved;
+  let disposed = false, columns, pageSize, paged;
+  const fitColumns = () => computeBidColumns(buttons.length, root.clientWidth, true);
+
+  function update() {
     if (disposed) return;
-    const rows = boundWindow.innerHeight > 540 && buttons.length * 50 > root.clientWidth ? 2 : 1;
-    root.style.setProperty('--bid-columns', String(Math.ceil(buttons.length / rows)));
-    root.dataset.before = String(root.scrollLeft > 2);
-    root.dataset.after = String(root.scrollLeft + root.clientWidth < root.scrollWidth - 2);
-  };
-  const wheel = event => {
-    if (Math.abs(event.deltaX) >= Math.abs(event.deltaY) || root.scrollWidth <= root.clientWidth) return;
-    const before = root.scrollLeft;
-    const unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? root.clientWidth : 1;
-    root.scrollLeft += event.deltaY * unit;
-    if (root.scrollLeft !== before) event.preventDefault();
-  };
-  const keydown = event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const available = buttons.filter(button => !button.disabled);
-    const index = available.indexOf(event.target);
-    if (index < 0) return;
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
-      : Math.max(0, Math.min(available.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)));
+    const strip = document.body.dataset.tableLayout === 'strip' || (win.innerHeight <= 540 && win.innerWidth >= 480);
+    // The panel shrink-wraps its grid. Measure its preferred width first so that
+    // the previous narrow column count cannot constrain a wider viewport.
+    const preferred = computeBidColumns(buttons.length, Infinity, strip);
+    root.style.setProperty('--bid-columns', String(preferred));
+    workbench.style.flexDirection = '';
+    expanded = strip && expanded;
+    // Apply the expanded dock before measuring its grid. Keep the compact
+    // page index until the narrow dock is restored and can clamp it.
+    if (expanded) workbench.dataset.stripExpanded = 'true';
+    else delete workbench.dataset.stripExpanded;
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.textContent = expanded ? '收起' : `全部 0-${buttons.length - 1}`;
+
+    delete workbench.dataset.stripPaged;
+    controls.hidden = true;
+    const fit = strip ? fitColumns() : computeBidColumns(buttons.length, root.clientWidth);
+    paged = strip && (expanded || buttons.length > fit);
+    if (paged) {
+      workbench.dataset.stripPaged = 'true';
+      controls.hidden = false;
+    }
+    if (!expanded) {
+      const inlineWidth = paged && workbench.clientWidth > 0 && controls.offsetWidth > 0
+        ? Math.max(44, workbench.clientWidth - controls.offsetWidth - 8) : root.clientWidth;
+      const inlineFit = paged ? computeBidColumns(buttons.length, inlineWidth, true) : fit;
+      if (paged && inlineFit < Math.min(5, fit)) workbench.style.flexDirection = 'column';
+      pageSize = Math.max(1, Math.min(7, paged && workbench.style.flexDirection !== 'column' ? inlineFit : fit));
+      page = paged ? Math.min(page, Math.ceil(buttons.length / pageSize) - 1) : 0;
+    }
+    columns = paged ? expanded ? fitColumns() : pageSize : fit;
+    root.style.setProperty('--bid-columns', String(columns));
+    buttons.forEach((button, index) => { button.hidden = paged && !expanded && Math.floor(index / pageSize) !== page; });
+    prev.disabled = !paged || expanded || page === 0;
+    next.disabled = !paged || expanded || (page + 1) * pageSize >= buttons.length;
+    if (scope !== undefined) preserved = { key: scope, page, expanded };
+  }
+  const previousPage = () => { page = Math.max(0, page - 1); update(); };
+  const nextPage = () => { page++; update(); };
+  const toggle = () => { expanded = !expanded; update(); };
+  function keydown(event) {
+    const index = buttons.indexOf(event.target);
+    if (index < 0 || buttons[index].disabled) return;
+    let target;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
+    if (event.key === 'Home') target = buttons.findIndex(b => !b.disabled);
+    else if (event.key === 'End') target = buttons.findLastIndex(b => !b.disabled);
+    else if (step) {
+      target = index + step;
+      while (buttons[target]?.disabled) target += step;
+    } else return;
     event.preventDefault();
-    available[next].focus({ preventScroll: true });
-    available[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  };
-  const focusin = event => event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  root.addEventListener('scroll', update, { passive: true });
-  root.addEventListener('wheel', wheel, { passive: false });
+    if (!buttons[target]) return;
+    if (paged && !expanded) { page = Math.floor(target / pageSize); update(); }
+    buttons[target].focus();
+  }
   root.addEventListener('keydown', keydown);
-  root.addEventListener('focusin', focusin);
+  prev.addEventListener('click', previousPage);
+  next.addEventListener('click', nextPage);
+  expand.addEventListener('click', toggle);
   const observer = new ResizeObserver(update);
   observer.observe(root);
-  boundWindow.addEventListener('resize', update);
-  const dispose = () => {
+  win.addEventListener('resize', update);
+  function dispose() {
     if (disposed) return;
     disposed = true;
     observer.disconnect();
-    boundWindow.removeEventListener('resize', update);
-    root.removeEventListener('scroll', update);
-    root.removeEventListener('wheel', wheel);
+    win.removeEventListener('resize', update);
     root.removeEventListener('keydown', keydown);
-    root.removeEventListener('focusin', focusin);
+    prev.removeEventListener('click', previousPage);
+    next.removeEventListener('click', nextPage);
+    expand.removeEventListener('click', toggle);
     if (root._disposeBidControls === dispose) delete root._disposeBidControls;
     if (activeDispose === dispose) activeDispose = null;
-  };
+  }
   activeDispose = root._disposeBidControls = dispose;
   update();
   return dispose;
