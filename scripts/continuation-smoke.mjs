@@ -1,4 +1,5 @@
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { chooseLobbyRule } from './lobby-smoke-controls.mjs';
 import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -84,7 +85,7 @@ try {
     await page.locator('#join').click(); await connected(page);
   }
   await expect.poll(async () => (await view(host))?.players.length).toBe(3);
-  for (const [key, value] of Object.entries({ short: true, predictionMode: 'public', foresight: false })) await host.locator(`input[name="${key}"][value="${value}"]`).check();
+  for (const [key, value] of Object.entries({ short: true, predictionMode: 'public', foresight: false })) await chooseLobbyRule(host, key, value);
   await host.locator('#start').click();
   for (let step = 0; step < 12 && (await view(host)).phase !== 'play'; step++) {
     for (const page of [host, guest, other]) await act(page);

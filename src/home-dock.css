@@ -99,8 +99,6 @@ body[data-screen="home"] .home-menu .menu-identity > label { grid-column:auto; f
 body[data-screen="home"] .home-menu .menu-identity output { min-width:0; min-height:44px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 body[data-screen="home"] .home-menu input { min-height:44px; height:44px; padding:var(--space-2) var(--space-3); }
 body[data-screen="home"] .home-menu .menu-options { gap:var(--space-2); }
-body[data-screen="home"] .home-recovery { display:flex; align-items:center; gap:var(--space-3); overflow-x:auto; white-space:nowrap; scrollbar-width:thin; margin-top:var(--space-2); }
-body[data-screen="home"] .home-recovery .text-button { flex:none; min-height:44px; padding:var(--space-2) 0; color:var(--ui-text-muted); background:transparent; border:0; font-size:var(--font-size-12); text-decoration:underline; text-underline-offset:3px; }
 body[data-screen="home"] .home-directory { margin-top:var(--space-1); position:relative; }
 body[data-screen="home"] .home-directory > summary { display:flex; align-items:center; gap:var(--space-2); min-height:44px; padding:var(--space-2) 0; color:var(--ui-text-muted); cursor:pointer; list-style:none; font-size:var(--font-size-12); }
 .home-directory > summary::-webkit-details-marker { display:none; }
@@ -130,3 +128,97 @@ body[data-screen="lobby"] .notice { top:calc(max(var(--space-3), env(safe-area-i
   body[data-screen="home"] .home-menu .menu-options { gap:var(--space-2); }
   body[data-screen="home"] .home-menu .menu-tile { min-height:64px; gap:var(--space-1); padding-block:var(--space-2); }
 }
+
+body[data-game-theme="wizard"][data-screen="home"] .home-screen .home-scene:after {
+  background: linear-gradient(90deg, rgba(16, 21, 22, .84) 0%, rgba(16, 21, 22, .60) 22%, rgba(16, 21, 22, .16) 50%, transparent 78%),
+    linear-gradient(0deg, rgba(16, 21, 22, .90) 0%, rgba(16, 21, 22, .26) 24%, transparent 54%, rgba(16, 21, 22, .36) 100%);
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="home"] .home-screen .home-scene:after {
+    background: linear-gradient(90deg, rgba(16, 21, 22, .72) 0%, rgba(16, 21, 22, .32) 38%, transparent 76%),
+      linear-gradient(0deg, rgba(16, 21, 22, .95) 0%, rgba(16, 21, 22, .28) 32%, transparent 62%);
+  }
+}
+body[data-game-theme="wizard"][data-screen="home"] #create.menu-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 58%, color-mix(in srgb, var(--gold) 84%, var(--gold-edge)) 100%);
+  border-color: var(--gold-bright);
+  color: var(--gold-ink);
+  box-shadow: var(--effect-home-primary-foil);
+}
+body[data-game-theme="wizard"][data-screen="home"] #create.menu-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--cream) 0%, var(--gold-bright) 52%, var(--gold) 100%);
+  box-shadow: var(--effect-home-primary-foil-hover);
+  transform: translateY(-1px);
+}
+body[data-game-theme="wizard"][data-screen="home"] #create.menu-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--effect-confirm-play-pressed);
+}
+body[data-game-theme="wizard"][data-screen="home"] #create.menu-primary:disabled {
+  background: var(--ui-control);
+  color: var(--ui-text-muted);
+  border-color: var(--gold);
+  box-shadow: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-game-theme="wizard"][data-screen="home"] #create.menu-primary:is(:hover, :active):not(:disabled) {
+    transform: none;
+  }
+}
+body[data-game-theme="wizard"][data-screen="home"] :is(#join-menu, #practice).menu-tile {
+  border-color: var(--ui-control-border);
+  background: var(--ui-control);
+  box-shadow: var(--shadow-1);
+}
+body[data-game-theme="wizard"][data-screen="home"] :is(#join-menu, #practice).menu-tile:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gold) 58%, var(--ui-control-border));
+}
+body[data-game-theme="wizard"][data-screen="home"] .home-recovery {
+  margin-top: var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--gold) 8%, var(--ui-surface));
+  box-shadow: var(--shadow-1);
+  padding: var(--space-2) var(--space-3);
+}
+.home-recovery-eyebrow {
+  display: block;
+  color: var(--gold-bright);
+  font-size: var(--font-size-12);
+}
+.home-recovery-eyebrow .ritual-star { margin-inline-end: var(--space-2); }
+.home-recovery-list {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-1));
+  padding: var(--space-1) var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+body[data-game-theme="wizard"][data-screen="home"] .home-recovery-item {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-control);
+  color: var(--ui-text);
+  font-size: var(--font-size-12);
+  white-space: nowrap;
+}
+body[data-game-theme="wizard"][data-screen="home"] .home-recovery-item:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--ui-control-hover);
+}
+.home-recovery-item b { font-family: var(--font-card); }
+.home-recovery-item small { color: var(--ui-text-muted); font-size: var(--font-size-11); }
+.home-recovery-item > span { margin-inline-start: auto; color: var(--gold-bright); }
+.join-nickname-field { display: grid; gap: var(--space-1); }
+.join-nickname-field small { color: var(--gold-bright); font-size: var(--font-size-12); }

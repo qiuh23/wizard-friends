@@ -250,11 +250,15 @@ function joinFixture(overrides={}) {
  const close=node('close'),input=node('input'),submit=node('submit'),trigger=node('trigger'),cancel=node('cancel'),nickname=node('nickname'),form={},backdrop={};
  const panel={open:true,close:()=>panel.onclose(),contains:n=>[close,input,submit,cancel].includes(n)};
  const map={'#close-join':close,'#room-input':input,'#join-form':form,'#join-menu':trigger,'#cancel-connect':cancel,'#nickname':nickname};
- const ctx={$:key=>map[key],document:doc,state:null,busy:false,joinOpen:false,joinDraft:null,rulesOpen:true,settingsOpen:true,saveName:()=>true,
- floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},updateUIDraft:value=>events.push(value),
+ const joinNickname=node('join-nickname');
+ const ctx={$:key=>map[key],document:doc,state:null,busy:false,domestic:false,nickname:'星河',automaticName:false,status:'',joinOpen:false,joinNeedsNickname:false,joinDraft:null,rulesOpen:true,settingsOpen:true,saveName:()=>true,persistName(){},notify(message){ctx.status=message;},
+ floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},updateUIDraft:value=>{
+   events.push(value);
+   if (value.joinNeedsNickname) { map['#join-nickname']=joinNickname; joinNickname.value=value.nickname; }
+ },
  launch:host=>events.push(['launch',host]),leaveRoom:()=>events.push('cancel'),restoreDialogFocus:value=>(typeof value==='string'?map[value]:value).focus(),...overrides};
  runInNewContext(main.slice(main.indexOf('function bindJoinModal()'),main.indexOf('function bindRulesModal()')),ctx);
- return {ctx,events,doc,close,input,submit,trigger,cancel,nickname,form,backdrop,panel};
+ return {ctx,events,doc,close,input,submit,trigger,cancel,nickname,joinNickname,form,backdrop,panel};
 }
 test('join dialog returns focus and preserves the draft through native dismissals', () => {
  for(const dismissal of ['close','native']) {
@@ -270,11 +274,20 @@ test('join dialog returns focus and preserves the draft through native dismissal
   assert.equal(f.input.value,'A-ABCD2345');assert.equal(f.ctx.joinDraft,'A-ABCD2345');
  }
 });
-test('busy join cannot submit twice, dismissing exposes working cancel; missing nickname returns to its field', () => {
+test('busy join cannot submit twice and overseas nickname validation preserves the dialog and room draft', () => {
  const f=joinFixture();f.ctx.setJoinOpen(true);f.ctx.busy=true;f.ctx.bindJoinModal();f.form.onsubmit({preventDefault(){}});
  assert.equal(f.events.filter(Array.isArray).length,0);f.close.onclick();assert.equal(f.doc.activeElement,f.cancel);f.cancel.onclick();assert(f.events.includes('cancel'));
- const missing=joinFixture({saveName:()=>false});missing.ctx.setJoinOpen(true);missing.form.onsubmit({preventDefault(){}});
- assert.equal(missing.ctx.joinOpen,false);assert.equal(missing.doc.activeElement,missing.nickname);assert.equal(missing.events.filter(Array.isArray).length,0);
+ const missing=joinFixture({nickname:'',saveName(){
+   if (missing.ctx.nickname.trim()) return true;
+   missing.ctx.notify('请先填写昵称。');return false;
+ }});
+ missing.ctx.setJoinOpen(true);missing.form.onsubmit({preventDefault(){}});
+ assert.equal(missing.ctx.joinOpen,true);assert.equal(missing.doc.activeElement,missing.joinNickname);
+ assert.equal(missing.ctx.joinDraft,'C-ABCD2345');assert.equal(missing.ctx.status,'请先填写昵称。');
+ assert.equal(missing.events.filter(Array.isArray).length,0);
+ missing.joinNickname.value='星河';missing.joinNickname.oninput({target:missing.joinNickname});
+ assert.equal(missing.nickname.value,'星河');missing.form.onsubmit({preventDefault(){}});
+ assert.deepEqual(missing.events.filter(Array.isArray),[['launch',false]]);
 });
 
 test('online summary reflects room count and retains current presence status', () => {
@@ -289,7 +302,8 @@ test('portrait source budget gives the scene the majority and keeps one three-ti
  assert.equal(declarations('body[data-screen="home"] .home-tools').position,'absolute');
  assert.equal(declarations('.lobby-return-header')['z-index'],'12');
  assert.equal(declarations('body[data-screen="home"] .home-directory .home-room-list').position,'absolute');
- assert.equal(declarations('body[data-screen="home"] .home-recovery')['white-space'],'nowrap');
+ assert.equal(declarations('body[data-game-theme="wizard"][data-screen="home"] .home-recovery')['border-left'],'3px solid var(--gold)');
+ assert.equal(declarations('.home-recovery-list')['overflow-x'],'auto');
  assert.equal(declarations('body[data-screen="home"] .home-screen .home-scene','(max-width:640px) and (orientation:portrait)').height,'calc(100dvh - 200px)');
  assert.match(read('src/table-scene.js'), /max-width:640px/);
  const menuCSS=postcss.parse(read('src/home-menu.css')),menu={};
@@ -299,7 +313,7 @@ test('portrait source budget gives the scene the majority and keeps one three-ti
  for(const height of [568,667,740,844,932])for(const safeTop of [0,44])for(const safeBottom of [0,34])for(const busy of [false,true]) {
   // Source budget only, not a browser pixel result: nickname, one action row,
   // recovery, online summary, safe bottom and optional cancel. Header overlays.
-  const dock=44+8+80+50+48+12+Math.max(12,safeBottom)+(busy?44:0);
+  const dock=44+8+80+80+48+12+Math.max(12,safeBottom)+(busy?44:0);
   assert(dock+Math.max(10,safeTop)+54<height);
   assert((height-200)/height>.5);
  }

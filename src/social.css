@@ -82,10 +82,9 @@ body[data-screen="lobby"] .topbar #chat-toggle {
 }
 .social-panel {
   background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--ui-control-border);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-2);
-  backdrop-filter: blur(12px);
 }
 .social-heading {
   color: var(--ui-text);
@@ -257,8 +256,29 @@ body[data-screen="game"] #chat-toggle {
   --chat-safe-bottom: env(safe-area-inset-bottom,0px);
 }
 body[data-game-theme="wizard"][data-screen="game"] #room-chat {
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--ui-control-border);
   border-radius: var(--ui-radius);
   box-shadow: var(--ui-shadow);
 }
+#room-chat .chat-turn-alert:not([hidden]) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--gold-bright);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  color: var(--gold-ink);
+  box-shadow: var(--effect-chat-turn-banner);
+  font-size: var(--font-size-13);
+  font-weight: 700;
+  text-align: start;
+}
+#room-chat .chat-turn-alert[hidden] { display: none; }
+#room-chat .chat-turn-alert-star { flex: none; }
 @keyframes chat-arrive { from{opacity:0;translate:0 8px;}to{opacity:1;translate:0 0;} }

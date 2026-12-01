@@ -96,7 +96,7 @@ body[data-screen="game"] .hand-section:not(.expanded) .hand-heading {
 }
 @media(max-width:850px) {
   body[data-screen="game"][data-chat-open="true"] .hand-section {
-    display: none;
+    visibility: visible;
   }
   body[data-screen="game"] .hand-section:not(.expanded) .hand-heading > span {
     display: none;
@@ -196,13 +196,6 @@ body[data-screen="game"] .hand-section:not(.expanded) .hand-heading {
   }
 }
 @media(orientation:landscape) and (min-width:600px) and (max-height:540px) {
-  body[data-screen="game"][data-chat-open="true"] .action-panel {
-    left: 226px;
-    right: 8px;
-    width: auto;
-    max-width: none;
-    bottom: 160px;
-  }
   body[data-screen="game"] .hand-section:not(.expanded):not(.collapsed) {
     left: 226px;
     right: 8px;
@@ -294,12 +287,6 @@ body[data-screen="game"] .hand-section:not(.expanded) .hand-heading {
     right: 8px;
     width: max-content;
     gap: 6px;
-  }
-  body[data-screen="game"][data-chat-open="true"] .own-status,
-  body[data-screen="game"][data-chat-open="true"]:has(.own-action) .own-status {
-    left: 246px;
-    right: 8px;
-    width: auto;
   }
 }
 body[data-screen="game"]:has(.hand > .muted):not(.hand-expanded) {
@@ -624,29 +611,39 @@ body[data-screen="game"] #room-chat {
 }
 @media (max-width:850px) {
   body[data-screen="game"] #room-chat {
-    left: 0;
+    position: fixed;
+    left: max(10px, env(safe-area-inset-left));
     right: auto;
-    top: auto;
-    bottom: calc(100% + 8px);
-    width: calc(100vw - 20px);
-    height: min(380px,calc(100dvh - 120px));
-    max-height: calc(100dvh - 80px - var(--chat-keyboard-offset,0px));
+    top: max(56px, calc(env(safe-area-inset-top) + 52px));
+    bottom: auto;
+    width: min(380px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    height: min(290px, calc(45dvh - 12px));
+    max-height: max(180px, calc(100dvh - var(--ui-overlay-bottom, 220px) - 68px));
+    max-block-size: min(
+      max(180px, calc(100dvh - var(--ui-overlay-bottom, 220px) - 68px)),
+      max(0px, calc(100dvh - var(--ui-overlay-bottom, 220px) - max(56px, env(safe-area-inset-top) + 52px)))
+    );
+  }
+}
+@media (max-width:850px) and (max-height:640px) and (min-height:541px) {
+  body[data-screen="game"] #room-social:not([data-chat-viewport="compact"]) #room-chat {
+    height: min(236px, calc(45dvh - 8px));
+    max-height: min(240px, calc(100dvh - 80px));
+    max-block-size: min(240px, calc(100dvh - 80px));
+    overflow-y: auto;
+    padding: 8px 10px;
+  }
+  body[data-screen="game"] #room-social:not([data-chat-viewport="compact"]) #room-chat .chat-context {
+    display: none;
+  }
+  body[data-screen="game"] #room-social:not([data-chat-viewport="compact"]) #chat-messages {
+    margin: 4px 0 6px;
+    min-height: 20px;
   }
 }
 @media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
   body[data-screen="game"] .chat-dock {
     left: 10px;
-  }
-}
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
-  body[data-screen="game"] #room-chat {
-    left: 0;
-    right: auto;
-    top: auto;
-    bottom: calc(100% + 8px);
-    width: 228px;
-    height: calc(100dvh - 120px);
-    padding: 8px 10px;
   }
 }
 @media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
@@ -690,18 +687,6 @@ body[data-screen="game"] #chat-toggle {
     bottom: auto;
   }
 }
-@media (max-width:850px) and (orientation:portrait) {
-  body[data-screen="game"][data-table-layout] #room-chat {
-    position: fixed;
-    left: max(10px,env(safe-area-inset-left));
-    right: auto;
-    top: max(60px,calc(env(safe-area-inset-top) + 60px));
-    bottom: auto;
-    width: min(380px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-    height: min(380px,calc(100dvh - 80px));
-    max-height: calc(100dvh - 80px);
-  }
-}
 body[data-screen="game"][data-table-layout="strip"] .chat-dock {
   left: auto;
   right: calc(164px + env(safe-area-inset-right));
@@ -710,13 +695,31 @@ body[data-screen="game"][data-table-layout="strip"] .chat-dock {
 }
 body[data-screen="game"][data-table-layout="strip"] #room-chat {
   position: fixed;
-  left: max(10px,env(safe-area-inset-left));
+  left: max(10px, env(safe-area-inset-left));
   right: auto;
-  top: max(60px,calc(env(safe-area-inset-top) + 60px));
+  top: max(54px, calc(env(safe-area-inset-top) + 48px));
   bottom: auto;
-  width: 228px;
-  height: min(300px,calc(100dvh - 160px));
-  max-height: calc(100dvh - 160px);
+  width: min(260px, 42vw);
+  height: min(220px, calc(100dvh - 120px));
+  max-height: calc(100dvh - 110px);
+  max-block-size: min(calc(100dvh - 110px), var(--chat-strip-clearance, 100dvh));
+  padding: 8px 10px;
+}
+body[data-screen="game"][data-table-layout="strip"] #room-social:not([data-chat-viewport="compact"]) #room-chat {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+body[data-screen="game"][data-table-layout="strip"] #room-social:not([data-chat-viewport="compact"]) #room-chat .social-heading {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  z-index: 2;
+}
+body[data-screen="game"][data-table-layout="strip"] #room-social:not([data-chat-viewport="compact"]) #room-chat .social-heading b {
+  display: none;
+}
+body[data-screen="game"][data-table-layout="strip"] #room-social:not([data-chat-viewport="compact"]) #room-chat .chat-turn-alert {
+  margin-inline-end: 44px;
 }
 body[data-screen="game"][data-table-layout="strip"] .chat-notices {
   left: auto;

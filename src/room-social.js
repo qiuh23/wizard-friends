@@ -4,19 +4,26 @@ import { isDomestic } from './backend-entry.js';
 // This panel lives outside #app so game-state updates never interrupt typing.
 import { ChatNotices, CHAT_NOTICE_EXIT_MS } from './chat-notices.js';
 import { setIconButton } from './ui-icons.js';
+import { actionableTurn } from './turn-cue.js';
+
+const turnActions = { play: '出牌', bid: '预测', trump: '选主' };
+
 export class RoomSocial {
-  constructor(send, onLayout = () => {}, onOpen = () => {}) {
+  constructor(send, onLayout = () => {}, onOpen = () => {}, onReturnToTable = () => {}) {
     this.disabled = isDomestic();
     if (this.disabled) { this.root = document.createElement('div'); this.root.hidden = true; return; }
     this.send = send;
     this.onLayout = onLayout; this.onOpen = onOpen; this.notices = new ChatNotices();
+    this.onReturnToTable = onReturnToTable;
     this.seen = 0;
     this.root = document.createElement('div');
     this.root.id = 'room-social';
     this.root.hidden = true;
     this.root.innerHTML = `
       <section id="room-chat" class="social-panel" aria-label="房间聊天" hidden>
-        <div class="social-heading"><b>房间聊天</b><button id="close-chat" aria-label="收起聊天">×</button></div><small class="chat-context"></small>
+        <div class="social-heading"><b>房间聊天</b><button id="close-chat" aria-label="收起聊天">×</button></div>
+        <button type="button" id="chat-turn-alert" class="chat-turn-alert" hidden><span class="chat-turn-alert-star" aria-hidden="true">◆</span><span class="chat-turn-alert-text">轮到你了 · 点击回桌操作</span></button>
+        <small class="chat-context"></small>
         <div id="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
         <form id="chat-form"><label class="sr-only" for="chat-input">聊天消息</label><input id="chat-input" maxlength="300" autocomplete="off" placeholder="说点什么…"><button type="submit">发送</button></form>
       </section>
@@ -29,6 +36,8 @@ export class RoomSocial {
     this.noticeRegion = document.createElement('div'); this.noticeRegion.className = 'chat-notices';
     this.noticeRegion.setAttribute('aria-live', 'polite'); this.noticeRegion.setAttribute('aria-label', '新聊天消息'); this.root.append(this.noticeRegion);
     this.chat = this.root.querySelector('#room-chat');
+    this.turnAlert = this.root.querySelector('#chat-turn-alert');
+    this.turnAlert.onclick = () => { this.closeChat(); this.onReturnToTable(); };
     this.dock.append(this.chat);
     this.rename = this.root.querySelector('#rename-panel');
     this.list = this.root.querySelector('#chat-messages');
@@ -123,10 +132,16 @@ export class RoomSocial {
     this.positionNotices();
     if (items.length) this.noticeTimer = setTimeout(() => this.renderNotices(), Math.max(16, Math.min(...items.map(n => n.expiresAt + (n.leaving ? CHAT_NOTICE_EXIT_MS : 0) - now))));
   }
-  update(state, me, controls, { connected = true, room = '' } = {}) {
+  update(state, me, controls, { connected = true, room = '', spectating = false } = {}) {
     if (this.disabled) return;
     this.connected = connected;
     this.root.hidden = !state;
+    const action = turnActions[state?.phase];
+    const turnDue = Boolean(action && actionableTurn(state, me, {connected, spectating}));
+    this.turnAlert.hidden = !turnDue;
+    this.chat.dataset.turnUrgent = String(turnDue);
+    if (turnDue) this.turnAlert.setAttribute('aria-label', `轮到你${action}了，点击回桌操作`);
+    else this.turnAlert.removeAttribute('aria-label');
     if (!state) {
       this.chat.hidden = this.rename.hidden = true;
       this.list.replaceChildren(); this.key = null; this.seen = 0; this.input.value = ''; this.nameDraft = null; this.roomKey = null;

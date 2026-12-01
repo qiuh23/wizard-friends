@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
 import { createGame, addPlayer, act, viewFor, spectatorView } from '../src/game.js';
 import { createRandomStream } from '../src/random.js';
@@ -391,11 +392,11 @@ async function network() {
     }
     for (const page of pages) await expect.poll(async () => (await state(page))?.players.length).toBe(3);
     for (const page of pages) await screenshot(page, `waiting-${page.viewportSize().width}x${page.viewportSize().height}`);
-    await host.locator('input[name="predictionMode"][value="secret"]').check();
-    await host.locator('input[name="short"][value="true"]').check();
-    await host.locator('input[name="foresight"][value="false"]').check();
+    await chooseLobbyRule(host, 'predictionMode', 'secret');
+    await chooseLobbyRule(host, 'short', 'true');
+    await chooseLobbyRule(host, 'foresight', 'false');
     for (const page of [guest, other]) {
-      if (!await page.locator('#rules-form').isVisible()) await page.locator('[data-lobby-panel="rules"]').click();
+      await showLobbyPanel(page, 'rules');
       await expect(page.locator('#rules-form input').first()).toBeDisabled();
     }
     await host.locator('#start').click();

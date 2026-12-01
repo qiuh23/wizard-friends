@@ -114,3 +114,121 @@ body[data-screen="lobby"] .topbar .start-hint { max-width:100%; margin:0; overfl
   body[data-screen="lobby"] .room-identity { flex:1 1 240px; }
   body[data-screen="lobby"] .room-heading { gap:var(--space-2); padding-bottom:var(--space-2); }
 }
+
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .lobby-scene:after {
+  background: linear-gradient(180deg, rgba(14, 20, 18, .56) 0%, rgba(14, 20, 18, .14) 36%, rgba(14, 20, 18, .22) 72%, rgba(14, 20, 18, .68) 100%);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .room-tabs button[aria-selected="true"] {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold) 12%, var(--ui-control));
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-panel {
+  position: relative;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--ui-hud-surface) 92%, transparent);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--effect-salon-card);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-panel::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold) 18%, transparent);
+  border-radius: calc(var(--radius-lg) - 4px);
+  pointer-events: none;
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-content {
+  padding: var(--space-3) var(--space-4) var(--space-6);
+}
+.salon-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.salon-card-title {
+  margin: 0;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: var(--font-size-18);
+}
+.salon-card-title .ritual-star {
+  margin-inline-end: var(--space-2);
+  color: var(--gold);
+  font-size: var(--font-size-12);
+}
+.salon-card-meta {
+  color: var(--ui-text-muted);
+  font-size: var(--font-size-13);
+  font-variant-numeric: tabular-nums;
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat:not(.empty) .avatar {
+  border-color: var(--gold-edge);
+  background: radial-gradient(circle at 35% 28%, var(--gold-bright), var(--gold) 58%, var(--gold-edge));
+  color: var(--gold-ink);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat-add-bot {
+  text-align: start;
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat-add-bot .avatar {
+  display: flex;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  color: var(--gold);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat-add-bot:hover:not(:disabled) {
+  background: var(--ui-control-hover);
+  border-color: var(--gold);
+}
+.start-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .start-quick-btn {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-control);
+  color: var(--gold-bright);
+  font-size: var(--font-size-12);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .start-quick-btn:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--ui-control-hover);
+}
+body[data-game-theme="wizard"][data-screen="lobby"] .topbar .lobby-start:has(.start-quick-actions) {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+@media (min-width: 1025px) {
+  body[data-game-theme="wizard"][data-screen="lobby"] .room-tabs { display: none; }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-content {
+    display: grid;
+    grid-template-columns: minmax(340px, 440px) minmax(420px, 560px);
+    align-items: start;
+    justify-content: center;
+    gap: var(--space-6);
+    width: min(100%, 1040px);
+    padding: var(--space-3) var(--space-4) var(--space-6);
+  }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-panel[hidden] { display: flex; }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-panel { padding: var(--space-4); }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(76px, auto);
+    gap: var(--space-2);
+  }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+  body[data-game-theme="wizard"][data-screen="lobby"] .lobby-table .seat .avatar { display: flex; }
+}

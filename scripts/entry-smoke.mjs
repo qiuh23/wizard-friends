@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { showLobbyPanel } from './lobby-smoke-controls.mjs';
 import { createServer as createPortServer } from 'node:net';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -111,7 +112,7 @@ try {
   await guest.locator('body[data-connection="connected"]').waitFor();
   for (const page of [guest, watcher]) {
     await expect(page.locator('#addbot,#bot-difficulty,[data-remove]')).toHaveCount(0);
-    await page.locator('[data-lobby-panel="rules"]').click();
+    await showLobbyPanel(page, 'rules');
     await expect(page.locator('#room-rules-panel')).toBeVisible();
     await expect(page.locator('#rules-form input:enabled')).toHaveCount(0);
     if (page === watcher) {
@@ -119,9 +120,9 @@ try {
       await page.keyboard.press('PageDown');
       await expect.poll(() => page.locator('.lobby-table').evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     }
-    await page.locator('[data-lobby-panel="players"]').click();
+    await showLobbyPanel(page, 'players');
   }
-  await host.locator('[data-lobby-panel="players"]').click();
+  await showLobbyPanel(host, 'players');
   await host.locator('#bot-difficulty').selectOption('simple');
   await host.locator('#addbot').click();
   await expect(host.locator('.seat:not(.empty)')).toHaveCount(3);

@@ -33,12 +33,12 @@ export type HandSort = 'suit' | 'rank';
 export interface UIModel {
   state: GameView | null; me: string; domestic: boolean; practice: boolean; spectating: boolean;
   isHost: boolean; networkReady: boolean; room: string; publicCode: string; invitation: string; lobbyURL: string;
-  nickname: string; busy: boolean; joinOpen: boolean; joinDraft: string | null; roomInput: string;
+  nickname: string; busy: boolean; joinOpen: boolean; joinNeedsNickname: boolean; joinDraft: string | null; roomInput: string;
   returnRooms: {room: string; role: string}[]; practiceSaved: boolean;
   lobbyPanel: string; preferredBotDifficulty: string; status: string;
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handCollapsed: boolean;
   pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
-  handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean;
+  handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
   confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;
   turnSound: boolean; renderEpoch: number;
