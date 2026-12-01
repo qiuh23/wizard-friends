@@ -83,7 +83,7 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
  const ctx = {
   $:select, document:{addEventListener:(event,fn)=>listeners[event]=fn}, window:{addEventListener:(event,fn)=>listeners[event]=fn},
   state, room:'ABCD2345', me:'p0', isHost:true, spectating:false, practice, busy, game:{phase:'play',turnDeadline:1000}, identities:{},
-  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', confirmation:null,
+  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', confirmation:null, renderedTableKey:'previous',
   lastTurnCue:'previous', pendingTurnArrival:false, continuationMinimized:false, trumpReveal:{finish(){}}, scoreBubbles:{finish(){}},
   transport:{send:value=>events.push(value.type),stop:()=>events.push('stop')}, clearTimeout:timer=>events.push(timer),
   sessionStore:session, localStore:Object.assign(local,{removeItem:key=>local.delete(key)}),
@@ -93,7 +93,7 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
   clearRoomSession:store=>{store.delete('session');events.push('clear-session');},
   removeRoomRecovery:store=>store.delete('resume'), readPractice:()=>null, token:'existing-token', PRACTICE_SAVE_KEY:'practice',
   gameLobbyURL:()=> 'https://lobby.test/', location:{assign:url=>events.push(url)}, history:{replaceState(){}},
-  presence:{stop(){}}, updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
+  presence:{stop(){}}, disposeBidControls:()=>events.push('dispose-bid-controls'), updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
   roomControl:type=>events.push(type), notify(){}, render(){},
  };
  runInNewContext(main.slice(main.indexOf('function persistRoom()'),main.indexOf('function bindContinuationModal()')),ctx);
@@ -114,7 +114,7 @@ test('safe lobby return sends zero leave frames and retains room recovery creden
  f.select('#confirm-lobby-return').onclick();
  f.select('#confirm-lobby-return').onclick();
  f.hide();
- assert.deepEqual(f.events, ['focus:lobby-link', 'online-save','session-save','bot','turn','stop','https://lobby.test/']);
+ assert.deepEqual(f.events, ['focus:lobby-link', 'online-save','session-save','bot','turn','stop','https://lobby.test/','dispose-bid-controls']);
  assert.equal(f.session.get('token'),'existing-token');
  assert.equal(f.session.get('session').me,'p0');
  assert.equal(f.local.get('resume').token,'existing-token');
@@ -128,7 +128,8 @@ test('practice lobby return saves one departure snapshot and stops local timers 
  assert.equal(f.events.filter(event=>event==='practice-save').length,1);
  assert.ok(Number.isFinite(f.local.get('practice').leftAt));
  assert.equal(f.local.get('practice').leftAt, f.session.get('session').leftAt);
- assert.deepEqual(f.events.slice(-4),['bot','turn','stop','https://lobby.test/']);
+ assert.deepEqual(f.events.slice(-5),['bot','turn','stop','https://lobby.test/','dispose-bid-controls']);
+ assert.equal(f.ctx.renderedTableKey,null);
 });
 
 test('explicit exit and dissolve send their protocol only after confirmation', () => {

@@ -157,11 +157,11 @@ export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = In
   for (const region of availableTableRegions(area,obstacles)) {
     const availableWidth=region.right-region.left, availableHeight=region.bottom-region.top;
     for (let columns=1; columns<=seats.length; columns++) {
-      const rows=Math.ceil(seats.length/columns), gap=6;
+      const rows=Math.ceil(seats.length/columns), gap=6, rowGap=10;
       let low=0,high=Math.floor(Math.min(maximum,availableWidth,availableHeight));
       while(low<high) {
         const mid=Math.ceil((low+high)/2),size=playedCardFootprint(mid);
-        if(columns*size.slotWidth+gap*(columns-1)<=availableWidth && rows*size.slotHeight+gap*(rows-1)<=availableHeight)low=mid;
+        if(columns*size.slotWidth+gap*(columns-1)<=availableWidth && rows*size.slotHeight+rowGap*(rows-1)<=availableHeight)low=mid;
         else high=mid-1;
       }
       const width=low;
@@ -172,7 +172,7 @@ export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = In
         const rowCount=Math.min(columns,seats.length-row*columns);
         for(let column=0;column<rowCount;column++) positions.push({
           x:(column-(rowCount-1)/2)*(slotWidth+gap),
-          y:(row-(rows-1)/2)*(slotHeight+gap),
+          y:(row-(rows-1)/2)*(slotHeight+rowGap),
         });
       }
       // Keep clockwise ownership, with the viewer at the foot of the table.
@@ -192,9 +192,51 @@ export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = In
 
 // Include a seat number so identical initials and truncated long names remain
 // unambiguous, even when the table has only room for a short owner label.
-export function shortSeatName(name, seat, self = false) {
+export function shortSeatName(name = '', index, self = false) {
   const short = isDomestic() ? name : /^牌友\d+$/.test(name) ? name : shortName(name);
-  return `${seat + 1} ${self ? '你' : short}`;
+  return `${index + 1} ${self ? '你' : short}`;
+}
+
+// When docks consume all free felt, keep every public card in a distinct
+// position inside a compact lane. The input order remains the seating order.
+export function fallbackTablePlaySlots(area, seats, strip = false) {
+  const centerX = (area.left + area.right) / 2;
+  const centerY = (area.top + area.bottom) / 2;
+  const availableWidth = Math.max(120, area.right - area.left);
+  const availableHeight = Math.max(76, area.bottom - area.top);
+  const gap = 4;
+  const minWidth = 22;
+  const options = [1, 2].map(rows => {
+    const columns = Math.ceil(seats.length / rows);
+    const cellWidth = Math.floor((availableWidth - gap * (columns - 1)) / columns);
+    const cellHeight = Math.floor((availableHeight - gap * (rows - 1)) / rows);
+    const width = cellWidth < 36 ? 0 : Math.floor(Math.min(56, cellWidth / 1.14, (cellHeight - 32) / 1.5));
+    return { columns, rows, width };
+  });
+  const [single, double] = options;
+  const best = (strip && single.width >= minWidth) || single.width >= double.width ? single : double;
+  const { columns, rows } = best.width >= minWidth ? best
+    : availableHeight >= 2 * Math.ceil(minWidth * 1.5 + 32) + gap ? double : single;
+  const width = Math.max(minWidth, best.width);
+  const slotWidth = Math.max(36, Math.ceil(width * 1.14));
+  const slotHeight = Math.ceil(width * 1.5 + 32);
+  const positions = seats.map((_, index) => {
+    const row = Math.floor(index / columns);
+    const rowCount = Math.min(columns, seats.length - row * columns);
+    const x = centerX + (index % columns - (rowCount - 1) / 2) * (slotWidth + gap);
+    const y = centerY + (row - (rows - 1) / 2) * (slotHeight + gap);
+    return { x, y };
+  });
+  if (rows === 2) {
+    const angle = ({ x, y }) => (Math.atan2(centerX - x, y - centerY) + Math.PI * 2) % (Math.PI * 2);
+    positions.sort((a, b) => angle(a) - angle(b));
+  }
+  const slots = new Map(seats.map((seat, index) => {
+    const { x, y } = positions[index];
+    const rect = { left: x - slotWidth / 2, right: x + slotWidth / 2, top: y - slotHeight / 2, bottom: y + slotHeight / 2 };
+    return [seat.id, { x, y, angle: 0, rect }];
+  }));
+  return { width, slotWidth, slotHeight, slots, fallback: true };
 }
 
 const intersects = (a, b, gap = 4) => a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;

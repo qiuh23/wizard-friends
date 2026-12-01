@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { landscapeSeatPosition, relativeSeat, seatPosition, targetStatus, isSwipe, playBlockedReason, sortCards, desktopFan } from '../src/hand-model.js';
+import { landscapeSeatPosition, relativeSeat, seatPosition, targetStatus, visibleTargetState, isSwipe, playBlockedReason, sortCards, desktopFan } from '../src/hand-model.js';
 import { savePractice, readPractice, PRACTICE_SAVE_KEY, PRACTICE_KEEP_MS } from '../src/practice-save.js';
 test('3–6 seats keep the viewer below without changing action indices', () => {
   for (let n = 3; n <= 6; n++) for (let self = 0; self < n; self++) {
@@ -12,6 +12,22 @@ test('target text distinguishes provisional match and round success without hidd
   assert.equal(targetStatus({bid:2,won:2}).text, '暂时达标');
   assert.equal(targetStatus({bid:2,won:2},true).text, '本轮成功');
   assert.equal(targetStatus({bid:null,won:2}).state, 'unknown');
+});
+
+test('target status distinguishes overbids, deficits and exact predictions within visible phases', () => {
+  assert.deepEqual(targetStatus({ bid: 1, won: 2 }), { text: '超出', value: 1, state: 'over' });
+  assert.deepEqual(targetStatus({ bid: 2, won: 0 }, true), { text: '还差', value: 2, state: 'pending' });
+  assert.deepEqual(targetStatus({ bid: undefined, won: 0 }), { text: '等待预估', value: '—', state: 'unknown' });
+  assert.equal(visibleTargetState({ phase: 'play' }, { bid: 0, won: 0 }), 'matched');
+  assert.equal(visibleTargetState({ phase: 'trickEnd' }, { bid: 0, won: 1 }), 'over');
+  assert.equal(visibleTargetState({ phase: 'roundEnd' }, { bid: 1, won: 1 }), 'success');
+  assert.equal(visibleTargetState({ phase: 'finished' }, { bid: 1, won: 0 }), 'pending');
+  for (const phase of ['bid', 'trump']) {
+    assert.equal(visibleTargetState({ phase }, { bid: 0, won: 0 }), 'unknown');
+  }
+  for (const bid of [null, undefined]) {
+    assert.equal(visibleTargetState({ phase: 'play' }, { bid, won: 3, bidSubmitted: true }), 'unknown');
+  }
 });
 test('drag threshold rejects swipes and sorting does not mutate authoritative hand', () => {
   assert.equal(isSwipe({x:0,y:0},{x:11,y:0}),true);

@@ -1,6 +1,6 @@
 import { relativeSeat, seatPosition } from './hand-model.js';
 import { LEADING_CARD_SCALE, COMPACT_LEADING_CARD_SCALE } from './table-motion.js';
-import { tableLayoutMode, playedCardRect, playedCardLink, shortSeatName, adaptiveTablePlaySlots, tableLayoutFits, tableOverlayReserve } from './table-layout.js';
+import { tableLayoutMode, playedCardRect, playedCardLink, shortSeatName, adaptiveTablePlaySlots, fallbackTablePlaySlots, tableLayoutFits, tableOverlayReserve } from './table-layout.js';
 
 const layouts = new WeakMap();
 // React replaces the table mount on authoritative view changes. Keep the
@@ -93,22 +93,30 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     if (dock.rect.height && dock.style.display !== 'none' && dock.style.visibility !== 'hidden') area.bottom = Math.min(area.bottom, dock.rect.top - 8);
   }
   const opponentCount = ordered.length - (hasOwnSeat ? 1 : 0), foresight = !!state.foresightActive;
-  const seatWidth = foresight ? Math.min(!strip && rect.width < 600 ? 68 : 140, (rect.width - side - rightSide) / opponentCount - 8) : shortPortrait ? Math.min(68, (rect.width - side - rightSide) / opponentCount - 6) : strip ? Math.min(108, (rect.width - side - rightSide) / ordered.length - 8) : rect.width < 600 ? 68 : 78;
+  const seatWidth = foresight ? Math.min(!strip && rect.width < 600 ? 68 : 140, (rect.width - side - rightSide) / opponentCount - 8) : shortPortrait ? Math.min(68, (rect.width - side - rightSide) / opponentCount - 6) : strip ? Math.min(116, (rect.width - side - rightSide) / ordered.length - 8) : rect.width < 600 ? Math.min(72, (rect.width - side - rightSide) / opponentCount - 4) : 96;
   css(table, '--seat-width', `${seatWidth}px`);
   const round = $('.roundbar')?.getBoundingClientRect(), trump = table.querySelector('.trump-display');
   const roomControls = $('.game-room-controls')?.getBoundingClientRect();
+  const toolbarRect = $('.game-toolbar')?.getBoundingClientRect();
   const roomControlBottom = roomControls?.height ? roomControls.bottom : rect.top;
   css(document.body, '--room-controls-bottom', `${roomControlBottom}px`);
   if (trump && round) {
-    const top = round.bottom + 4;
-    const overlapsControls = roomControls?.height && top < roomControlBottom &&
-      round.left < roomControls.right && round.left + trump.offsetWidth > roomControls.left;
-    css(trump, 'left', `${round.left - rect.left}px`);
-    css(trump, 'top', `${(overlapsControls ? roomControlBottom + 4 : top) - rect.top}px`);
+    const inlineLeft = round.right + 6;
+    const inlineFits = strip && (!toolbarRect?.width || inlineLeft + trump.offsetWidth + 8 <= toolbarRect.left);
+    if (inlineFits) {
+      css(trump, 'left', `${inlineLeft - rect.left}px`);
+      css(trump, 'top', `${Math.max(4, round.top + (round.height - trump.offsetHeight) / 2 - rect.top)}px`);
+    } else {
+      const top = round.bottom + 4;
+      const overlapsControls = roomControls?.height && top < roomControlBottom &&
+        round.left < roomControls.right && round.left + trump.offsetWidth > roomControls.left;
+      css(trump, 'left', `${round.left - rect.left}px`);
+      css(trump, 'top', `${(overlapsControls ? roomControlBottom + 4 : top) - rect.top}px`);
+    }
   }
-  // During foresight every identity has its own reserved top slot. Measure the
-  // whole row (including predictions and status), not just avatar positions.
-  const headerBottom = Math.max(rect.top, ...all(headerControls).map(node => node.getBoundingClientRect().bottom));
+  // During foresight and compact/portrait rows, measure the full top HUD
+  // (including roundbar and trump/lead badges) so top-row seats never overlap it.
+  const headerBottom = Math.max(rect.top, ...all(headerControls).filter(node => node.offsetWidth && node.offsetHeight).map(node => node.getBoundingClientRect().bottom));
   const identityHeight = foresight ? Math.max(...all('.opponents .player').map(node => node.getBoundingClientRect().height)) : 0;
   const safeTop = Math.max(0, parseFloat(tableStyle.paddingTop) || 0);
   const seatTop = Math.max(rect.width < 600 ? 132 : 98, safeTop + 98);
@@ -119,7 +127,8 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     const rawX = foresight || portraitSeats || expandedPortrait ? side + (rect.width - side - rightSide) / opponentCount * (player.seat + (hasOwnSeat ? -.5 : .5)) : strip ? side + (rect.width - side - rightSide) / ordered.length * (player.seat + .5) : side + (rect.width - side - rightSide) * pos.x / 100;
     const x = Math.max(side + seatWidth / 2, Math.min(rect.width - rightSide - seatWidth / 2, rawX));
     const y = foresight ? headerBottom - rect.top + 8 + identityHeight / 2 : portraitSeats || expandedPortrait ? Math.max(shortPortrait ? 110 : 132, safeTop + 94) : strip ? Math.max(low ? 84 : 92, safeTop + 76) : seatTop + (pos.y - 12) / 78 * Math.max(80, seatBottom - seatTop);
-    return { node, x, y:Math.max(y, roomControlBottom - rect.top + (node?.offsetHeight || 0) / 2 + 4) };
+    const topFloor = (portraitSeats || expandedPortrait || strip ? headerBottom : roomControlBottom) - rect.top + (node?.offsetHeight || 0) / 2 + 6;
+    return { node, x, y: Math.max(y, topFloor) };
   });
   for (const { node, x, y } of seatWrites) {
     css(node, '--seat-x', `${x}px`); css(node, '--seat-y', `${y}px`);
@@ -156,7 +165,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   }
 
   const avatarRects = new Map([...avatars].map(([id, avatar]) => [id, avatar?.getBoundingClientRect()]));
-  if (played && avatars.size) {
+  if (played && state.trick.length) {
     const obstacles = all('.opponents .player,.seat-details,.trump-display,.foresight-hands,.lifecycle-banner,.play-confirm,.own-status,.hand-section,.concealed-hand,.action-panel,.hand-tools,.table-result,.game-toolbar,.game-room-controls,.roundbar')
       .filter(node => node.offsetWidth && node.offsetHeight && getComputedStyle(node).visibility !== 'hidden' &&
         !(handOverlay && node.matches('.hand-section.expanded,.own-status,.own-status *,.play-confirm'))).map(node => node.getBoundingClientRect());
@@ -171,10 +180,25 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     const geometry = [rect.left,rect.top,rect.width,rect.height,mode,!!state.foresightActive,
       document.body.classList.contains('hand-expanded'),document.body.classList.contains('hand-collapsed'),...ordered.map(p=>p.id)].join(':');
     const previous = trickLayout;
-    const layout = previous?.scope === scope && previous.geometry === geometry && tableLayoutFits(previous.layout,area,obstacles) ? previous.layout
+    let layout = previous?.scope === scope && previous.geometry === geometry && tableLayoutFits(previous.layout,area,obstacles) ? previous.layout
       : adaptiveTablePlaySlots(area,seats,obstacles,adaptive?Infinity:112);
-    if (layout && state.trick.length) trickLayout = {scope,geometry,layout};
-    data(played, 'layout', layout ? mode : 'unavailable');
+    if (!layout) {
+      const clearTop = Math.max(headerBottom + 6, ...seatWrites.filter(({ node }) => node).map(({ node }) => node.getBoundingClientRect().bottom + 4));
+      const clearBottom = docks.reduce((min, dock) => (dock.rect.height && dock.style.display !== 'none' && dock.style.visibility !== 'hidden' ? Math.min(min, dock.rect.top - 4) : min), rect.bottom - 8);
+      const useClearBand = clearBottom - clearTop >= 68;
+      const fallbackArea = useClearBand
+        ? { left: rect.left + side, right: rect.right - rightSide, top: clearTop, bottom: clearBottom }
+        : (() => {
+            const edge = Math.max(8, (parseFloat(tableStyle.paddingBottom) || 0) + 4);
+            const bottom = rect.bottom - Math.min(Math.max(edge, strip ? 80 : 120), rect.height * .3);
+            const top = Math.min(Math.max(headerBottom + 8, rect.top + safeTop + 48), bottom - Math.min(96, rect.height * .4));
+            return { left: rect.left + side, right: rect.right - rightSide, top, bottom };
+          })();
+      const preferSingleRow = strip || (fallbackArea.bottom - fallbackArea.top) < 148;
+      layout = fallbackTablePlaySlots(fallbackArea, seats, preferSingleRow);
+    }
+    trickLayout = {scope,geometry,layout};
+    data(played, 'layout', layout.fallback ? 'fallback' : mode);
     let links = played.querySelector('.played-links');
     if (!links) {
       links = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); links.classList.add('played-links');
@@ -182,21 +206,17 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     }
     attribute(links, 'viewBox', `0 0 ${rect.width} ${rect.height}`);
     const linkTargets = [];
-    if (layout) {
-      css(played, '--played-width', `${layout.width}px`);
-      css(played, '--played-slot-width', `${layout.slotWidth || layout.width*1.14}px`);
-      css(played, '--played-slot-height', `${layout.slotHeight || layout.width*1.5+34}px`);
-      for (const node of played.querySelectorAll('.played')) {
-        const slot = layout.slots.get(node.dataset.player), player = ordered.find(player => player.id === node.dataset.player);
-        if (!slot) continue;
-        css(node, '--play-x', `${slot.x - rect.left}px`); css(node, '--play-y', `${slot.y - rect.top}px`);
-        css(node, '--table-angle', `${slot.angle}deg`);
-        css(node, '--player-color', avatars.get(player.id)?.style.getPropertyValue('--avatar-color') || '#f3ead6');
-        const name = node.querySelector('.played-name'), text = shortSeatName(state.players[player.index].name, player.seat, player.id === me);
-        if (name.textContent !== text) name.textContent = text;
-        // The small owner/seat label repeats the existing seat identity. No
-        // second avatar ring or crossing spokes over the central trick.
-      }
+    css(played, '--played-width', `${layout.width}px`);
+    css(played, '--played-slot-width', `${layout.slotWidth}px`);
+    css(played, '--played-slot-height', `${layout.slotHeight}px`);
+    for (const node of played.querySelectorAll('.played')) {
+      const slot = layout.slots.get(node.dataset.player), player = ordered.find(player => player.id === node.dataset.player);
+      if (!slot) continue;
+      css(node, '--play-x', `${slot.x - rect.left}px`); css(node, '--play-y', `${slot.y - rect.top}px`);
+      css(node, '--table-angle', `${slot.angle}deg`);
+      css(node, '--player-color', avatars.get(player.id)?.style.getPropertyValue('--avatar-color') || '#f3ead6');
+      const name = node.querySelector('.played-name'), text = shortSeatName(state.players[player.index].name, player.index, player.id === me);
+      if (name.textContent !== text) name.textContent = text;
     }
     // Read all established destinations before updating connection lines and
     // collection offsets; avoid a read/write pair for every card.

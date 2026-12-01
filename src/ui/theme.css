@@ -20,22 +20,23 @@
   --ui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
   --font-display: "Noto Serif SC", "Songti SC", serif;
   --font-card: Georgia, "Noto Serif SC", serif;
-  --ui-text: #f7f4ec;
-  --ui-text-muted: #b9c4bb;
+  --ui-text: #f5efe2;
+  --ui-text-muted: #a8b2aa;
   --felt-1: #254d49;
   --felt-2: #183933;
   --night: #111c25;
-  --ui-surface: rgba(18, 30, 28, .92);
-  --ui-control: rgba(24, 43, 38, .88);
-  --ui-control-hover: #2c4a41;
-  --ui-control-active: #33544a;
-  --ui-border: rgba(255, 255, 255, .16);
-  --ui-control-border: rgba(223, 216, 191, .30);
+  --ui-surface: rgba(14, 20, 18, .90);
+  --ui-control: rgba(23, 34, 30, .88);
+  --ui-control-hover: #22332d;
+  --ui-control-active: #2b4038;
+  --ui-border: rgba(216, 186, 128, .24);
+  --ui-control-border: rgba(216, 186, 128, .34);
   --gold: #e6c486;
+  --gold-bright: #f5dfaf;
   --gold-ink: #221b10;
   --gold-edge: #8a6d3b;
   --cream: #fff0cb;
-  --accent: #c9b7ed;
+  --accent: #c8aef0;
   --card-paper: #e8deca;
   --ui-focus: #fff4b8;
   --radius-sm: 8px;
@@ -82,18 +83,35 @@
   --ui-space: var(--space-1);
   --ui-space-2: var(--space-2);
   --ui-space-3: var(--space-3);
-  --ui-shadow: var(--shadow-2);
+  --ui-shadow: var(--effect-panel-highlight);
   --ui-duration: var(--duration-2);
   --table-felt: #08231c;
   --table-panel: var(--ui-surface);
   --table-brass: var(--gold);
   --table-parchment: #f3ead6;
-  --table-selection: #8ce1ed;
+  --table-selection: #a9d6ce;
   --table-danger: var(--score-minus);
   --ui-backdrop: rgba(0, 0, 0, .70);
-  --score-plus: #9acbaf;
-  --score-minus: #e39782;
+  --score-plus: #7ccba0;
+  --score-minus: #e08272;
   --score-stripe: rgba(255, 255, 255, .03);
+  --suit-blue: #7ab6e6;
+  --suit-red: #e07368;
+  --suit-green: #7ec498;
+  --suit-yellow: #ecc66c;
+  --suit-arcane: #c8aef0;
+  --ui-hud-surface: rgba(12, 18, 16, .78);
+  --ui-hud-chip: rgba(12, 18, 16, .84);
+  --ui-toolbar-idle: rgba(14, 20, 18, .44);
+  --ui-toolbar-idle-border: rgba(216, 186, 128, .18);
+  --effect-panel-highlight: var(--shadow-2), inset 0 1px 0 rgba(255, 240, 203, .10);
+  --effect-avatar-brass: 0 2px 8px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(245, 223, 175, .36), inset 0 -1px 2px rgba(0, 0, 0, .45);
+  --effect-avatar-candle-min: 0 0 0 2px color-mix(in srgb, var(--gold) 52%, transparent), 0 0 12px color-mix(in srgb, var(--gold) 28%, transparent);
+  --effect-avatar-candle-max: 0 0 0 3px color-mix(in srgb, var(--gold-bright) 78%, transparent), 0 0 20px color-mix(in srgb, var(--gold) 44%, transparent);
+  --effect-played-winner-gold: 0 0 0 2px var(--gold), 0 0 18px color-mix(in srgb, var(--gold) 48%, transparent), 0 4px 12px rgba(0, 0, 0, .45);
+  --effect-played-winner-badge: 0 2px 6px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 240, 203, .22);
+  --effect-target-matched: 0 0 0 1px color-mix(in srgb, var(--score-plus) 48%, transparent), 0 0 10px color-mix(in srgb, var(--score-plus) 18%, transparent);
+  --effect-target-over: 0 0 0 1px color-mix(in srgb, var(--score-minus) 52%, transparent), 0 0 10px color-mix(in srgb, var(--score-minus) 20%, transparent);
   --effect-trump-halo: var(--shadow-2), 0 0 16px color-mix(in srgb, currentColor 35%, transparent);
   --effect-home-title: 0 4px 24px #0006;
   --ui-positive-surface: color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface));
@@ -134,7 +152,7 @@
   --effect-style-played-winner-card-34: 0 0 0 2px var(--gold),0 0 25px #d7be6244;
   --effect-style-card-35: 0 5px 12px #0004;
   --effect-style-card-playable-36: 0 0 0 1px #e6c780,0 5px 15px #0004;
-  --effect-table-clarity-own-status-active-avatar-37: 0 0 0 2px var(--table-selection),0 0 14px color-mix(in srgb, var(--table-selection) 26.66667%, transparent);
+  --effect-table-clarity-own-status-active-avatar-37: var(--effect-avatar-candle-min);
   --effect-table-clarity-played-cards-played-winner-38: 0 1px 4px #0005;
   --effect-table-clarity-bid-options-bid-39: inset 0 0 0 1px color-mix(in srgb, var(--gold) 30.19608%, transparent);
   --effect-table-play-played-cards-played-card-40: 0 1px 0 1px #d1be91,1px 3px 3px #020d0960;
@@ -148,13 +166,13 @@
   --effect-table-ui-player-active-48: 0 0 22px color-mix(in srgb, var(--gold) 31.37255%, transparent);
   --effect-table-ui-own-status-active-49: 0 0 19px color-mix(in srgb, var(--gold) 18.82353%, transparent);
   --effect-table-ui-hand-card-playable-50: inset 0 0 0 1px var(--gold),0 0 0 1px var(--gold);
-  --effect-table-ui-hand-card-selected-51: 0 0 0 3px #8ce1ed,0 0 16px #85deee77;
-  --effect-table-ui-selected-preview-card-52: 0 0 0 2px #98e4ed,0 8px 30px #0008;
+  --effect-table-ui-hand-card-selected-51: 0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 45%, transparent);
+  --effect-table-ui-selected-preview-card-52: 0 0 0 2px var(--table-selection), 0 8px 30px rgba(0, 0, 0, .53);
   --effect-table-ui-continuation-panel-53: 0 0 0 100vmax #00130bd9;
   --effect-table-ui-effect-54: 0 0 30px color-mix(in srgb, var(--gold) 53.33333%, transparent);
-  --effect-table-ui-hand-card-selected-55: 0 0 0 3px var(--table-selection),0 0 16px #85deee55;
+  --effect-table-ui-hand-card-selected-55: 0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 35%, transparent);
   --effect-table-ui-desktop-fan-card-hovered-56: 0 0 0 2px #f0e6ca,0 8px 20px #0008;
-  --effect-table-ui-desktop-fan-card-selected-57: 0 0 0 3px var(--table-selection),0 0 18px #8ce1ed55;
+  --effect-table-ui-desktop-fan-card-selected-57: 0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent);
   --effect-table-ui-hover-preview-card-58: 0 0 0 1px var(--table-parchment),0 8px 30px #0008;
   --effect-trump-display-trump-reveal-trump-card-face-trump-reveal-back-59: 0 6px 20px #00130d66;
   --ui-text-shadow-color: #000;
@@ -199,21 +217,101 @@ body[data-game-theme="wizard"][data-screen="game"] :is(.seat-name, .seat-name b,
   font: 600 var(--font-size-14)/20px var(--ui-font);
 }
 body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction {
+  flex-wrap: nowrap;
   gap: 6px;
 }
 body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction small {
-  font: 500 var(--font-size-14)/18px var(--ui-font);
+  font: 500 var(--font-size-12)/16px var(--ui-font);
   color: var(--ui-text-muted);
 }
 body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction b {
-  font: 700 var(--font-size-18)/22px var(--ui-font);
+  font: 700 var(--font-size-16)/20px var(--font-card);
   color: var(--gold);
 }
 body[data-game-theme="wizard"][data-screen="game"] .own-metrics small {
   font: 500 var(--font-size-14)/20px var(--ui-font);
 }
 body[data-game-theme="wizard"][data-screen="game"] .own-metrics b {
-  font: 700 var(--font-size-20)/24px var(--ui-font);
+  font: 700 var(--font-size-20)/24px var(--font-card);
+}
+body[data-game-theme="wizard"][data-screen="game"] .roundbar {
+  background: var(--ui-hud-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  padding: 4px 10px;
+  box-shadow: var(--effect-panel-highlight);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.roundbar b, .table-result strong, .round-score-bubble, .final-delta, .final-total) {
+  font-family: var(--font-card);
+  font-variant-numeric: tabular-nums;
+}
+body[data-game-theme="wizard"][data-screen="game"] .roundbar b {
+  color: var(--gold);
+}
+@media (max-width: 359px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar > span,
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar > .trick-progress:nth-child(2) {
+    font-size: var(--font-size-11);
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar b {
+    font-size: var(--font-size-14);
+  }
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.prediction b, .own-metrics b) {
+  font-variant-numeric: tabular-nums;
+}
+:is(dialog h2, .settlement-summary h3, .final-results h4) {
+  font-family: var(--font-display);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate):is([data-target-state="matched"], [data-target-state="success"]) {
+  border-color: color-mix(in srgb, var(--score-plus) 68%, var(--ui-border));
+  box-shadow: var(--effect-target-matched);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate)[data-target-state="over"] {
+  border-color: color-mix(in srgb, var(--score-minus) 72%, var(--ui-border));
+  box-shadow: var(--effect-target-over);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate):is([data-target-state="matched"], [data-target-state="success"]) :is(.own-metrics, .prediction) > span:first-child b {
+  color: var(--score-plus);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate)[data-target-state="over"] :is(.own-metrics, .prediction) > span:first-child b {
+  color: var(--score-minus);
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .seat-name {
+  font-size: var(--font-size-11);
+  line-height: 14px;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction > span {
+  gap: 1px;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction :is(small, b) {
+  font-size: var(--font-size-11);
+  line-height: 14px;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .seat-name {
+    font-size: var(--font-size-11);
+    line-height: 14px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction > span {
+    gap: 1px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction small {
+    font-size: var(--font-size-11);
+    line-height: 14px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction b {
+    font-size: var(--font-size-13);
+    line-height: 15px;
+  }
 }
 body[data-game-theme="wizard"][data-screen="game"] .own-action b {
   font: 600 var(--font-size-14)/20px var(--ui-font);
@@ -376,10 +474,26 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
   background: var(--ui-control-active);
   border-color: var(--gold);
 }
-body[data-game-theme="wizard"][data-screen="game"] :is(.game-toolbar, .hand-tools) .table-icon-button:hover:not(:disabled),
-body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button:hover:not(:disabled) {
+body[data-game-theme="wizard"][data-screen="game"] .hand-tools .table-icon-button:hover:not(:disabled) {
   background: var(--ui-control-hover);
   border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+body[data-game-theme="wizard"][data-screen="game"] .game-toolbar > .table-icon-button,
+body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button {
+  background: var(--ui-toolbar-idle);
+  border-color: var(--ui-toolbar-idle-border);
+}
+body[data-game-theme="wizard"][data-screen="game"] .game-toolbar > .table-icon-button:is(:hover, :focus-visible):not(:disabled, [aria-expanded="true"]),
+body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button:is(:hover, :focus-visible):not(:disabled, [aria-expanded="true"]) {
+  background: var(--ui-control-hover);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: var(--shadow-1);
+}
+body[data-game-theme="wizard"][data-screen="game"] .game-toolbar > .table-icon-button[aria-expanded="true"],
+body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button[aria-expanded="true"] {
+  background: var(--ui-control-active);
+  border-color: var(--gold);
+  color: var(--gold-bright);
 }
 /* Existing check/radio glyphs stay small; labels own the larger hit area. */
 :focus-visible {

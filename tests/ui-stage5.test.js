@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import postcss from 'postcss';
 import { renderTrumpDisplay, TrumpReveal } from '../src/trump-display.js';
-import { TRUMP_COLORS } from '../src/trump-style.js';
+import { SPECIAL_CARD_COLORS, TRUMP_COLORS } from '../src/trump-style.js';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const css = file => postcss.parse(read(file));
@@ -125,6 +125,68 @@ test('trump aura follows all four suits and both special cards without changing 
   }
 });
 
+test('the public follow-suit chip stays beside trump while the lead suit is established', t => {
+  const priorDocument = globalThis.document;
+  globalThis.document = { createElement: tag => new Element(tag) };
+  t.after(() => { globalThis.document = priorDocument; });
+  const table = new Element('section');
+  const jester = { player: 0, card: { kind: 'jester' } };
+  const lead = { player: 1, card: { kind: 'number', suit: 'red', rank: 7 } };
+  const wizard = { player: 2, card: { kind: 'wizard' } };
+  for (const [deckMode, trick, visible] of [
+    ['standard', [], false],
+    ['standard', [jester], false],
+    ['standard', [jester, lead], true],
+    ['standard', [jester, lead, wizard], true],
+    ['standard', [wizard, lead], false],
+    ['mono', [lead], false],
+    ['standard', [], false],
+  ]) {
+    renderTrumpDisplay(table, { trump: 'blue', options: { deckMode }, trick });
+    assert.equal(table.children.length, 1);
+    const [trumpBadge, followBadge] = table.children[0].children;
+    assert.equal(trumpBadge.className, 'table-trump');
+    assert.equal(!!followBadge, visible);
+    if (visible) {
+      assert.equal(followBadge.className, 'table-lead-suit');
+      assert.equal(followBadge.style['--lead-suit-color'], 'var(--suit-red)');
+      assert.match(followBadge.innerHTML, /跟：[\s\S]*<svg[\s\S]*<span>红<\/span>/);
+    }
+  }
+});
+
+test('trump and card marks mirror the approved suit palette', () => {
+  assert.deepEqual(TRUMP_COLORS, { blue: '#7ab6e6', red: '#e07368', green: '#7ec498', yellow: '#ecc66c', none: '#f5efe2' });
+  for (const [suit, color] of Object.entries(TRUMP_COLORS)) {
+    assert.equal(tokens[suit === 'none' ? '--ui-text' : `--suit-${suit}`], color);
+  }
+  assert.deepEqual(SPECIAL_CARD_COLORS, { wizard: tokens['--suit-yellow'], jester: tokens['--suit-arcane'] });
+});
+
+test('HUD capsules, played owner dots and winner badges use distinct shared tokens', () => {
+  const screen = 'body[data-screen="game"]';
+  const played = screen + '[data-table-layout] .table .played-cards .played';
+  const owner = declarations('src/table-play.css', played + ' > small');
+  const dot = declarations('src/table-play.css', played + ' > small::before');
+  const winner = declarations('src/table-play.css', played + '.winner .played-state');
+  const seat = declarations('src/table-clarity.css', screen + ' .table .player .seat-plate');
+  const lead = declarations('src/trump-display.css', screen + ' .table .trump-display .table-lead-suit');
+  for (const capsule of [seat, lead]) assert.equal(capsule.background, 'var(--ui-hud-surface)');
+  assert.equal(owner.background, 'var(--ui-hud-chip)');
+  assert.equal(owner['border-radius'], 'var(--radius-pill)');
+  assert.equal(owner.height, '20px');
+  assert.equal(dot.width, '6px');
+  assert.equal(dot.height, '6px');
+  assert.equal(dot.background, 'var(--player-color)');
+  assert.equal(winner.position, 'absolute');
+  assert.equal(winner.bottom, 'calc(100% + 1px)');
+  assert.equal(winner.border, '1px solid var(--gold)');
+  assert.equal(winner.color, 'var(--gold-bright)');
+  assert.equal(winner['box-shadow'], 'var(--effect-played-winner-badge)');
+  assert.equal(declarations('src/table-play.css', played + '.winner .played-state::before').content, "'◆'");
+  assert.equal(declarations('src/round-summary.css', 'body[data-phase="finished"] .played-cards').opacity, undefined);
+});
+
 test('trump badge and reveal label combine the requested surface, elevation and suit halo', () => {
   for (const selector of ['body[data-screen="game"] .table .trump-display .table-trump', '.trump-reveal-label']) {
     const style = declarations('src/trump-display.css', selector);
@@ -194,6 +256,42 @@ test('final ranking highlights every tied winner without changing ranks, totals,
   assert.doesNotMatch(render(value), /id="confirm-results"/);
 });
 
+test('production settlement waits for the authority to open continuation confirmation', () => {
+  const deadline = Date.now() + 60000;
+  for (const resultsDeadline of [null, deadline]) {
+    const value = model('trickEnd');
+    value.state.lifecycle = { closeAfterRound: true, resultsDeadline };
+    const html = render(value);
+    assert.doesNotMatch(html, /id="confirm-results"|settlement-panel/);
+    assert.match(html, /class="table-result"/);
+    assert.match(html, /id="trick-review-timer"/);
+  }
+  const round = model('roundEnd');
+  round.state.lifecycle = { closeAfterRound: true, resultsDeadline: null };
+  const roundWaiting = render(round);
+  assert.match(roundWaiting, /等待玩家确认结果/);
+  assert.doesNotMatch(roundWaiting, /id="confirm-results"|settlement-panel/);
+  round.state.lifecycle.resultsDeadline = deadline;
+  assert.match(render(round), /id="confirm-results"[^>]*>确认结果并离开<\/button>/);
+
+  const final = model('finished');
+  final.state.lifecycle = { closeAfterRound: true, resultsDeadline: null };
+  const waiting = render(final);
+  assert.match(waiting, /class="final-results"/);
+  assert.match(waiting, /等待玩家确认结果/);
+  assert.doesNotMatch(waiting, /id="confirm-results"|id="rematch"/);
+  final.state.lifecycle.resultsDeadline = deadline;
+  const open = render(final);
+  assert.match(open, /class="final-results"/);
+  assert.match(open, /id="confirm-results"[^>]*>确认结果并离开<\/button>/);
+  assert.doesNotMatch(render({ ...final, me: '', spectating: true }), /id="confirm-results"/);
+  final.state.players[0].bot = true;
+  assert.doesNotMatch(render(final), /id="confirm-results"/);
+  final.state.players[0].bot = false;
+  final.state.lifecycle.resultsConfirmed = ['p0'];
+  assert.match(render(final), /id="confirm-results"[^>]*disabled=""[^>]*>已确认，等待其他玩家<\/button>/);
+});
+
 test('results use 40px rows, quiet stripes, muted non-winner ranks and tokenized signed scores', () => {
   assert.equal(declarations('src/immersive-table.css', 'body[data-screen="game"] .final-results :is(th,td)').height, '40px');
   assert.equal(declarations('src/immersive-table.css', '.final-results tbody tr:nth-child(even)').background, 'var(--score-stripe)');
@@ -201,7 +299,7 @@ test('results use 40px rows, quiet stripes, muted non-winner ranks and tokenized
   assert.equal(declarations('src/immersive-table.css', '.final-results .final-rank').color, 'var(--ui-text-muted)');
   const first = declarations('src/immersive-table.css', '.final-results .final-rank-first');
   assert.equal(first.color, 'var(--gold)'); assert.match(first.font, /var\(--font-size-24\).*var\(--font-display\)/);
-  assert.equal(tokens['--score-plus'], '#9acbaf'); assert.equal(tokens['--score-minus'], '#e39782');
+  assert.equal(tokens['--score-plus'], '#7ccba0'); assert.equal(tokens['--score-minus'], '#e08272');
 });
 
 test('home primary has a physical gold edge and secondaries use the shared control surface', () => {

@@ -1,9 +1,42 @@
 import { isDomestic } from './backend-entry.js';
 import { migrateCNGame } from './site-policy.js';
-import { TURN_MS, TURN_ENTRY_MS } from './game.js';
+import { TRICK_REVIEW_MS, TURN_MS, TURN_ENTRY_MS } from './game.js';
 
 export const PRACTICE_SAVE_KEY = 'wizard-practice-save';
 export const PRACTICE_KEEP_MS = 10 * 60 * 1000;
+
+export function pausePracticeCollection(collection, now) {
+  return collection && { ...collection, remainingMs: Math.max(0, collection.at - now) };
+}
+
+export function resumePracticeCollection(collection, now) {
+  if (!Number.isFinite(collection?.remainingMs)) return collection;
+  return { ...collection, at: now + collection.remainingMs, remainingMs: null };
+}
+
+export function syncPracticeCollection(game, collection, paused, now) {
+  if (!['trickEnd', 'roundEnd', 'finished'].includes(game.phase)) return null;
+  const scope = `${game.round}:${game.completedTricks}`;
+  if (collection?.scope === scope && Number.isFinite(collection.at)) {
+    return paused && !Number.isFinite(collection.remainingMs) ? pausePracticeCollection(collection, now) : collection;
+  }
+  const event = game.events?.findLast(event => event.type === 'trickEnd' && event.round === game.round &&
+    event.completedTricks === game.completedTricks && Number.isFinite(event.time));
+  if (!event && game.phase !== 'trickEnd') return null;
+  const next = { scope, at: (event?.time ?? now) + TRICK_REVIEW_MS, remainingMs: null };
+  return paused ? pausePracticeCollection(next, now) : next;
+}
+
+export function practiceCollectionLifecycle(phase, collection, paused, now) {
+  const collectionAt = paused ? null : collection?.at ?? null;
+  const collectionRemainingMs = collection ? paused ? collection.remainingMs : Math.max(0, collection.at - now) : null;
+  return {
+    collectionAt, collectionRemainingMs,
+    nextTrickAt: phase === 'trickEnd' ? collectionAt : null,
+    reviewRemainingMs: phase === 'trickEnd' ? collectionRemainingMs : null,
+  };
+}
+
 export function restorePracticeClock(saved, now = Date.now()) {
   if (saved.game.phase !== 'play') return null;
   // Preserve old 30s saves and zero remainders; only missing clocks get the new default.

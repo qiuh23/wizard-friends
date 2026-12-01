@@ -1,6 +1,8 @@
 /* Settled information stays static. Both renderers share one temporary reveal. */
 body[data-screen="game"] .table .trump-display {
   position:absolute;z-index:4;width:max-content;height:auto;pointer-events:none;
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px;
+  max-width:calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
 body[data-screen="game"] .table .trump-display .table-trump {
   display:flex;align-items:center;gap:6px;position:static;transform:none;
@@ -10,6 +12,13 @@ body[data-screen="game"] .table .trump-display .table-trump {
   text-shadow:0 1px 4px var(--ui-text-shadow-color);pointer-events:auto;
 }
 body[data-screen="game"] .table .trump-display .table-trump::before { display:none; }
+body[data-screen="game"] .table .trump-display .table-lead-suit {
+  display:inline-flex;align-items:center;gap:3px;min-height:28px;padding:4px 8px;
+  background:var(--ui-hud-surface);border:1px solid color-mix(in srgb, var(--lead-suit-color) 52%, var(--ui-border));
+  color:var(--lead-suit-color);border-radius:var(--radius-sm);box-shadow:var(--shadow-1);
+  font:600 var(--font-size-12)/1.2 var(--ui-font);white-space:nowrap;
+}
+body[data-screen="game"] .table .trump-display .table-lead-suit .ui-icon { width:16px;height:16px; }
 .trump-suit-icon { display:inline-grid;place-items:center;width:22px;height:22px;flex-shrink:0;font-size:var(--font-size-20);line-height:1;transform:translateY(-2px); }
 /* Prediction/choice remains usable beside the reveal, including when motion
    is disabled. Public card slots and settlement keep their existing layout. */

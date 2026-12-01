@@ -54,7 +54,7 @@ export function createCardEdgeMaterial(THREE) {
 }
 
 export function createCardRimMaterial(THREE) {
-  const material = new THREE.MeshBasicMaterial({ color: '#a8f0ff', transparent: true,
+  const material = new THREE.MeshBasicMaterial({ color: '#e6c486', transparent: true,
     depthWrite: false, toneMapped: false, fog: false });
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>',

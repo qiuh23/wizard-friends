@@ -72,9 +72,6 @@ body[data-screen="game"][data-table-layout="strip"] .own-action b { display:flex
 body[data-screen="game"][data-table-layout="strip"] .own-action { flex-wrap:wrap; }
 body[data-screen="game"][data-table-layout="strip"] .table-result { left:calc(164px + env(safe-area-inset-left));right:10px;bottom:16px;transform:none;justify-content:flex-end; }
 body[data-screen="game"][data-table-layout="strip"] .game-toolbar { left:auto;right:max(10px,env(safe-area-inset-right)); }
-body[data-screen="game"][data-table-layout] .table .played-cards .played > small { width:max-content;max-width:100%;padding-inline:4px; }
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner::before { content:'领先'; }
-body[data-screen="game"][data-table-layout]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .table .played-cards .played.winner::before { content:'赢墩'; }
 body[data-screen="game"] .table .player .turn-label { line-height:14px; }
 body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .action-panel.settlement-panel { grid-template-columns:minmax(120px,1fr) 100px auto; }
 body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results { grid-column:1;grid-row:1;max-height:70px; }

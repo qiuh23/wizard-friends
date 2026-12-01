@@ -1,14 +1,34 @@
 ---
-name: 巫师牌 · 烛光牌桌
-description: 烛光、深绿毡面与金色操作构成牌桌，卡面和当前行动始终清楚。
+name: 巫师牌 · 暗夜书房 · 铜金秘仪
+description: 深绿毡面、黑檀铭牌与烛光黄铜构成牌桌，卡面、花色与行动状态清晰可辨。
 colors:
+  text: '#f5efe2'
+  muted: '#a8b2aa'
+  paper: 'rgba(14, 20, 18, .90)'
+  control: 'rgba(23, 34, 30, .88)'
+  controlHover: '#22332d'
+  controlActive: '#2b4038'
+  line: 'rgba(216, 186, 128, .24)'
+  controlLine: 'rgba(216, 186, 128, .34)'
   primary: '#e6c486'
-  text: '#f7f4ec'
-  muted: '#b9c4bb'
-  paper: rgba(18, 30, 28, .92)
-  line: rgba(255, 255, 255, .16)
-  accent: '#c9b7ed'
+  goldBright: '#f5dfaf'
+  goldInk: '#221b10'
+  goldEdge: '#8a6d3b'
   focus: '#fff4b8'
+  accent: '#c8aef0'
+  scorePlus: '#7ccba0'
+  scoreMinus: '#e08272'
+  selection: '#a9d6ce'
+  backdrop: 'rgba(0, 0, 0, .70)'
+  suitBlue: '#7ab6e6'
+  suitRed: '#e07368'
+  suitGreen: '#7ec498'
+  suitYellow: '#ecc66c'
+  suitArcane: '#c8aef0'
+  hudSurface: 'rgba(12, 18, 16, .78)'
+  hudChip: 'rgba(12, 18, 16, .84)'
+  toolbarIdle: 'rgba(14, 20, 18, .44)'
+  toolbarIdleBorder: 'rgba(216, 186, 128, .18)'
 typography:
   body:
     fontFamily: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
@@ -36,7 +56,7 @@ components:
     rounded: 12px
 ---
 
-# 巫师牌 · 烛光牌桌
+# 巫师牌 · 暗夜书房 · 铜金秘仪
 
 ## Overview
 深绿毡面、烛光、纸牌与黄铜色共同构成游戏身份。文字与控件用稳定的语义色，卡面、材质、渐变和灯光保留各自的美术表达。桌面场景承载氛围，手牌、已出牌和当前行动承载操作。
@@ -44,28 +64,38 @@ components:
 ## Colors
 | 用途 | Token | 当前值 |
 | --- | --- | --- |
-| 正文 | `--ui-text` | `#f7f4ec` |
-| 次级文字 | `--ui-text-muted` | `#b9c4bb` |
-| 面板 | `--ui-surface` | `rgba(18, 30, 28, .92)` |
-| 普通控件 | `--ui-control` | `rgba(24, 43, 38, .88)` |
-| 悬停控件 | `--ui-control-hover` | `#2c4a41` |
-| 激活控件 | `--ui-control-active` | `#33544a` |
-| 面板边框 | `--ui-border` | `rgba(255, 255, 255, .16)` |
-| 控件边框 | `--ui-control-border` | `rgba(223, 216, 191, .30)` |
+| 正文 | `--ui-text` | `#f5efe2` |
+| 次级文字 | `--ui-text-muted` | `#a8b2aa` |
+| 面板 | `--ui-surface` | `rgba(14, 20, 18, .90)` |
+| 普通控件 | `--ui-control` | `rgba(23, 34, 30, .88)` |
+| 悬停控件 | `--ui-control-hover` | `#22332d` |
+| 激活控件 | `--ui-control-active` | `#2b4038` |
+| 面板边框 | `--ui-border` | `rgba(216, 186, 128, .24)` |
+| 控件边框 | `--ui-control-border` | `rgba(216, 186, 128, .34)` |
 | 金色主操作 | `--gold` | `#e6c486` |
+| 亮金 | `--gold-bright` | `#f5dfaf` |
 | 金色上文字 | `--gold-ink` | `#221b10` |
 | 金色边缘 | `--gold-edge` | `#8a6d3b` |
 | 焦点 | `--ui-focus` | `#fff4b8` |
-| 强调 | `--accent` | `#c9b7ed` |
-| 增加/正向 | `--score-plus` | `#9acbaf` |
-| 减少/负向 | `--score-minus` | `#e39782` |
-| 选中 | `--table-selection` | `#8ce1ed` |
+| 强调 | `--accent` | `#c8aef0` |
+| 增加/正向 | `--score-plus` | `#7ccba0` |
+| 减少/负向 | `--score-minus` | `#e08272` |
+| 选中 | `--table-selection` | `#a9d6ce` |
 | 遮罩 | `--ui-backdrop` | `rgba(0, 0, 0, .70)` |
+| 蓝色花色 | `--suit-blue` | `#7ab6e6` |
+| 红色花色 | `--suit-red` | `#e07368` |
+| 绿色花色 | `--suit-green` | `#7ec498` |
+| 黄色花色 | `--suit-yellow` | `#ecc66c` |
+| 奥术色 | `--suit-arcane` | `#c8aef0` |
+| 牌桌 HUD 底色 | `--ui-hud-surface` | `rgba(12, 18, 16, .78)` |
+| 出牌归属签底色 | `--ui-hud-chip` | `rgba(12, 18, 16, .84)` |
+| 工具按钮静默底色 | `--ui-toolbar-idle` | `rgba(14, 20, 18, .44)` |
+| 工具按钮静默边框 | `--ui-toolbar-idle-border` | `rgba(216, 186, 128, .18)` |
 
 `--table-panel` 引用 `--ui-surface`，`--table-brass` 引用 `--gold`，`--table-danger` 引用 `--score-minus`。毡面、羊皮纸和卡纸分别使用 `--felt-*`、`--table-felt`、`--table-parchment`、`--card-paper`。正负反馈表面由 `--ui-positive-surface`、`--ui-negative-surface` 混色生成。
 
 ## Typography
-正文与控件使用 `--ui-font`；展示标题使用 `--font-display`；卡面使用 `--font-card`。数字采用等宽数字排列。Noto Serif SC 的 600、800 字重由本地字体文件加载，采用 swap。
+正文与控件使用 `--ui-font`。弹窗与结算标题使用 `--font-display`。卡面、轮次与墩数、预测与实赢、结算得分使用 `--font-card`，界面数字采用等宽数字排列。Noto Serif SC 的 600、800 字重由本地字体文件加载，采用 swap。
 
 字阶为 11、12、13、14、16、18、20、24、32px，对应同名 `--font-size-*`。字体栈不限定所有组件为同一字号或行高。`src/ui/theme.css` 中玩家姓名为 600 / 14px / 20px，预测说明为 500 / 14px / 18px，预测数字为 700 / 18px / 22px，自己的指标数字为 700 / 20px / 24px。菜单正文为 400 / 14px / 1.5。
 
@@ -82,6 +112,8 @@ components:
 
 ## In-Game Feedback
 
+黑檀铭牌容纳昵称和赢／估两项数值。头像使用固定座号，四角分别标记庄家、先手、预测状态和座号。公开预测达标采用翡翠边，爆墩采用赤陶边。顶栏在主牌旁显示本墩公开的领出花色。出牌归属签保留玩家色点，领先与赢墩用独立金边标记。
+
 出牌、预测和选主以本人当前可操作的底部区域为准，使用金色边缘与一次 1.2s 的柔和到达脉冲。减少动态效果时保留静态边缘。行动提示音可关闭，在同一行动机会只播放一次。首次同步、观战、暂停、重连和续赛投票期间保持静音。
 
 续赛投票可暂收并从对局工具栏恢复。倒计时使用服务器的原截止时间，恢复时显示已投状态。复制成功提示由 `#notice` 播报并在 3 秒后消退。
@@ -91,7 +123,7 @@ components:
 - `--shadow-2`：`0 8px 24px rgba(0, 0, 0, .28)`。
 - `--shadow-3`：`0 18px 54px rgba(0, 0, 0, .42)`。
 
-确认出牌按钮使用 `--shadow-1`，菜单与通用弹窗通过 `--ui-shadow` 引用 `--shadow-2`。`--shadow-3` 是较深层级的阴影 token。
+确认出牌按钮使用 `--shadow-1`，菜单与通用弹窗通过 `--ui-shadow` 引用 `--effect-panel-highlight`，在 `--shadow-2` 上叠加淡烛光内沿。`--shadow-3` 是较深层级的阴影 token。
 
 卡片厚度、主牌光晕、烛光、胜出牌与选中牌效果分别记录在 `--effect-*` 和 `--glow-candle`，不与普通面板阴影混为一类。完整值见 Tokens 表和 JSON 镜像。
 
@@ -106,22 +138,23 @@ components:
 | `--ui-font` | `-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif` |
 | `--font-display` | `"Noto Serif SC", "Songti SC", serif` |
 | `--font-card` | `Georgia, "Noto Serif SC", serif` |
-| `--ui-text` | `#f7f4ec` |
-| `--ui-text-muted` | `#b9c4bb` |
+| `--ui-text` | `#f5efe2` |
+| `--ui-text-muted` | `#a8b2aa` |
 | `--felt-1` | `#254d49` |
 | `--felt-2` | `#183933` |
 | `--night` | `#111c25` |
-| `--ui-surface` | `rgba(18, 30, 28, .92)` |
-| `--ui-control` | `rgba(24, 43, 38, .88)` |
-| `--ui-control-hover` | `#2c4a41` |
-| `--ui-control-active` | `#33544a` |
-| `--ui-border` | `rgba(255, 255, 255, .16)` |
-| `--ui-control-border` | `rgba(223, 216, 191, .30)` |
+| `--ui-surface` | `rgba(14, 20, 18, .90)` |
+| `--ui-control` | `rgba(23, 34, 30, .88)` |
+| `--ui-control-hover` | `#22332d` |
+| `--ui-control-active` | `#2b4038` |
+| `--ui-border` | `rgba(216, 186, 128, .24)` |
+| `--ui-control-border` | `rgba(216, 186, 128, .34)` |
 | `--gold` | `#e6c486` |
+| `--gold-bright` | `#f5dfaf` |
 | `--gold-ink` | `#221b10` |
 | `--gold-edge` | `#8a6d3b` |
 | `--cream` | `#fff0cb` |
-| `--accent` | `#c9b7ed` |
+| `--accent` | `#c8aef0` |
 | `--card-paper` | `#e8deca` |
 | `--ui-focus` | `#fff4b8` |
 | `--radius-sm` | `8px` |
@@ -167,18 +200,35 @@ components:
 | `--ui-space` | `var(--space-1)` |
 | `--ui-space-2` | `var(--space-2)` |
 | `--ui-space-3` | `var(--space-3)` |
-| `--ui-shadow` | `var(--shadow-2)` |
+| `--ui-shadow` | `var(--effect-panel-highlight)` |
 | `--ui-duration` | `var(--duration-2)` |
 | `--table-felt` | `#08231c` |
 | `--table-panel` | `var(--ui-surface)` |
 | `--table-brass` | `var(--gold)` |
 | `--table-parchment` | `#f3ead6` |
-| `--table-selection` | `#8ce1ed` |
+| `--table-selection` | `#a9d6ce` |
 | `--table-danger` | `var(--score-minus)` |
 | `--ui-backdrop` | `rgba(0, 0, 0, .70)` |
-| `--score-plus` | `#9acbaf` |
-| `--score-minus` | `#e39782` |
+| `--score-plus` | `#7ccba0` |
+| `--score-minus` | `#e08272` |
 | `--score-stripe` | `rgba(255, 255, 255, .03)` |
+| `--suit-blue` | `#7ab6e6` |
+| `--suit-red` | `#e07368` |
+| `--suit-green` | `#7ec498` |
+| `--suit-yellow` | `#ecc66c` |
+| `--suit-arcane` | `#c8aef0` |
+| `--ui-hud-surface` | `rgba(12, 18, 16, .78)` |
+| `--ui-hud-chip` | `rgba(12, 18, 16, .84)` |
+| `--ui-toolbar-idle` | `rgba(14, 20, 18, .44)` |
+| `--ui-toolbar-idle-border` | `rgba(216, 186, 128, .18)` |
+| `--effect-panel-highlight` | `var(--shadow-2), inset 0 1px 0 rgba(255, 240, 203, .10)` |
+| `--effect-avatar-brass` | `0 2px 8px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(245, 223, 175, .36), inset 0 -1px 2px rgba(0, 0, 0, .45)` |
+| `--effect-avatar-candle-min` | `0 0 0 2px color-mix(in srgb, var(--gold) 52%, transparent), 0 0 12px color-mix(in srgb, var(--gold) 28%, transparent)` |
+| `--effect-avatar-candle-max` | `0 0 0 3px color-mix(in srgb, var(--gold-bright) 78%, transparent), 0 0 20px color-mix(in srgb, var(--gold) 44%, transparent)` |
+| `--effect-played-winner-gold` | `0 0 0 2px var(--gold), 0 0 18px color-mix(in srgb, var(--gold) 48%, transparent), 0 4px 12px rgba(0, 0, 0, .45)` |
+| `--effect-played-winner-badge` | `0 2px 6px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 240, 203, .22)` |
+| `--effect-target-matched` | `0 0 0 1px color-mix(in srgb, var(--score-plus) 48%, transparent), 0 0 10px color-mix(in srgb, var(--score-plus) 18%, transparent)` |
+| `--effect-target-over` | `0 0 0 1px color-mix(in srgb, var(--score-minus) 52%, transparent), 0 0 10px color-mix(in srgb, var(--score-minus) 20%, transparent)` |
 | `--effect-trump-halo` | `var(--shadow-2), 0 0 16px color-mix(in srgb, currentColor 35%, transparent)` |
 | `--effect-home-title` | `0 4px 24px #0006` |
 | `--ui-positive-surface` | `color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface))` |
@@ -219,7 +269,7 @@ components:
 | `--effect-style-played-winner-card-34` | `0 0 0 2px var(--gold),0 0 25px #d7be6244` |
 | `--effect-style-card-35` | `0 5px 12px #0004` |
 | `--effect-style-card-playable-36` | `0 0 0 1px #e6c780,0 5px 15px #0004` |
-| `--effect-table-clarity-own-status-active-avatar-37` | `0 0 0 2px var(--table-selection),0 0 14px color-mix(in srgb, var(--table-selection) 26.66667%, transparent)` |
+| `--effect-table-clarity-own-status-active-avatar-37` | `var(--effect-avatar-candle-min)` |
 | `--effect-table-clarity-played-cards-played-winner-38` | `0 1px 4px #0005` |
 | `--effect-table-clarity-bid-options-bid-39` | `inset 0 0 0 1px color-mix(in srgb, var(--gold) 30.19608%, transparent)` |
 | `--effect-table-play-played-cards-played-card-40` | `0 1px 0 1px #d1be91,1px 3px 3px #020d0960` |
@@ -233,13 +283,13 @@ components:
 | `--effect-table-ui-player-active-48` | `0 0 22px color-mix(in srgb, var(--gold) 31.37255%, transparent)` |
 | `--effect-table-ui-own-status-active-49` | `0 0 19px color-mix(in srgb, var(--gold) 18.82353%, transparent)` |
 | `--effect-table-ui-hand-card-playable-50` | `inset 0 0 0 1px var(--gold),0 0 0 1px var(--gold)` |
-| `--effect-table-ui-hand-card-selected-51` | `0 0 0 3px #8ce1ed,0 0 16px #85deee77` |
-| `--effect-table-ui-selected-preview-card-52` | `0 0 0 2px #98e4ed,0 8px 30px #0008` |
+| `--effect-table-ui-hand-card-selected-51` | `0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 45%, transparent)` |
+| `--effect-table-ui-selected-preview-card-52` | `0 0 0 2px var(--table-selection), 0 8px 30px rgba(0, 0, 0, .53)` |
 | `--effect-table-ui-continuation-panel-53` | `0 0 0 100vmax #00130bd9` |
 | `--effect-table-ui-effect-54` | `0 0 30px color-mix(in srgb, var(--gold) 53.33333%, transparent)` |
-| `--effect-table-ui-hand-card-selected-55` | `0 0 0 3px var(--table-selection),0 0 16px #85deee55` |
+| `--effect-table-ui-hand-card-selected-55` | `0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 35%, transparent)` |
 | `--effect-table-ui-desktop-fan-card-hovered-56` | `0 0 0 2px #f0e6ca,0 8px 20px #0008` |
-| `--effect-table-ui-desktop-fan-card-selected-57` | `0 0 0 3px var(--table-selection),0 0 18px #8ce1ed55` |
+| `--effect-table-ui-desktop-fan-card-selected-57` | `0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)` |
 | `--effect-table-ui-hover-preview-card-58` | `0 0 0 1px var(--table-parchment),0 8px 30px #0008` |
 | `--effect-trump-display-trump-reveal-trump-card-face-trump-reveal-back-59` | `0 6px 20px #00130d66` |
 | `--ui-text-shadow-color` | `#000` |

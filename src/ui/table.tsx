@@ -5,7 +5,7 @@ import { SUITS, SUIT_NAMES, winner } from '../game.js';
 import { leadInfo } from '../table-summary.js';
 import { bidStatus, bidPrompt } from '../bid-status.js';
 import { avatarCharacter } from '../graphemes.js';
-import { seatPosition, relativeSeat, followSuitHint, playBlockedReason, sortCards } from '../hand-model.js';
+import { seatPosition, relativeSeat, followSuitHint, playBlockedReason, sortCards, visibleTargetState } from '../hand-model.js';
 import { shortSeatName } from '../table-layout.js';
 import { CARD_ENTER_MS } from '../table-motion.js';
 import { Scores } from './scores';
@@ -15,11 +15,17 @@ import { actionableTurn } from '../turn-cue.js';
 const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
 const cardLabel = (card: CardView) => card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit!].split(' · ')[0]} ${card.rank}`;
 
-function SeatDetails({ model, player, index, lead, children }: { model: RoomModel; player: PlayerView; index: number; lead?: { label: string } | null; children: ReactNode }) {
+function SeatDetails({ model, player, index, dealer, lead, children }: { model: RoomModel; player: PlayerView; index: number; dealer?: boolean; lead?: { label: string } | null; children: ReactNode }) {
   const prediction = bidStatus(model.state, player.id, { connected: model.practice || model.networkReady });
-  const detail = `${player.name}${player.id === model.me ? ' · 你' : ''}${lead ? ` · ${lead.label}` : ''}${prediction === 'submitted' ? ' · 已预测' : prediction ? ' · 等待预测' : ''}`;
+  const detail = `${player.name}${player.id === model.me ? ' · 你' : ''}${dealer ? ' · 庄家' : ''}${lead ? ` · ${lead.label}` : ''}${prediction === 'submitted' ? ' · 已预测' : prediction ? ' · 等待预测' : ''}`;
   return <button type="button" className="seat-details" data-player-details={player.id} aria-controls="table-score-panel" aria-expanded={model.scoresOpen && model.scoreSource === player.id} aria-label={`查看 ${detail} 的信息`} title={detail}>
-    <span className="avatar" data-bid-state={prediction} style={{ '--avatar-color': avatarColors[index % avatarColors.length] } as CSSProperties} aria-hidden="true"><span className="avatar-glyph">{avatarCharacter(player.name)}</span><small className="avatar-seat">{index + 1}</small>{lead && <span className="lead-badge" aria-hidden="true">先</span>}{prediction && <span className="bid-state-mark" aria-hidden="true">{prediction === 'submitted' ? '✓' : '…'}</span>}</span>{children}
+    <span className="avatar" data-bid-state={prediction} style={{ '--avatar-color': avatarColors[index % avatarColors.length] } as CSSProperties} aria-hidden="true">
+      <span className="avatar-glyph">{avatarCharacter(player.name)}</span>
+      <small className="avatar-seat">{index + 1}</small>
+      {dealer && <span className="dealer-badge" aria-hidden="true">庄</span>}
+      {lead && <span className="lead-badge" aria-hidden="true">先</span>}
+      {prediction && <span className="bid-state-mark" aria-hidden="true">{prediction === 'submitted' ? '✓' : '…'}</span>}
+    </span>{children}
   </button>;
 }
 
@@ -32,9 +38,9 @@ function OwnStatus({ model, player, yourTurn }: { model: RoomModel; player?: Pla
   const selected = player.hand?.find(card => card.id === model.selectedCard);
   const reason = model.pendingPlay ? '正在提交，等待房间确认' : selected ? disconnected ? '连接恢复中，重新连接后再选择' : playBlockedReason(state, me, selected) : '';
   const actionIcon = disconnected ? 'reconnect' : state.lifecycle?.paused ? 'pause' : state.lifecycle?.reconnecting ? 'reconnect' : ownTurn ? 'play' : 'clock';
-  const actionText = disconnected ? '重连中' : state.lifecycle?.paused ? '已暂停' : state.lifecycle?.reconnecting ? '等待重连' : state.lifecycle?.continuationVote ? '续赛投票中' : yourTurn ? '轮到你了' : ownTurn ? '等待牌局更新' : `等 ${shortSeatName(state.players[state.turn]?.name, relativeSeat(state.turn, index, state.players.length))}`;
-  return <section className={`own-status ${(state.phase === 'bid' ? state.canBid : ['play', 'trump'].includes(state.phase) && ownTurn) ? 'active' : ''}`} aria-label="你的本轮预测和成绩">
-    <SeatDetails model={model} player={player} index={index} lead={lead?.seat === index ? lead : null}><span className="own-name" title={player.name}>{player.name}<small>你</small></span></SeatDetails><div className="own-metrics"><span aria-label={`实赢 ${player.won} 墩`}><Icon name="trophy" /><small>赢</small><b>{player.won}</b></span><span aria-label={`预测 ${player.bid ?? '未提交'} 墩`}><Icon name="target" /><small>估</small><b>{player.bid ?? '—'}</b></span></div>
+  const actionText = disconnected ? '重连中' : state.lifecycle?.paused ? '已暂停' : state.lifecycle?.reconnecting ? '等待重连' : state.lifecycle?.continuationVote ? '续赛投票中' : yourTurn ? '轮到你了' : ownTurn ? '等待牌局更新' : `等 ${shortSeatName(state.players[state.turn]?.name, state.turn)}`;
+  return <section className={`own-status ${(state.phase === 'bid' ? state.canBid : ['play', 'trump'].includes(state.phase) && ownTurn) ? 'active' : ''}`} aria-label="你的本轮预测和成绩" data-target-state={visibleTargetState(state, player)}>
+    <SeatDetails model={model} player={player} index={index} dealer={index === state.dealer} lead={lead?.seat === index ? lead : null}><span className="own-name" title={player.name}>{player.name}<small>你</small></span></SeatDetails><div className="own-metrics"><span aria-label={`实赢 ${player.won} 墩`}><Icon name="trophy" /><small>赢</small><b>{player.won}</b></span><span aria-label={`预测 ${player.bid ?? '未提交'} 墩`}><Icon name="target" /><small>估</small><b>{player.bid ?? '—'}</b></span></div>
     {state.phase === 'play' && <div className="own-action"><span><b><Icon name={actionIcon} />{actionText}</b><small className="follow-requirement">{ownTurn ? followSuitHint(state, me) : ''}</small><small className="play-block-reason" role="status" aria-live="polite" hidden={!reason}>{reason}</small></span><span id="turn-countdown" role="timer" /></div>}
   </section>;
 }
@@ -95,8 +101,15 @@ export function TableScreen({ model }: { model: RoomModel }) {
         const identity = `${p.name} · 实赢 ${p.won} · 预测 ${p.bid ?? (p.bidSubmitted ? '已锁定' : '未预测')}${index === state.dealer ? ' · 庄家' : ''}${!p.online ? ' · 离线' : ''}`;
         const active = !done && !(state.phase === 'bid' && state.options.predictionMode !== 'public') && state.turn === index;
         return <div key={p.id} className={`player ${lead?.seat === index ? 'lead-seat' : ''} ${!p.online ? 'offline' : ''} ${active ? 'active' : ''}`} role="group" aria-label={identity} data-seat={pos.seat} data-player={p.id} style={{ '--seat-x': `${pos.x}%`, '--seat-y': `${pos.y}%` } as CSSProperties} title={identity}>
-          <SeatDetails model={model} player={p} index={index} lead={lead?.seat === index ? lead : null}><span className="seat-name">{domestic ? p.name : shortSeatName(p.name, pos.seat)}{domestic && (p.nicknameBadge ?? 0) > 1 && <small>#{p.nicknameBadge}</small>}{domestic && p.bot && <small>电脑</small>}</span></SeatDetails>
-          <span className="prediction"><span aria-label={`实赢 ${p.won} 墩`}><small>赢</small><b>{p.won}</b></span><span aria-label={Number.isInteger(p.bid) ? `预测 ${p.bid} 墩` : p.bidSubmitted ? '预测已锁定，未公开' : '尚未预测'} className={Number.isInteger(p.bid) ? '' : 'target-secret'}><small>估</small><b>{p.bid ?? (p.bidSubmitted ? <Icon name="lock" /> : '—')}</b></span></span>
+          <SeatDetails model={model} player={p} index={index} dealer={index === state.dealer} lead={lead?.seat === index ? lead : null}>
+            <span className="seat-plate" data-target-state={visibleTargetState(state, p)}>
+              <span className="seat-name">{shortSeatName(p.name, index)}{domestic && (p.nicknameBadge ?? 0) > 1 && <small>#{p.nicknameBadge}</small>}{domestic && p.bot && <small>电脑</small>}</span>
+              <span className="prediction">
+                <span aria-label={`实赢 ${p.won} 墩`}><small>赢</small><b>{p.won}</b></span>
+                <span aria-label={Number.isInteger(p.bid) ? `预测 ${p.bid} 墩` : p.bidSubmitted ? '预测已锁定，未公开' : '尚未预测'} className={Number.isInteger(p.bid) ? '' : 'target-secret'}><small>估</small><b>{p.bid ?? (p.bidSubmitted ? <Icon name="lock" /> : '—')}</b></span>
+              </span>
+            </span>
+          </SeatDetails>
           {active && <span className="turn-label"><Icon name={state.phase === 'play' ? 'play' : 'target'} />{state.phase === 'play' ? '出牌' : state.phase === 'bid' ? '预测' : '选色'}</span>}
         </div>;
       })}</div>
@@ -105,7 +118,7 @@ export function TableScreen({ model }: { model: RoomModel }) {
         const seat = relativeSeat(play.player, selfIndex, state.players.length), motion = model.cardTiming(play.card.id!);
         const owner = state.players[play.player], winning = currentWinner === play.player;
         const status = winning ? done ? '赢墩' : '领先' : index === 0 ? '首攻' : '';
-        return <div key={play.card.id} className={`played ${winning ? 'winner' : ''} ${motion.enterMs < CARD_ENTER_MS ? 'card-enter' : ''} ${motion.collectMs !== null ? 'collect-winner' : ''}`} role="img" aria-label={`${owner.name}：${cardLabel(play.card)}${winning ? done ? '，赢墩' : '，当前领先' : ''}`} data-card-id={play.card.id} data-play-seat={seat} data-player={owner.id} style={{ '--play-x': '50%', '--play-y': '50%' } as CSSProperties}><Card card={play.card} /><span className="card-contact-shadow" aria-hidden="true" /><small title={owner.name}><span className="played-name">{owner.name}</span><span className="played-state" data-compact={status}>{status || '\u00a0'}</span><span className="played-value">{cardLabel(play.card)}</span></small></div>;
+        return <div key={play.card.id} className={`played ${winning ? 'winner' : ''} ${motion.enterMs < CARD_ENTER_MS ? 'card-enter' : ''} ${motion.collectMs !== null ? 'collect-winner' : ''}`} role="img" aria-label={`${owner.name}：${cardLabel(play.card)}${winning ? done ? '，赢墩' : '，当前领先' : ''}`} data-card-id={play.card.id} data-play-seat={seat} data-player={owner.id} style={{ '--play-x': '50%', '--play-y': '50%' } as CSSProperties}><Card card={play.card} /><span className="card-contact-shadow" aria-hidden="true" /><small title={owner.name}><span className="played-name">{shortSeatName(owner.name, play.player, owner.id === me)}</span><span className="played-state" data-compact={status}>{status || '\u00a0'}</span><span className="played-value">{cardLabel(play.card)}</span></small></div>;
       })}</div><div className="table-caption">已完成 {state.completedTricks} / {state.cardsPerRound} 墩</div>
     </section>
     <OwnStatus model={model} player={player} yourTurn={yourTurn} />

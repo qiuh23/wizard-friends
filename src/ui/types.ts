@@ -24,8 +24,8 @@ export interface GameView {
   log: string[];
   lifecycle?: {
     paused?: boolean; pauseReason?: string; hostOffline?: boolean; closeAfterRound?: boolean;
-    reconnecting?: boolean; retentionDeadline?: number; resultsConfirmed?: string[];
-    reviewRemainingMs?: number; nextTrickAt?: number;
+    reconnecting?: boolean; retentionDeadline?: number; resultsDeadline?: number | null; resultsConfirmed?: string[];
+    reviewRemainingMs?: number | null; nextTrickAt?: number | null;
     continuationVote?: { accepted: string[]; voters: string[]; deadline: number };
   };
 }

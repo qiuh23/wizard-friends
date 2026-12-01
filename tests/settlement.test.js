@@ -27,6 +27,21 @@ test('round results use a labelled outcome and signed score; the ledger owns det
   assert.match(settlementHTML(game('roundEnd'),{me:'c'}),/未中<\/span><strong>-10/);
 });
 
+test('legacy settlement also gates continuation on phase and results deadline', () => {
+  const context = { me: 'a', isHost: true }, g = game('trickEnd');
+  g.lifecycle = { closeAfterRound: true, resultsDeadline: 60000 };
+  assert.match(settlementHTML(g, context), /id="trick-review-timer"/);
+  assert.doesNotMatch(settlementHTML(g, context), /settlement-panel|id="confirm-results"/);
+  g.phase = 'roundEnd';
+  g.lifecycle.resultsDeadline = null;
+  assert.doesNotMatch(settlementHTML(g, context), /id="confirm-results"/);
+  g.phase = 'finished';
+  assert.match(settlementHTML(g, context), /等待玩家确认结果/);
+  assert.doesNotMatch(settlementHTML(g, context), /id="confirm-results"|id="rematch"/);
+  g.lifecycle.resultsDeadline = 60000;
+  assert.match(settlementHTML(g, context), /id="confirm-results"/);
+});
+
 test('finished, spectator, offline and continuation preserve their authority boundaries', () => {
   const g=game('finished');
   let html=settlementHTML(g,{me:'a',isHost:true});

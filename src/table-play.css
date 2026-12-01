@@ -12,29 +12,39 @@ body[data-screen="game"][data-table-layout] .table .played-cards .played .card {
   box-shadow:var(--effect-table-play-played-cards-played-card-40)!important;
 }
 body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .card {
-  outline:2px solid #8eeeff;outline-offset:1px;
+  outline:2px solid var(--gold);outline-offset:1px;box-shadow:var(--effect-played-winner-gold)!important;
 }
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner::before { display:none; }
 body[data-screen="game"][data-table-layout] .table .played-cards .played > small {
-  bottom:3px;height:20px;min-height:20px;
-  background:none;border:0;border-radius:0;box-shadow:none;padding:0;
-  color:var(--player-color);text-shadow:0 1px 3px var(--ui-text-shadow-color);gap:4px;
+  bottom:0;width:max-content;max-width:100%;height:20px;min-height:20px;
+  background:var(--ui-hud-chip);border:1px solid var(--ui-border);border-radius:var(--radius-pill);
+  box-shadow:var(--shadow-1);padding:0 7px 0 6px;gap:4px;overflow:visible;
+  color:var(--ui-text);text-shadow:none;
 }
-body[data-screen="game"][data-table-layout] .table .played-cards .played-name,
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-name {
-  color:var(--player-color);font-size:var(--font-size-12);font-weight:500;
+body[data-screen="game"][data-table-layout] .table .played-cards .played > small::before {
+  content:'';width:6px;height:6px;flex:none;background:var(--player-color);border-radius:50%;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played-name {
+  color:var(--ui-text);font-size:var(--font-size-12);font-weight:600;
 }
 body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state {
+  position:absolute;left:50%;bottom:calc(100% + 1px);transform:translateX(-50%);
   display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:3px;
-  color:var(--ui-text);background:var(--ui-surface);border:1px solid var(--table-selection);border-radius:var(--radius-sm);
-  padding:1px 4px;white-space:nowrap;font-size:var(--font-size-11);font-weight:700;line-height:16px;
-  text-shadow:none;box-shadow:var(--effect-table-play-played-winner-played-state-41);
+  background:color-mix(in srgb, var(--gold) 20%, var(--ui-surface));border:1px solid var(--gold);border-radius:var(--radius-pill);
+  color:var(--gold-bright);padding:1px 6px;white-space:nowrap;font-size:var(--font-size-11);font-weight:700;line-height:11px;
+  text-shadow:none;box-shadow:var(--effect-played-winner-badge);
 }
 body[data-screen="game"][data-table-layout] .table .played-cards .played-state::after { display:none; }
 body[data-screen="game"][data-table-layout].has-webgl .table .played-cards .played .card-contact-shadow { display:none; }
 
-/* Status sits below the face, leaving its upper edge free for special-card figures. */
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner > small { bottom:1px;overflow:visible;width:100%; }
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-name { position:absolute;left:0;right:0;bottom:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:13px; }
-body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state::before { content:'◆';color:var(--ui-text);font-size:var(--font-size-11); }
-body[data-screen="game"][data-table-layout]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .table .played-cards .played.winner .played-state::before { content:'✓'; }
+/* The bottom two rows keep the owner chip independent from the winner badge. */
+body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state::before { content:'◆';color:var(--gold);font-size:var(--font-size-11); }
+body[data-screen="game"][data-table-layout]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .table .played-cards .played.winner .played-state::before { content:'✦';color:var(--gold-bright); }
+body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fallback"] .played .card { top:0; }
+@media (max-width:420px) {
+  body[data-screen="game"][data-table-layout] .table .played-cards .played > small {
+    max-width:calc(100% + 14px);padding:0 5px 0 4px;gap:3px;
+  }
+  body[data-screen="game"][data-table-layout] .table .played-cards .played-name {
+    font-size:var(--font-size-11);
+  }
+}

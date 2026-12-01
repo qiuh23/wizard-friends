@@ -146,10 +146,10 @@ test('saved new and legacy names, IDs and chat remain stable through restore and
   assert.deepEqual(restored.chat, game.chat);
   assert.deepEqual(viewFor(restored, 'host').players.map(p => p.name), identities.map(p => p.name));
 });
-test('all trump colors, white no-trump, and pending selection are distinct states', () => {
+test('all trump colors, neutral no-trump, and pending selection are distinct states', () => {
   for (const suit of ['blue', 'red', 'green', 'yellow']) {
     assert.deepEqual(trumpStyle({ trump: suit, phase: 'bid' }), { suit, color: TRUMP_COLORS[suit], pending: false });
   }
-  assert.deepEqual(trumpStyle({ trump: null, phase: 'bid' }), { suit: 'none', color: '#ffffff', pending: false });
+  assert.deepEqual(trumpStyle({ trump: null, phase: 'bid' }), { suit: 'none', color: '#f5efe2', pending: false });
   assert.equal(trumpStyle({ trump: null, phase: 'trump' }).pending, true);
 });

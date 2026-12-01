@@ -32,7 +32,13 @@ export function landscapeSeatPosition(index, self, count) {
 export function targetStatus(player, settled = false) {
   if (!Number.isInteger(player?.bid)) return { text: '等待预估', value: '—', state: 'unknown' };
   const gap = player.bid - player.won;
-  return { text: gap > 0 ? '还差' : gap < 0 ? '超出' : settled ? '本轮成功' : '暂时达标', value: Math.abs(gap), state: gap === 0 ? (settled ? 'success' : 'matched') : 'pending' };
+  if (gap < 0) return { text: '超出', value: -gap, state: 'over' };
+  if (gap > 0) return { text: '还差', value: gap, state: 'pending' };
+  return { text: settled ? '本轮成功' : '暂时达标', value: 0, state: settled ? 'success' : 'matched' };
+}
+export function visibleTargetState(state, player) {
+  if (!['play', 'trickEnd', 'roundEnd', 'finished'].includes(state?.phase)) return 'unknown';
+  return targetStatus(player, ['roundEnd', 'finished'].includes(state.phase)).state;
 }
 export function playBlockedReason(state, me, card) {
   if (state.lifecycle?.paused) return '房主已暂停，恢复后可操作';
