@@ -23,6 +23,7 @@ function SettingsContents({model}: {model: UIModel}) {
     <button id="graphics" className="text-button graphics-toggle">◇ 3D 质感</button>
     <span className="control-host" data-music-host=""/>
     <button id="trump-motion" className="text-button">主牌动画</button>
+    <button type="button" id="quick-play" aria-pressed={model.quickPlay}>快捷出牌：{model.quickPlay ? '开' : '关'}</button>
     <button id="turn-sound">行动提示音：{model.turnSound ? '开' : '关'}</button>
     <span className="landscape-control" data-landscape-control=""><button type="button" data-screen-direction="" aria-pressed="false">横屏</button><small className="landscape-help" data-landscape-help="" role="status" aria-live="polite" hidden/></span>
   </>;

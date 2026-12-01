@@ -1,4 +1,4 @@
-import { desktopFan } from './hand-model.js';
+import { desktopFan, shouldUseDesktopFan } from './hand-model.js';
 
 export function captureHand(hand) {
   if (!hand) return null;
@@ -12,6 +12,7 @@ export class HandMotion {
   constructor(onInspect, {retainNodes = true} = {}) { this.retainNodes=retainNodes;this.onInspect=onInspect;this.animations=new Map();this.hovered=null; }
   attach(hand, previous, selected) {
     this.observer?.disconnect();for(const animation of this.animations.values())animation.cancel();this.animations.clear();
+    this.hand?.removeEventListener('scroll', this.updateScroll);
     this.hand=hand;this.selected=selected;if(!hand){this.nodes=[];this.hovered=null;return;}
     const next=[...hand.querySelectorAll('[data-card]')];
     // React owns element identity; in that mode previous supplies FLIP rectangles only.
@@ -22,13 +23,12 @@ export class HandMotion {
       old.innerHTML=placeholder.innerHTML;placeholder.replaceWith(old);
     }
     this.nodes=[...hand.querySelectorAll('[data-card]')];
-    this.landscape=document.body.dataset.tableLayout === 'strip';
-    const desktop=matchMedia('(min-width:851px) and (min-height:541px)').matches;
-    this.canHover=matchMedia('(hover:hover) and (pointer:fine)').matches && (desktop || this.landscape);
-    // A short phone needs real horizontal scrolling for a large hand; fitting
-    // every card into a tiny fan leaves adjacent special cards hard to select.
-    this.fan=(desktop || this.landscape && this.nodes.length<=10) && !hand.classList.contains('hand-grid');
-    hand.classList.toggle('desktop-fan',this.fan);
+    this.updateScroll = () => {
+      const strip = !this.fan && !hand.classList.contains('hand-grid');
+      hand.dataset.scrollBefore = String(strip && hand.scrollLeft > 1);
+      hand.dataset.scrollAfter = String(strip && hand.scrollLeft + hand.clientWidth < hand.scrollWidth - 1);
+    };
+    hand.addEventListener('scroll', this.updateScroll, {passive:true});
     if(!this.nodes.some(node=>node.dataset.card===this.hovered))this.hovered=null;
     this.layout();
     const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -61,7 +61,26 @@ export class HandMotion {
   inspect(id) { this.hovered=id;this.layout();this.onInspect(this.fan ? null : id); }
   layout() {
     if(!this.hand)return;
-    if(!this.fan)return;
+    const hand = this.hand;
+    const desktop = matchMedia('(min-width:851px) and (min-height:541px)').matches;
+    this.landscape = document.body.dataset.tableLayout === 'strip';
+    const finePointer = matchMedia('(pointer:fine)').matches;
+    this.canHover = finePointer && matchMedia('(hover:hover)').matches && (desktop || this.landscape);
+    const fanEnabled = shouldUseDesktopFan({count:this.nodes.length, width:hand.clientWidth, desktop,
+      landscape:this.landscape, finePointer, expanded:hand.classList.contains('hand-grid')});
+    if (this.fan && !fanEnabled) {
+      for (const node of this.nodes) {
+        node.style.zIndex = '';
+        node.classList.remove('hovered');
+        for (const name of ['--fan-x','--fan-y','--hand-angle','--hand-push','--hand-lift']) node.style.removeProperty(name);
+      }
+    }
+    const changed = this.fan !== fanEnabled;
+    this.fan = fanEnabled;
+    hand.classList.toggle('desktop-fan', this.fan);
+    this.updateScroll();
+    if (changed) this.onInspect(this.canHover && !this.fan ? this.hovered : null);
+    if (!this.fan) return;
     const inspected=this.nodes.findIndex(node=>node.dataset.card===this.hovered);
     const selected=this.nodes.findIndex(node=>node.dataset.card===this.selected);
     const fan=desktopFan(this.nodes.length,this.hand.clientWidth,inspected,selected,this.landscape);
@@ -71,7 +90,8 @@ export class HandMotion {
       const pose=fan.poses[i];
       set(node,'--fan-x',`${pose.x}px`);set(node,'--fan-y',`${pose.y}px`);
       set(node,'--hand-angle',`${pose.angle}deg`);set(node,'--hand-push',`${pose.push}px`);
-      set(node,'--hand-lift',`${pose.lift}px`);if(node.style.zIndex!==String(pose.z))node.style.zIndex=String(pose.z);
+      const lift = pose.lift || (node.classList.contains('playable') ? (this.landscape ? -4 : -6) : 0);
+      set(node,'--hand-lift',`${lift}px`);if(node.style.zIndex!==String(pose.z))node.style.zIndex=String(pose.z);
       node.classList.toggle('hovered',node.dataset.card===this.hovered);
     });
   }

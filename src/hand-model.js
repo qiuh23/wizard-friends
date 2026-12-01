@@ -78,3 +78,24 @@ export function desktopFan(count, width, inspected = -1, selected = -1, compact 
       z:i===inspected ? 300 : i===selected ? 250 : 100+i};
   })};
 }
+
+export function autoSelectedCard(state, me, { connected = true, spectating = false, handCollapsed = false } = {}) {
+  if (spectating || !connected || handCollapsed || state?.phase !== 'play' || state.legal?.length !== 1) return null;
+  const player = state.players[state.turn];
+  if (player?.id !== me) return null;
+  const card = player.hand?.find(c => c.id === state.legal[0]);
+  return card && !playBlockedReason(state, me, card) ? card.id : null;
+}
+
+export function isUpwardPlaySwipe(start, end) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  return dy <= -48 && Math.abs(dy) > Math.abs(dx) * 1.4;
+}
+
+export function shouldUseDesktopFan({ count, width, desktop, landscape, finePointer, expanded }) {
+  if (expanded || (!desktop && !landscape)) return false;
+  if (count <= 1) return true;
+  const fan = desktopFan(count, width, -1, -1, landscape);
+  if (!finePointer) return landscape ? count <= 8 && fan.step >= 36 : count <= 10 && fan.step >= 44;
+  return fan.step >= 36 && (!landscape || count <= 10);
+}

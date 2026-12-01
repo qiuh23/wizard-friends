@@ -37,6 +37,7 @@ export interface UIModel {
   returnRooms: {room: string; role: string}[]; practiceSaved: boolean;
   lobbyPanel: string; preferredBotDifficulty: string; status: string;
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handCollapsed: boolean;
+  pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
   confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;

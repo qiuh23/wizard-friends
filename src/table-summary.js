@@ -3,6 +3,9 @@ import { winner, SUIT_NAMES } from './game.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const signed = value => `${value >= 0 ? '+' : ''}${value}`;
 
+const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
+export function seatColor(index) { return avatarColors[index % avatarColors.length]; }
+
 export function leadInfo(state) {
   const count = state.players.length, first = (state.dealer + 1) % count;
   if (state.phase === 'finished') return null;

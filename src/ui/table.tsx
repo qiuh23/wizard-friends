@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { RoomModel, CardView, PlayerView, Suit } from './types';
-import { Card, Icon, IconButton } from './primitives';
+import { Card, Icon, IconButton, cardLabel } from './primitives';
 import { SUITS, SUIT_NAMES, winner } from '../game.js';
-import { leadInfo } from '../table-summary.js';
-import { bidStatus, bidPrompt } from '../bid-status.js';
+import { leadInfo, seatColor } from '../table-summary.js';
+import { bidStatus, bidPrompt, bidSummary, suitHandCounts } from '../bid-status.js';
 import { avatarCharacter } from '../graphemes.js';
 import { seatPosition, relativeSeat, followSuitHint, playBlockedReason, sortCards, visibleTargetState } from '../hand-model.js';
 import { shortSeatName } from '../table-layout.js';
@@ -12,14 +12,13 @@ import { Scores } from './scores';
 import { Settlement } from './settlement';
 import { actionableTurn } from '../turn-cue.js';
 
-const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
-const cardLabel = (card: CardView) => card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit!].split(' · ')[0]} ${card.rank}`;
+import { parseLastTrick } from '../last-trick.js';
 
 function SeatDetails({ model, player, index, dealer, lead, children }: { model: RoomModel; player: PlayerView; index: number; dealer?: boolean; lead?: { label: string } | null; children: ReactNode }) {
   const prediction = bidStatus(model.state, player.id, { connected: model.practice || model.networkReady });
   const detail = `${player.name}${player.id === model.me ? ' · 你' : ''}${dealer ? ' · 庄家' : ''}${lead ? ` · ${lead.label}` : ''}${prediction === 'submitted' ? ' · 已预测' : prediction ? ' · 等待预测' : ''}`;
   return <button type="button" className="seat-details" data-player-details={player.id} aria-controls="table-score-panel" aria-expanded={model.scoresOpen && model.scoreSource === player.id} aria-label={`查看 ${detail} 的信息`} title={detail}>
-    <span className="avatar" data-bid-state={prediction} style={{ '--avatar-color': avatarColors[index % avatarColors.length] } as CSSProperties} aria-hidden="true">
+    <span className="avatar" data-bid-state={prediction} style={{ '--avatar-color': seatColor(index) } as CSSProperties} aria-hidden="true">
       <span className="avatar-glyph">{avatarCharacter(player.name)}</span>
       <small className="avatar-seat">{index + 1}</small>
       {dealer && <span className="dealer-badge" aria-hidden="true">庄</span>}
@@ -55,9 +54,10 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
   return <>
     <div className="hover-preview" hidden={!hovered} aria-live="polite">{hovered && <><Card card={hovered} /><span>查看 {cardLabel(hovered)}</span><small>点击选中，再确认出牌</small></>}</div>
     <div className="selected-preview" aria-live="polite" hidden={!selected || !!hovered}>{selected && <><Card card={selected} /><span>已选 {cardLabel(selected)}</span>{reason && <small>{reason}</small>}</>}</div>
-    <section className={`hand-section ${handExpanded ? 'expanded' : ''} ${handCollapsed ? 'collapsed' : ''}`} aria-label="你的手牌" data-your-turn={yourTurn && !handCollapsed ? 'true' : undefined}>
-      <div className={`hand ${handExpanded ? 'hand-grid' : 'hand-strip'}`} tabIndex={0}>{cards.length ? cards.map(card => <Card key={card.id} card={card} inspectable legal={myTurn && state.legal.includes(card.id!)} selected={card.id === selectedCard} />) : <p className="muted" aria-label="本轮手牌已出完" />}</div>
-      {state.phase === 'play' && myTurn && !state.lifecycle?.paused && !state.lifecycle?.continuationVote && (practice || networkReady) && <div className="play-confirm" data-submitting={String(pendingPlay)} aria-busy={pendingPlay}><button id="confirm-play" className="primary" aria-label={pendingPlay ? '正在提交出牌' : selected ? `确认打出 ${cardLabel(selected)}${reason ? `，${reason}` : ''}` : '请先选择手牌后确认出牌'} disabled={!selected || !!reason} title={reason || (selected ? `打出 ${cardLabel(selected)}` : '请先选择手牌')}>{pendingPlay ? '正在提交…' : '出牌'}</button></div>}
+    <section inert={state.phase === 'trickEnd'} className={`hand-section ${handExpanded ? 'expanded' : ''} ${handCollapsed ? 'collapsed' : ''}`} aria-label="你的手牌" data-your-turn={yourTurn && !handCollapsed ? 'true' : undefined}>
+      <div className={`hand ${handExpanded ? 'hand-grid' : 'hand-strip'}`} tabIndex={0}>{cards.length ? cards.map((card, i) => <Card key={card.id} card={card}
+        suitBreak={handSort === 'suit' && i > 0 && (card.suit || card.kind) !== (cards[i-1].suit || cards[i-1].kind)} inspectable legal={myTurn && state.legal.includes(card.id!)} selected={card.id === selectedCard} />) : <p className="muted" aria-label="本轮手牌已出完" />}</div>
+      {!handCollapsed && state.phase === 'play' && myTurn && !state.lifecycle?.paused && !state.lifecycle?.continuationVote && (practice || networkReady) && <div className="play-confirm" data-submitting={String(pendingPlay)} aria-busy={pendingPlay}><button id="confirm-play" className="primary" aria-label={pendingPlay ? '正在提交出牌' : selected ? `确认打出 ${cardLabel(selected)}${reason ? `，${reason}` : ''}` : '请先选择手牌后确认出牌'} disabled={!selected || !!reason} title={reason || (selected ? `打出 ${cardLabel(selected)}` : '请先选择手牌')}>{pendingPlay ? '正在提交…' : selected ? `打出 ${cardLabel(selected)}` : '选择出牌'}</button></div>}
     </section>
   </>;
 }
@@ -82,6 +82,76 @@ function Foresight({ model }: { model: RoomModel }) {
   </section>;
 }
 
+function BidWorkbench({ model }: { model: RoomModel }) {
+  const { state, pendingBid } = model;
+  const summary = bidSummary(state);
+  const count = summary.cardsPerRound + 1;
+  const scope = `${state.round}:${state.phase}`;
+  const locked = pendingBid != null || model.spectating || (!model.practice && !model.networkReady) ||
+    !!(state.lifecycle?.paused || state.lifecycle?.continuationVote || state.lifecycle?.reconnecting);
+  return <>
+    <div className="bid-summary" data-bid-scope={scope} data-tone={summary.tone} aria-live="polite">
+      <div className="bid-summary-row"><span className="bid-summary-count">{summary.label}</span>
+        {summary.public && <span className="bid-summary-delta">{summary.deltaText}</span>}</div>
+      <div className="bid-progress-track" aria-hidden="true"><div className="bid-progress-fill" style={{ '--bid-ratio': `${summary.ratio * 100}%` } as CSSProperties} /></div>
+      {summary.forbiddenText && <small className="bid-forbidden-note">{summary.forbiddenText}</small>}
+    </div>
+    {state.canBid && <div className="bid-workbench">
+      <div className="bid-options" data-bid-scope={scope} style={{ '--bid-columns': count <= 11 ? count : Math.min(7, Math.ceil(count / 2)) } as CSSProperties} role="group" aria-label="选择预测赢墩数">
+        {Array.from({ length: count }, (_, value) => {
+          const forbidden = value === summary.forbidden;
+          return <button type="button" key={value} className="bid" data-bid={value}
+            disabled={locked || !state.bids.includes(value)} data-bid-forbidden={forbidden || undefined}
+            aria-disabled={forbidden || undefined} title={forbidden ? summary.forbiddenText : undefined}
+            aria-label={forbidden ? summary.forbiddenText : `预测赢 ${value} 墩`} data-submitting={pendingBid === value || undefined}>{value}</button>;
+        })}
+      </div>
+      <div className="bid-strip-controls" hidden>
+        <button type="button" className="bid-strip-nav" aria-label="上一页预测数字">‹</button>
+        <button type="button" className="bid-strip-nav" aria-label="下一页预测数字">›</button>
+        <button type="button" className="bid-strip-expand" aria-expanded="false">全部 0-{count - 1}</button>
+      </div>
+    </div>}
+  </>;
+}
+
+function TrumpOptions({ model }: { model: RoomModel }) {
+  const { state, me, pendingTrump } = model;
+  const counts = suitHandCounts(state, me);
+  return <div className="trump-options">{(SUITS as Suit[]).map(suit => {
+    const name = SUIT_NAMES[suit].split(' · ')[0];
+    return <button key={suit} type="button" data-trump={suit} className={`suit-chip ${suit}`}
+      disabled={pendingTrump != null || !actionableTurn(state, me, { connected: model.practice || model.networkReady, spectating: model.spectating })}
+      data-submitting={pendingTrump === suit || undefined} aria-label={`选择${name}色为主牌${counts ? `，手牌 ${counts[suit]} 张` : ''}`}>
+      <Icon name={suit} />{counts ? <>{name}<small className="suit-hand-count"> · {counts[suit]}张</small></> : `${name}色`}
+    </button>;
+  })}</div>;
+}
+
+export function LastTrickPeek({ model }: { model: RoomModel }) {
+  const last = parseLastTrick(model.state, model.me);
+  if (!last) return null;
+  const suitLabel = (suit: Suit | null, fallback: string) => suit ? SUIT_NAMES[suit].split(' · ')[0] : fallback;
+  return <>
+    <div className="last-trick-anchor"><IconButton id="last-trick-toggle" name="history" label="回看上一墩"
+      aria-expanded={model.lastTrickOpen} aria-controls="last-trick-panel">上墩</IconButton></div>
+    <section id="last-trick-panel" className="last-trick-panel" hidden={!model.lastTrickOpen} aria-labelledby="last-trick-title">
+      <header className="last-trick-header"><div className="last-trick-title-group">
+        <h3 id="last-trick-title"><Icon name="history" />第 {last.round} 轮 · 第 {last.trickNumber} 墩</h3>
+        <span className="last-trick-meta"><span className="last-trick-tag">主牌 · {suitLabel(last.trump, '无主')}</span>
+          <span className="last-trick-tag">领出 · {suitLabel(last.leadSuit, '无花色')}</span></span>
+      </div><button type="button" id="close-last-trick" aria-label="关闭上一墩回看">×</button></header>
+      <ol className="last-trick-cards">{last.plays.map(play => <li key={play.playerId} className={`last-trick-entry${play.isWinner ? ' is-winner' : ''}`}>
+        <span className="last-trick-order">{play.order}</span>
+        {(play.isWinner || play.isLead) && <span className={`last-trick-badge ${play.isWinner ? 'winner' : 'lead'}`}>{play.isWinner ? play.isLead ? '首攻 · 赢墩' : '赢墩' : '首攻'}</span>}
+        <Card card={play.card} /><span className="last-trick-owner" title={play.playerName}><i className="round-delta-dot" style={{ '--chip-color': play.color } as CSSProperties} />
+          <span className="last-trick-owner-name">{play.shortName}</span></span><small className="last-trick-card-label">{cardLabel(play.card)}</small>
+      </li>)}</ol>
+      <div className="last-trick-footer"><b>{last.winnerName} 赢得本墩</b><small>{last.reason}</small></div>
+    </section>
+  </>;
+}
+
 export function TableScreen({ model }: { model: RoomModel }) {
   const { state, me, spectating, practice, networkReady, domestic } = model;
   const player = state.players.find(p => p.id === me), selfIndex = state.players.findIndex(p => p.id === me);
@@ -92,6 +162,7 @@ export function TableScreen({ model }: { model: RoomModel }) {
   const yourTurn = actionableTurn(state, me, {connected:practice || networkReady, spectating});
   const prompt = state.phase === 'bid' ? bidPrompt(state, me) : myTurn ? state.phase === 'trump' ? '选择本轮主牌' : '轮到你出牌' : `等待 ${state.players[state.turn]?.name} ${state.phase === 'trump' ? '选色' : '出牌'}`;
   const turnPrompt = yourTurn && state.phase !== 'play' ? `轮到你了 · ${prompt}` : prompt;
+  const star = ['bid', 'trump'].includes(state.phase) && <span className="ritual-star" aria-hidden="true">◆</span>;
   const ownAction = state.phase === 'bid' ? state.canBid : myTurn && ['play', 'trump'].includes(state.phase);
   return <div className="game-layout"><main>
     <div className="roundbar" aria-label={`第 ${state.round} 轮，共 ${state.maxRounds} 轮；已完成 ${state.completedTricks} 墩，共 ${state.cardsPerRound} 墩；顺时针出牌`}><span>轮 <b>{state.round}</b> / {state.maxRounds}</span><span className="trick-progress">墩 <b>{state.completedTricks}</b> / {state.cardsPerRound}</span></div>
@@ -124,9 +195,10 @@ export function TableScreen({ model }: { model: RoomModel }) {
     <OwnStatus model={model} player={player} yourTurn={yourTurn} />
     {done ? <Settlement model={model} /> : <section className={`action-panel bid-phase-${state.phase} ${ownAction ? 'your-action' : ''}`} data-your-turn={yourTurn && (state.phase === 'bid' || state.phase === 'trump') ? 'true' : undefined}>
       {state.phase === 'play' && !player && <span id="turn-countdown" role="timer" />}
-      <div className="action-title"><h3>{state.lifecycle?.paused ? '牌局已暂停' : turnPrompt}</h3><small className="win-reason">{state.phase === 'bid' ? '' : followSuitHint(state, me)}</small></div>
-      {state.canBid ? <div className="bid-options" style={{ '--bid-columns': state.bids.length } as CSSProperties} role="group" aria-label="选择预测赢墩数">{state.bids.map(value => <button key={value} className="bid" data-bid={value} aria-label={`预测赢 ${value} 墩`}>{value}</button>)}</div> : myTurn && state.phase === 'trump' && <div className="trump-options">{(SUITS as Suit[]).map(suit => <button key={suit} data-trump={suit} className={`suit-chip ${suit}`} aria-label={`选择${SUIT_NAMES[suit]}为主牌`}><Icon name={suit} />{SUIT_NAMES[suit].split(' · ')[0]}色</button>)}</div>}
+      <div className="action-title"><h3>{star}{state.lifecycle?.paused ? '牌局已暂停' : turnPrompt}{star}</h3><small className="win-reason">{state.phase === 'play' ? followSuitHint(state, me) : ''}</small></div>
+      {state.phase === 'bid' && <BidWorkbench model={model} />}
+      {myTurn && state.phase === 'trump' && <TrumpOptions model={model} />}
     </section>}
     {!spectating && <Hand model={model} player={player} myTurn={myTurn} yourTurn={yourTurn && state.phase === 'play'} />}
-  </main><Scores model={model} /></div>;
+  </main><LastTrickPeek model={model} /><Scores model={model} /></div>;
 }
