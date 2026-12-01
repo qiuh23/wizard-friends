@@ -117,7 +117,7 @@ test('TableScene setter is the only quality transition, persists across scenes a
   let layouts=0,lighting=0;const material={};
   const texture=new THREE.Texture();
   const scene={low:readLowGraphics(),phoneQuality:true,maximumAnisotropy:16,textures:new Map([['face',texture]]),renderer:{shadowMap:{enabled:false}},scene:{traverse:cb=>cb({material})},
-    resize(){layouts++;},updateAssetLighting(){lighting++;},qualityAdviser:new SlowFrameAdviser()};
+    environment:{setLow:t.mock.fn()},resize(){layouts++;},updateAssetLighting(){lighting++;},qualityAdviser:new SlowFrameAdviser()};
   assert.equal(scene.low,false);
   for(const low of [true,false,true]) {
     TableScene.prototype.setLow.call(scene,low);assert.equal(scene.low,low);assert.equal(readLowGraphics(),low);
@@ -125,6 +125,7 @@ test('TableScene setter is the only quality transition, persists across scenes a
     assert.equal(texture.anisotropy,low?4:8);
   }
   assert.equal(layouts,3);assert.equal(lighting,3);
+  assert.deepEqual(scene.environment.setLow.mock.calls.map(call=>call.arguments[0]),[true,false,true]);
   globalThis.localStorage=blocked;
   assert.doesNotThrow(()=>TableScene.prototype.setLow.call(scene,false));assert.equal(scene.low,false);
 });
@@ -140,7 +141,7 @@ test('actual TableScene animate return values preserve ambient, card-motion and 
   const state={phase:'play',round:1,completedTricks:0,trick:[],events:[]};
   motion.sync(state,{serverNow:0});
   let renders=0;const scene={host:{isConnected:true},mode:'game',motion,assetLighting:{},low:false,paused:false,
-    dust:{rotation:{}},orb:{rotation:{}},trump:{visible:false},cards:new Map(),drawCards(){},updateAssetLighting(){},
+    dust:new THREE.Object3D(),orb:{rotation:{}},trump:{visible:false},cards:new Map(),drawCards(){},updateAssetLighting(){},
     renderer:{render(){renders++;}}};
   assert.equal(TableScene.prototype.animate.call(scene,now),33);
   state.trick.push({card:{id:'red-1'},player:0});

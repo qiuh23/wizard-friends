@@ -51,7 +51,7 @@ export function createWizardLighting({THREE,scene,renderer,candles,orb=null,lant
   const previousShadow=renderer.shadowMap.enabled;
   let disposed=false;const wobbleState=[0,0,0,0];
   const effectivelyVisible=o=>{for(let n=o;n;n=n.parent){if(n.visible===false)return false;if(n===scene)return true;}return false;};
-  function update({mode='game',width=1000,height=700,compact=false,lowPower=false,reducedMotion=false,paused=false,time=0}={}) {
+  function update({mode='game',width=1000,height=700,compact=false,lowPower=false,reducedMotion=false,paused=false,time=0,trumpColor=null}={}) {
     if(disposed)return;
     const profile=chooseProfile({mode,width,height,compact}),config=LIGHT_PROFILES[profile];
     const small=lowPower;
@@ -82,7 +82,7 @@ export function createWizardLighting({THREE,scene,renderer,candles,orb=null,lant
       c.visualRoot.parent.worldToLocal(p);c.visualRoot.position.copy(p);
       c.visualRoot.updateWorldMatrix(true,true);
       c.flame.scale.copy(bases[i]);
-      const wobble=reducedMotion?0:paused?wobbleState[i]:Math.sin(time*.001*1.7+i*1.3)*.022;
+      const wobble=small||reducedMotion?0:paused?wobbleState[i]:Math.sin(time*.001*1.7+i*1.3)*.022;
       wobbleState[i]=wobble;
       c.flame.scale.y*=1+wobble;
       // World-space getters already refresh this node and its ancestors.
@@ -109,7 +109,7 @@ export function createWizardLighting({THREE,scene,renderer,candles,orb=null,lant
       source.visible=active;source.intensity=active?intensity*s*s:0;source.distance=range*Math.max(.35,s);
     }
     warmth.update({small,visible:effectivelyVisible});
-    crystal?.update({visible:effectivelyVisible(orb),small,reducedMotion,paused,time});
+    crystal?.update({visible:effectivelyVisible(orb),small,reducedMotion,paused,time,trumpColor});
     const shadowEnabled=previousShadow||points.some(p=>p.castShadow);
     if(renderer.shadowMap.enabled!==shadowEnabled){renderer.shadowMap.enabled=shadowEnabled;renderer.shadowMap.needsUpdate=true;}
     return {profile,pointLights:[...points,orbPoint,lanternPoint].filter(p=>p?.visible).length,shadowPointLights:points.filter(p=>p.castShadow).length,exposure:config.exposure};

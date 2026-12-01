@@ -77,8 +77,8 @@ test('flat played cards use a physical edge, unlit art, and the rule engine lead
     assert.equal(group.userData.face.material.isMeshBasicMaterial,true);
     assert.equal(group.userData.rim.visible,id==='b');
     assert.equal(group.userData.rimBack.visible,id==='b');
-    assert.equal(group.userData.rim.material.color.getHexString(),'9cefff');
-    assert.equal(group.userData.rimBack.material.color.getHexString(),'102636');
+    assert.equal(group.userData.rim.material.color.getHexString(),'a8f0ff');
+    assert.equal(group.userData.rimBack.material.color.getHexString(),'0d2230');
   }
   assert.equal(scene.cards.size,2);
 });
@@ -211,4 +211,65 @@ test('larger miniatures land on their own card and survive shared-geometry card 
   assert.equal(disposed,0);assert.equal(scene.cards.get('wizard-1').userData.figurine.geometry,geometry);
   TableScene.prototype.updateCards.call(scene,[],state);assert.equal(disposed,0);
   scene.figurines.dispose();assert.equal(disposed,1);
+});
+
+test('live arrival freezes mid-flight, lands once and a new trickEnd accents the winning card', async t => {
+  const previousMedia = globalThis.matchMedia, previousDocument = globalThis.document;
+  const media = { matches: false };
+  globalThis.matchMedia = () => media; globalThis.document = { hidden: false };
+  t.after(() => {
+    if (previousMedia) globalThis.matchMedia = previousMedia; else delete globalThis.matchMedia;
+    if (previousDocument) globalThis.document = previousDocument; else delete globalThis.document;
+  });
+  const { TableScene, TABLE_CARD_Y } = await import('../src/table-scene.js?stage-one-arrival');
+  const { createTableRipples } = await import('../src/rendering/wizard-effects.mjs');
+  const scene = Object.assign(Object.create(TableScene.prototype), {
+    scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), cards: new Map(),
+    figurines: new SpecialFigurines(), face: () => null, requestResize() {}, updateAssetLighting() {},
+    host: { isConnected: true }, renderer: { render() {} }, observer: { disconnect() {} },
+    dust: new THREE.Object3D(), orb: new THREE.Object3D(), trump: new THREE.Object3D(),
+    surround: new THREE.Object3D(), assetLighting: {}, trumpRingMaterial: new THREE.MeshBasicMaterial(),
+  });
+  scene.ripples = createTableRipples({ THREE, scene: scene.scene });
+  const card = { id: 'single-arrival', kind: 'number', suit: 'red', rank: 8 };
+  const state = { phase: 'play', round: 1, completedTricks: 0, trick: [{ card, player: 0 }],
+    trump: 'red', options: { deckMode: 'standard' } };
+  let enter = .5;
+  scene.motion = { snapshot: () => ({
+    poses: new Map([[card.id, { enter, collect: 0, lift: 0, opacity: 1, scale: 1 }]]), animating: enter < 1,
+  }), emphasisAt: () => 1 };
+  scene.attach(scene.host, state, { deferResize: true });
+  const group = scene.cards.get(card.id), data = group.userData;
+  data.from = data.target.clone();
+  data.baseScale = new THREE.Vector3(1, 1, 1);
+  data.liftPerPixel = .01;
+  scene.animate(10);
+  assert.equal(group.position.y, TABLE_CARD_Y + .26 + .008);
+  assert.equal(group.rotation.x, .10);
+  scene.attach(scene.host, { ...state, lifecycle: { paused: true } }, { deferResize: true });
+  assert.equal(scene.animate(10), null);
+  assert.equal(group.position.y, TABLE_CARD_Y + .26 + .008);
+  scene.attach(scene.host, state, { deferResize: true });
+  enter = 1;
+  scene.animate(20);
+  const [landing] = scene.ripples.meshes.filter(mesh => mesh.visible);
+  assert.equal(landing.material.uniforms.ink.value.getHexString(), 'ff6668');
+  assert.equal(group.position.y, TABLE_CARD_Y + .008);
+  assert.equal(group.rotation.x, 0);
+  scene.cardsDirty = true;
+  scene.animate(30);
+  assert.equal(scene.ripples.meshes.filter(mesh => mesh.visible).length, 1);
+  const won = { ...state, phase: 'trickEnd', completedTricks: 1, lastWinner: 0 };
+  scene.attach(scene.host, won, { deferResize: true });
+  scene.animate(40);
+  const win = scene.ripples.meshes.find(mesh => mesh.visible && mesh !== landing);
+  assert.equal(win.material.uniforms.opacity.value, .26);
+  assert.equal(win.material.uniforms.ink.value.getHexString(), 'f5d388');
+  scene.attach(scene.host, won, { deferResize: true });
+  scene.animate(50);
+  assert.equal(scene.ripples.meshes.filter(mesh => mesh.visible).length, 2);
+  media.matches = true;
+  assert.equal(scene.animate(60), null);
+  assert.ok(scene.ripples.meshes.every(mesh => !mesh.visible));
+  scene.ripples.dispose(); scene.figurines.dispose();
 });

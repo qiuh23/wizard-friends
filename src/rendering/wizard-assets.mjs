@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createWizardLighting } from './wizard-lighting.mjs';
+import { enhanceTablePBRMaterials, setMaterialEnvironment } from './wizard-environment.mjs';
+import { createPropContactShadows, createRuneInlay } from './wizard-effects.mjs';
+import { createWizardFlames } from './wizard-flame.mjs';
 import { wizardAssetURL } from './wizard-asset-url.mjs';
 
 const CANDLES = [
@@ -9,11 +12,16 @@ const CANDLES = [
   ['wizard_candle_070', 'wizard_candle_070_Flame'],
   ['wizard_candle_135', 'wizard_candle_135_Flame'],
 ];
-// The remaining five library props are available, not extra downloads or clutter.
+const ACCENTS = [
+  { asset: 'wizard_potion_tray', position: [5.35, .36, -.15], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62 },
+  { asset: 'wizard_ink_quill', position: [-5.35, .36, .05], rotation: .45, game: .65, hero: .78, width: .84, depth: .84 },
+  { asset: 'wizard_scroll', position: [-3.25, .36, -3.45], rotation: .18, game: .64, hero: .76, width: 1.38, depth: 1.74 },
+];
+
 export const TABLE_ASSETS = Object.freeze([
   'wizard_table_carved_frame', 'wizard_table_felt', 'wizard_table_rune_inlay',
   'wizard_open_tome', 'wizard_orb_stand', 'wizard_table_corner_plate',
-  'wizard_rune_lantern',
+  'wizard_rune_lantern', 'wizard_card_casket', ...ACCENTS.map(({ asset }) => asset),
   ...CANDLES.map(([name]) => name),
 ]);
 
@@ -134,8 +142,27 @@ export class WizardTableAssets {
     }
     frame.add(corners);
     const inlay = clone('wizard_table_rune_inlay'); inlay.position.y = .352;
-    inlay.traverse(object => { if (object.isMesh) object.material = table.trumpRingMaterial; });
     const book = clone('wizard_open_tome'); book.position.y = -.1625;
+    const casket = clone('wizard_card_casket');
+    casket.name = 'WizardCardCasket';
+    casket.scale.setScalar(.78);
+    const casketBounds = new THREE.Box3().setFromObject(casket);
+    if (casketBounds.isEmpty()) throw new Error('Missing geometry in wizard_card_casket');
+    const casketCenter = casketBounds.getCenter(new THREE.Vector3());
+    casket.position.set(-casketCenter.x, 0, -casketCenter.z);
+    const accentProps = new THREE.Group();
+    accentProps.name = 'WizardAccentProps';
+    accentProps.visible = false;
+    const accents = ACCENTS.map(config => {
+      const wrapper = clone(config.asset);
+      wrapper.name = config.asset;
+      wrapper.position.set(...config.position);
+      wrapper.rotation.y = config.rotation;
+      wrapper.scale.setScalar(config.hero);
+      wrapper.visible = false;
+      accentProps.add(wrapper);
+      return { ...config, wrapper };
+    });
     const orbStand = clone('wizard_orb_stand'); orbStand.position.y = .405;
     const orb = orbStand.getObjectByName('Orb');
     if (!orb?.isMesh) throw new Error('Missing Orb mesh in wizard_orb_stand');
@@ -144,14 +171,18 @@ export class WizardTableAssets {
       if (!flame?.isMesh) throw new Error(`Missing flame mesh: ${flameName}`);
       // A small companion votive makes each lower cluster visibly richer without
       // another download or light. It shares the nearby candle's warm pool.
+      const companions = [];
       if (i >= 2) {
         const votive = clone('wizard_candle_070');
         votive.name = `WizardCompanionCandle_${i}`;
         votive.scale.setScalar(.6);
         votive.position.set(i === 2 ? .62 : -.62, 0, .26);
         visualRoot.add(votive);
+        const companionFlame = votive.getObjectByName('wizard_candle_070_Flame');
+        if (!companionFlame?.isMesh) throw new Error('Missing companion flame mesh');
+        companions.push({ wrapper: votive, flame: companionFlame });
       }
-      return { wrapper: table.candles[i], visualRoot, flame };
+      return { wrapper: table.candles[i], visualRoot, flame, companions };
     });
     const lantern = clone('wizard_rune_lantern');
     lantern.name = 'WizardLantern';
@@ -162,40 +193,102 @@ export class WizardTableAssets {
     if (!lanternGlass.length) throw new Error('Missing lantern glass material');
     // Validate everything before detaching a single fallback object. Wrapper
     // identity is retained for layoutDecorations, tableProps and deck picking.
-    const swaps = [[table.tableInlay, inlay], [table.book, book], [table.orbStand, orbStand],
+    const swaps = [[table.tableInlay, inlay], [table.book, book], [table.orbStand, orbStand], [table.deck, casket],
       ...candles.map(({ wrapper, visualRoot }) => [wrapper, visualRoot])];
     const priorChildren = swaps.map(([wrapper]) => [...wrapper.children]);
-    let lighting;
+    let lighting, materials, rune, flames, contactShadows;
     try {
       swaps.forEach(([wrapper, root]) => { wrapper.clear(); wrapper.add(root); });
       // Reuse the left secondary candle wrapper, balancing the right-hand crystal.
       lantern.position.set(.85, 0, -.30); table.candles[2].add(lantern);
+      materials = enhanceTablePBRMaterials({ THREE, frame, felt, lowPower: table.low,
+        props: [book, orbStand, lantern, casket, accentProps, ...candles.map(({ visualRoot }) => visualRoot)] });
+      rune = createRuneInlay({ THREE, inlay, state: table.trumpRingMaterial });
+      rune.update({ lowPower: table.low });
+      flames = createWizardFlames({ THREE, candles, lowPower: table.low });
       lighting = createWizardLighting({ THREE, scene: table.scene, renderer: table.renderer, camera: table.camera,
         candles, orb, lantern: { root: lantern, glass: lanternGlass },
         legacyLights: table.legacyLights, shadows: false });
+      const entries = [
+        ...candles.flatMap(({ visualRoot, companions }) => [visualRoot, ...companions.map(({ wrapper }) => wrapper)]
+          .map(wrapper => ({ wrapper, width: 1.22 }))),
+        { wrapper: book, width: 1.65, depth: 2.12 },
+        { wrapper: orbStand, width: 1.55, depth: 1.55 },
+        { wrapper: lantern, width: .83, depth: .91 },
+        { wrapper: casket, width: 1.46, depth: 1.88 },
+        { wrapper: table.coins, width: 1.14, depth: .78, x: .28, z: .10 },
+        ...accents,
+      ].filter(({ wrapper }) => wrapper);
+      contactShadows = createPropContactShadows({ THREE, scene: table.scene, entries });
     } catch (error) {
       lighting?.dispose();
+      materials?.dispose();
+      rune?.dispose();
+      flames?.dispose();
+      contactShadows?.dispose();
       swaps.forEach(([wrapper], i) => { wrapper.clear(); wrapper.add(...priorChildren[i]); });
       throw error;
     }
     this.retired.push(...table.tableSurface, ...priorChildren.flat());
     for (const surface of table.tableSurface) table.scene.remove(surface);
-    table.scene.add(frame, felt);
+    table.scene.add(frame, felt, accentProps);
     table.tableSurface = [frame, felt]; table.orb = orb;
     table.assetLighting = lighting;
     this.candles = candles; this.corners = corners;
+    this.materials = materials; this.rune = rune; this.flames = flames;
+    this.contactShadows = contactShadows;
+    this.casket = casket; this.casketBottom = casketBounds.min.y;
+    this.accentProps = accentProps; this.accents = accents;
+    this.groundCasket();
   }
-  update(options) {
+  groundCasket() {
+    const wrapper = this.casket?.parent;
+    if (!wrapper) return;
+    wrapper.updateWorldMatrix(true, false);
+    const matrix = wrapper.matrixWorld.elements;
+    // Layout owns the wrapper's scale and position. Correct the child so a
+    // responsive scale about world Y=0 cannot bury the casket in the felt.
+    if (matrix[5]) this.casket.position.y = (.36 - matrix[13]) / matrix[5] - this.casketBottom;
+  }
+  update(options = {}) {
     if (this.disposed) return;
     if (this.corners) this.corners.visible = !options.lowPower;
-    return this.table.assetLighting?.update(options);
+    if (this.accentProps) {
+      this.accentProps.visible = options.width > 850 && !options.compact && !options.lowPower && !options.homePortrait;
+      for (const { wrapper, hero, game } of this.accents) {
+        wrapper.visible = this.accentProps.visible;
+        if (wrapper.visible) wrapper.scale.setScalar(options.mode === 'game' ? game : hero);
+      }
+    }
+    this.groundCasket();
+    this.materials?.setLow(options.lowPower);
+    this.rune?.update(options);
+    this.flames?.update(options);
+    const summary = this.table.assetLighting?.update(options);
+    this.contactShadows?.update();
+    return summary;
+  }
+  setEnvironment(texture) {
+    if (!this.materials || this.disposed || this.environmentTexture === texture) return;
+    this.environmentTexture = texture;
+    this.materials.setEnvironment(texture);
+    this.rune.setEnvironment(texture);
+    const shell = this.table.assetLighting?.crystal?.shell;
+    if (shell) setMaterialEnvironment(shell, texture);
   }
   dispose(textures = []) {
     if (this.disposed) return;
     this.disposed = true; this.status = 'disposed';
     this.table.assetLighting?.dispose();
     this.table.assetLighting = null;
-    this.library.dispose([this.table.scene, ...this.retired], textures);
+    this.contactShadows?.dispose();
+    this.flames?.dispose();
+    this.rune?.dispose();
+    this.materials?.dispose();
+    this.accentProps?.removeFromParent();
+    this.library.dispose([this.table.scene, this.accentProps, ...this.retired], textures);
+    this.casket?.removeFromParent();
+    this.accentProps?.clear();
     this.retired = [];
   }
 }
