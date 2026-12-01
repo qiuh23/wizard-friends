@@ -34,7 +34,7 @@ export function assetCachePlugin() {
   return {
     name: 'wizard-content-addressed-assets', apply: 'build',
     config(config) {
-      models = fingerprintModels(resolve(config.root || process.cwd(), 'public/assets/wizard-v4'));
+      models = fingerprintModels(resolve(config.root || process.cwd(), 'public/assets/wizard-v5'));
       // All emitted JS lives beside these files. Relative URLs resolved from
       // import.meta.url work on a subpath as well as the two production roots.
       const paths = Object.fromEntries(models.map(model => [model.name, `./${model.fileName.slice(ASSET_PREFIX.length)}`]));

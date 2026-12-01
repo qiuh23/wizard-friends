@@ -20,6 +20,9 @@ import { createStudyBackdrop } from './rendering/wizard-backdrop.mjs';
 const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
 export const TABLE_CARD_Y = .382;
 export const TABLE_VIEW_ANGLE = 58;
+const heroCameraHeight = 7.3, heroCameraDepth = 10.2;
+const heroCameraRadius = Math.hypot(heroCameraHeight, heroCameraDepth);
+const heroCameraElevation = Math.atan2(heroCameraHeight, heroCameraDepth);
 
 function setCardEnvironment(table, texture) {
   if (table.cardEnvironment === texture) return;
@@ -50,7 +53,12 @@ export class TableScene {
     this.textures = new Map(); this.cards = new Map(); this.flames = []; this.candles = [];
     this.refreshRenderCapabilities();
     this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = false;
-    this.figurines = new SpecialFigurines();
+    this.figurines = new SpecialFigurines({ onReady: () => {
+      this.syncFigurines();
+      this.requestDraw();
+    } });
+    this.heroPointer = new THREE.Vector2();
+    this.heroParallax = new THREE.Vector2();
     this.trumpMotion = !motionMedia.matches;
     this.drawFrame = frameScheduler.add(time => {
       this.drawing = true;
@@ -96,10 +104,25 @@ export class TableScene {
     this.ripples = createTableRipples({ THREE, scene: this.scene });
     this.assets = new WizardTableAssets(this);
     this.assetLoad = this.assets.load();
+    if (!this.low) this.figurineLoad = this.figurines.load();
     // A DPR/zoom/monitor change can leave the CSS content rectangle unchanged.
     this.onViewportResize = () => this.requestResize();
     globalThis.addEventListener('resize', this.onViewportResize);
     this.onFocusChange = () => this.qualityAdviser.reset(performance.now(), 2000);
+    this.onHeroPointerMove = event => {
+      if (event.pointerType === 'touch' || !this.canParallax()) return;
+      const clamp = value => THREE.MathUtils.clamp(value, -1, 1);
+      this.heroPointer.set(clamp(2 * event.clientX / globalThis.innerWidth - 1),
+        clamp(1 - 2 * event.clientY / globalThis.innerHeight));
+      this.requestDraw();
+    };
+    this.onHeroPointerExit = () => {
+      this.heroPointer.set(0, 0);
+      if (this.heroParallaxApplied) this.requestDraw();
+    };
+    globalThis.addEventListener('pointermove', this.onHeroPointerMove, { passive: true });
+    globalThis.addEventListener('blur', this.onHeroPointerExit);
+    document.addEventListener('mouseleave', this.onHeroPointerExit);
     globalThis.addEventListener('blur', this.onFocusChange);
     globalThis.addEventListener('focus', this.onFocusChange);
     document.addEventListener('visibilitychange', this.onFocusChange);
@@ -118,12 +141,21 @@ export class TableScene {
       this.renderedScene = false;
       this.lost = false;
       if (this.assets.status === 'fallback') this.assetLoad = this.assets.load();
+      if (!this.low) this.figurineLoad = this.figurines.load();
       this.requestResize();
       this.onInvalidate?.();
     };
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
-    this.onMotionChange = () => { this.cardsDirty = true; this.requestDraw(); };
+    this.onMotionChange = () => {
+      this.trumpMotion = !motionMedia.matches;
+      if (motionMedia.matches) {
+        this.resetHeroParallax();
+        this.figurines.update({ reducedMotion: true });
+      }
+      this.cardsDirty = true;
+      this.requestDraw();
+    };
     motionMedia.addEventListener?.('change', this.onMotionChange);
   }
   refreshRenderCapabilities() {
@@ -290,6 +322,16 @@ export class TableScene {
       return mesh;
     });
     this.scene.add(this.trump);
+    const glow = this.heroRuneGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: createSoftDiscTexture(THREE, 64, [186, 224, 245, 1]), transparent: true,
+        opacity: .09, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+      }));
+    glow.name = 'HeroRuneGlow';
+    glow.position.y = .3545;
+    glow.visible = false;
+    glow.userData.isContactShadow = true;
+    this.scene.add(glow);
   }
   updateTrump(state) {
     const card = this.mode === 'hero' ? { kind: 'wizard', id: 'sample-wizard' } : state.options?.deckMode === 'mono' ? null : state.reveal;
@@ -319,6 +361,7 @@ export class TableScene {
       previous.round === state.round && previous.completedTricks + 1 === state.completedTricks) {
       this.pendingTrickRipple = true;
     }
+    if (state && this.heroParallax) this.resetHeroParallax();
     this.mode = !state ? 'hero' : ['lobby','rules'].includes(state.phase) ? 'lobby' : 'game';
     this.foresight = Boolean(state?.foresightActive);
     this.surround.visible = this.mode === 'game';
@@ -342,6 +385,7 @@ export class TableScene {
     const keys=new Set(entries.map(x=>x.card.id));
     for(const [id,group] of this.cards) if(!keys.has(id)){
       this.figurines.release(group.userData.figurine);
+      this.figurines.releaseAura(group.userData.figurineAura);
       this.scene.remove(group);
       const shadow = group.userData.shadow;
       if (shadow) { this.scene.remove(shadow); shadow.geometry.dispose(); shadow.material.dispose(); }
@@ -375,8 +419,13 @@ export class TableScene {
         rimBack.rotation.x=-Math.PI/2; rimBack.castShadow=false;
         group.userData.rimBack=rimBack;
         if (this.mode === 'game') {
-          const figurine = this.figurines.create(card.kind);
-          if (figurine) { group.add(figurine); group.userData.figurine=figurine; }
+          const figurine = this.figurines.create(card.kind, { lowPower: this.low });
+          if (figurine) {
+            const aura = this.figurines.createAura(card.kind);
+            group.add(figurine, aura);
+            group.userData.figurine = figurine;
+            group.userData.figurineAura = aura;
+          }
         }
         if (this.contactShadowTexture && this.mode === 'game') {
           const shadow = this.mesh(new THREE.PlaneGeometry(1.28,1.94),new THREE.MeshBasicMaterial({map:this.contactShadowTexture,transparent:true,opacity:.28,depthWrite:false}),0,.355,0);
@@ -400,6 +449,22 @@ export class TableScene {
       if(motionMedia.matches || this.homeOverlayOpen){group.position.copy(group.userData.target);group.rotation.y=group.userData.rotation;}
     });
   }
+  syncFigurines() {
+    for (const group of this.cards.values()) {
+      const current = group.userData.figurine;
+      if (!current) continue;
+      const kind = current.userData.specialKind;
+      if (current.userData.isGLBFigurine === (!this.low && this.figurines.hasModel(kind))) continue;
+      const next = this.figurines.create(kind, { lowPower: this.low });
+      next.position.copy(current.position);
+      next.quaternion.copy(current.quaternion);
+      next.scale.copy(current.scale);
+      next.visible = current.visible;
+      this.figurines.release(current);
+      group.add(next);
+      group.userData.figurine = next;
+    }
+  }
   resize() {
     this.resizePending = false;
     if(!this.host)return;
@@ -416,6 +481,7 @@ export class TableScene {
     updateDrawingBuffer(this.renderer,{width,height,devicePixelRatio:globalThis.devicePixelRatio,
       low:this.low,phone:this.phoneQuality,maxDimension:this.maxDrawingBufferDimension});
     this.width = width; this.height = height;
+    if (this.heroParallax && !this.canParallax()) this.resetHeroParallax();
     if (changed) {
     this.qualityAdviser?.reset(performance.now());
     this.camera.aspect=width/height;
@@ -457,16 +523,50 @@ export class TableScene {
   }
   requestDraw() { if (!this.drawing) this.drawFrame?.request(); }
   requestResize() { this.resizePending = true; this.requestDraw(); }
+  canParallax() {
+    return this.mode === 'hero' && !this.homePortrait && !this.low && !motionMedia.matches
+      && !this.homeOverlayOpen && !this.paused && this.width > 850;
+  }
+  resetHeroParallax() {
+    this.heroPointer?.set(0, 0);
+    this.heroParallax?.set(0, 0);
+    if (!this.heroParallaxApplied) return false;
+    this.heroParallaxApplied = false;
+    this.camera.position.set(0, heroCameraHeight, heroCameraDepth);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateMatrixWorld();
+    this.trumpCard.rotation.x = this.trumpCard.rotation.z = 0;
+    return true;
+  }
+  updateHeroParallax() {
+    if (!this.canParallax()) { this.resetHeroParallax(); return; }
+    if (!this.heroParallax) return;
+    const { x, y } = this.heroParallax.lerp(this.heroPointer, .08);
+    if (Math.abs(x) + Math.abs(y) < 1e-5 && this.heroPointer.lengthSq() === 0) {
+      this.resetHeroParallax();
+      return;
+    }
+    const yaw = x * THREE.MathUtils.degToRad(1.10);
+    const elevation = heroCameraElevation + y * THREE.MathUtils.degToRad(.75);
+    const horizontalRadius = heroCameraRadius * Math.cos(elevation);
+    this.camera.position.set(horizontalRadius * Math.sin(yaw), heroCameraRadius * Math.sin(elevation),
+      horizontalRadius * Math.cos(yaw));
+    this.camera.lookAt(0, 0, 0);
+    this.trumpCard.rotation.x = -y * .020;
+    this.trumpCard.rotation.z = -x * .016;
+    this.heroParallaxApplied = true;
+  }
   setHomeOverlayOpen(open) {
     if (this.homeOverlayOpen === open) return;
     this.homeOverlayOpen = open;
     this.frame = 0;
-    if (!open) this.requestDraw();
+    if (!open || this.resetHeroParallax()) this.requestDraw();
   }
   updateAssetLighting() {
     const trump = this.mode === 'game' && this.state ? trumpStyle(this.state) : null;
     const texture = this.scene.environment;
     this.assets?.setEnvironment(texture);
+    this.figurines?.setEnvironment?.(texture);
     setCardEnvironment(this, texture);
     if (this.coinMaterial) setMaterialEnvironment(this.coinMaterial, texture);
     const layout = this.host?.closest?.('.table')?.dataset.layoutMode ??
@@ -477,9 +577,20 @@ export class TableScene {
       this.backdrop.update({ ...viewport, mode: this.mode });
       this.surround.visible = this.mode === 'game' && !this.backdrop.group.visible;
     }
+    const paused = this.paused || this.homeOverlayOpen, reducedMotion = motionMedia.matches;
+    const time = this.animationTime || 0;
+    const hero = this.mode === 'hero' && !this.low;
+    const trumpTime = this.trumpMotion ? time * .001 : 0;
+    const heroGlow = hero && !reducedMotion && !paused
+      ? .09 * (.5 - .5 * Math.sin(trumpTime * Math.PI / 2.4)) : 0;
+    if (this.heroRuneGlow) {
+      this.heroRuneGlow.visible = hero && !this.homePortrait;
+      if (this.heroRuneGlow.visible && !paused) {
+        this.heroRuneGlow.material.opacity = reducedMotion ? .09 : .08 + .07 * (heroGlow / .09);
+      }
+    }
     return this.assets?.update({ ...viewport, mode: this.mode === 'game' ? 'game' : 'hero',
-      reducedMotion: motionMedia.matches, paused: this.paused || this.homeOverlayOpen,
-      time: this.animationTime || 0, trumpColor: trump && trump.suit !== 'none' ? trump.color : null });
+      reducedMotion, paused, time, heroGlow, trumpColor: trump && trump.suit !== 'none' ? trump.color : null });
   }
   dispose() {
     if (this.disposed) return;
@@ -492,8 +603,21 @@ export class TableScene {
     globalThis.removeEventListener('blur', this.onFocusChange);
     globalThis.removeEventListener('focus', this.onFocusChange);
     document.removeEventListener('visibilitychange', this.onFocusChange);
-    for (const group of this.cards.values()) this.figurines.release(group.userData.figurine);
+    globalThis.removeEventListener('pointermove', this.onHeroPointerMove);
+    globalThis.removeEventListener('blur', this.onHeroPointerExit);
+    document.removeEventListener('mouseleave', this.onHeroPointerExit);
+    for (const { userData } of this.cards.values()) {
+      this.figurines.release(userData.figurine);
+      this.figurines.releaseAura(userData.figurineAura);
+    }
     this.figurines.dispose();
+    if (this.heroRuneGlow) {
+      const glow = this.heroRuneGlow;
+      glow.removeFromParent();
+      glow.geometry.dispose();
+      glow.material.map.dispose();
+      glow.material.dispose();
+    }
     setCardEnvironment(this, null);
     setMaterialEnvironment(this.coinMaterial, null);
     this.backdrop.dispose();
@@ -682,10 +806,16 @@ export class TableScene {
       }
       data.rimOpacity = pose.enter * pose.opacity;
       data.rim.material.opacity = data.rimBack.material.opacity = data.rimOpacity;
-      const miniature=sample.specialPoses?.get(id);
       if (data.figurine) {
+        const miniature = sample.specialPoses?.get(id);
         const figurine=data.figurine;
         figurine.visible=Boolean(miniature?.visible && group.visible);
+        if (!figurine.visible || pose.collect || !motionEffects) data.figurineAirborne = false;
+        else if (miniature.y > .01) data.figurineAirborne = true;
+        else if (data.figurineAirborne && miniature.y === 0 && !this.paused) {
+          this.figurines.triggerAura(data.figurineAura, sample.time ?? this.animationTime ?? 0);
+          data.figurineAirborne = false;
+        }
         if (miniature) {
           const scale=SPECIAL_FIGURINE_SCALE;
           // Card-local placement: rise from its art and settle on the face at
@@ -708,6 +838,12 @@ export class TableScene {
   setLow(value) {
     this.low=Boolean(value);saveLowGraphics(this.low);
     this.environment.setLow(this.low);
+    if (this.low && this.heroParallax) this.resetHeroParallax();
+    if (this.figurines) {
+      if (this.low) this.figurines.update({ lowPower: true });
+      else this.figurineLoad = this.figurines.load();
+      this.syncFigurines();
+    }
     this.qualityAdviser?.reset(performance.now());
     for(const texture of this.textures.values())configureCardSampling(texture,
       {low:this.low,phone:this.phoneQuality,maxAnisotropy:this.maximumAnisotropy ?? this.renderer.capabilities.getMaxAnisotropy()});
@@ -723,7 +859,7 @@ export class TableScene {
     if(this.lost||document.hidden||!this.host?.isConnected)return null;
     const paused = this.paused || this.homeOverlayOpen;
     const sample = this.motion?.snapshot(time);
-    const interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
+    let interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
     const elapsed = Math.max(0, Math.min(100, time - (this.frame || time)));
     this.frame=time;
     if (!paused) this.animationTime = (this.animationTime || 0) + elapsed;
@@ -755,6 +891,7 @@ export class TableScene {
         foil.material.uniforms.angle.value = this.trumpCard.rotation.y;
       }
     }
+    if (this.heroParallax) this.updateHeroParallax();
     for(const group of paused || this.mode === 'game' && this.motion ? [] : this.cards.values()){
       if (motionMedia.matches) { group.position.copy(group.userData.target); group.rotation.y = group.userData.rotation; continue; }
       group.position.lerp(group.userData.target,.19);
@@ -762,7 +899,9 @@ export class TableScene {
     }
     this.ripples?.update({ lowPower: this.low, reducedMotion: motionMedia.matches,
       paused: paused || this.mode !== 'game', time: rippleTime });
+    this.figurines?.update({ time: rippleTime, lowPower: this.low, reducedMotion: motionMedia.matches, paused });
     if (this.cardsDirty || sample?.animating || this.cardsAnimating) this.drawCards(sample);
+    if (this.figurines?.hasActiveAuras && !this.low && !motionMedia.matches && !paused) interval = 0;
     this.cardsDirty = false; this.cardsAnimating = sample?.animating;
     if (this.pendingTrickRipple) {
       this.pendingTrickRipple = false;

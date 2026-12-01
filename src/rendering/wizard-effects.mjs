@@ -171,10 +171,10 @@ export function createRuneInlay({ THREE, inlay, state }) {
     assignments.push({ mesh, original });
   });
 
-  function update({ lowPower, reducedMotion, paused, time = 0 } = {}) {
+  function update({ lowPower, reducedMotion, paused, time = 0, heroGlow = 0 } = {}) {
     if (disposed) return;
     if (lowPower || reducedMotion) intensity = .28;
-    else if (!paused) intensity = .32 + .08 * Math.sin(time * .0016);
+    else if (!paused) intensity = .32 + .08 * Math.sin(time * .0016) + heroGlow;
     for (const material of clones.values()) {
       material.emissive.copy(state.color);
       material.emissiveIntensity = intensity;

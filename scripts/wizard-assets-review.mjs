@@ -108,18 +108,18 @@ try {
   const loaded = await page.evaluate(async () => {
     const { GLTFLoader } = await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js');
     const { disposeObjectResources } = await import('/src/rendering/wizard-assets.mjs');
-    const manifest = await (await fetch('/assets/wizard-v4/manifest.json')).json(), loader = new GLTFLoader();
-    const gltfs = await Promise.all(manifest.assets.map(asset => loader.loadAsync(`/assets/wizard-v4/${asset.file}`)));
+    const manifest = await (await fetch('/assets/wizard-v5/manifest.json')).json(), loader = new GLTFLoader();
+    const gltfs = await Promise.all(manifest.assets.map(asset => loader.loadAsync(`/assets/wizard-v5/${asset.file}`)));
     const result = gltfs.map(gltf => { let lights = 0, cameras = 0; gltf.scene.traverse(o => { if (o.isLight) lights++; if (o.isCamera) cameras++; }); return { lights, cameras }; });
     disposeObjectResources(gltfs.map(gltf => gltf.scene)); return result;
   });
-  expect(loaded).toHaveLength(16); expect(loaded.every(x => !x.lights && !x.cameras)).toBe(true);
+  expect(loaded).toHaveLength(18); expect(loaded.every(x => !x.lights && !x.cameras)).toBe(true);
   // Same context recovery must reuse the existing rig rather than creating more.
   await page.evaluate(() => { const s = window.__wizardAssetsScene; s.onContextLost({ preventDefault() {} }); s.onContextRestored(); });
   expect(await page.evaluate(() => window.__wizardAssetsScene.scene.children.filter(o => o.name === 'WizardLightingV4').length)).toBe(1);
   await page.evaluate(() => window.__wizardAssetsScene.dispose()); await context.close();
   expect(errors).toEqual([]);
-  fs.writeFileSync(`${out}/results.json`, JSON.stringify({ results, all16Loaded: loaded, errors,
+  fs.writeFileSync(`${out}/results.json`, JSON.stringify({ results, all18Loaded: loaded, errors,
     note: 'Render timings belong to this browser/GPU only, not real-device FPS. Context callback recovery is not a physical GPU reset.' }, null, 2));
-  console.log(JSON.stringify({ cases: results.length, all16Loaded: loaded.length, errors }));
+  console.log(JSON.stringify({ cases: results.length, all18Loaded: loaded.length, errors }));
 } finally { await browser.close(); }

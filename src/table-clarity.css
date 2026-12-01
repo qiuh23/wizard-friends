@@ -102,7 +102,7 @@ body[data-screen="game"][data-table-layout] .hand-section > .play-confirm #confi
   min-width:120px;min-height:44px;height:44px;padding:6px 24px;font-size:var(--font-size-16);
 }
 @media(min-width:851px) and (min-height:541px) {
-  body[data-screen="game"][data-table-layout] .hand-section > .play-confirm { top:-24px; }
+  body[data-screen="game"][data-table-layout] .hand-section > .play-confirm { top:-54px; }
 }
 body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded > .play-confirm { top:auto; }
 body[data-screen="game"] .hand-heading > b { display:none; }

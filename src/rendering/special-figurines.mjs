@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FIGURINE_ASSETS, WizardAssetLibrary } from './wizard-assets.mjs';
+import { enhanceTablePBRMaterials } from './wizard-environment.mjs';
 
-// Hand-built tabletop miniatures: one vertex-colored mesh per character.
-// No model fetch, skinning, texture, dynamic light or independent animation loop.
-// Local sculpted shading keeps the toy readable without lifting the candlelit room.
 export const SPECIAL_FIGURINE_SCALE = .8;
+export const FIGURINE_AURA_Y = .026;
+export const FIGURINE_AURA_DURATION_MS = 550;
+const crystalIntensity = .78;
+const auraZ = .10;
+const auraColors = { wizard: '#6ad8ff', jester: '#df74c2' };
 const key = new THREE.Vector3(-.35, .85, 1).normalize();
 export function figurineShade(x, y, z) {
   return .64 + .36 * Math.max(0, x * key.x + y * key.y + z * key.z);
@@ -68,23 +72,222 @@ function sculpt(kind) {
   geometry.computeBoundingBox(); geometry.computeBoundingSphere(); return geometry;
 }
 
+function validateFigurine(scene) {
+  const bounds = new THREE.Box3(), meshBounds = new THREE.Box3();
+  scene.updateWorldMatrix(true, true);
+  scene.traverse(object => {
+    if (object.isLight || object.isCamera) throw new Error('Unexpected camera/light in figurine');
+    if (!object.isMesh) return;
+    const geometry = object.geometry;
+    const positions = geometry?.attributes.position;
+    if (!positions?.count || (geometry.index?.count ?? positions.count) < 3) return;
+    geometry.computeBoundingBox();
+    bounds.union(meshBounds.copy(geometry.boundingBox).applyMatrix4(object.matrixWorld));
+  });
+  if (bounds.isEmpty() || ![...bounds.min, ...bounds.max].every(Number.isFinite)) {
+    throw new Error('Figurine has no mesh with finite bounds');
+  }
+}
+
+const auraVertexShader = `
+  varying vec2 ritualUV;
+  void main() {
+    ritualUV = uv * 2.0 - 1.0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const auraFragmentShader = `
+  varying vec2 ritualUV;
+  uniform vec3 accent;
+  uniform vec3 gold;
+  uniform float opacity;
+  float ring(float radius, float center, float width) {
+    return 1.0 - smoothstep(width * 0.45, width, abs(radius - center));
+  }
+  void main() {
+    float radius = length(ritualUV);
+    float outer = ring(radius, 0.90, 0.04);
+    float inner = ring(radius, 0.655, 0.035);
+    float segment = 0.78539816;
+    float angle = atan(ritualUV.y, ritualUV.x + 0.00001);
+    float offset = mod(angle + segment * 0.5, segment) - segment * 0.5;
+    float diamond = abs(radius - 0.78) / 0.055 + abs(offset) / 0.052;
+    float runes = 1.0 - smoothstep(0.55, 1.0, diamond);
+    float core = 0.24 * pow(1.0 - smoothstep(0.0, 0.78, radius), 2.0);
+    float goldWeight = max(outer, runes * 0.8);
+    gl_FragColor = vec4(mix(accent, gold, goldWeight),
+      opacity * max(goldWeight, max(inner * 0.74, core)));
+    #include <colorspace_fragment>
+  }
+`;
+
 export class SpecialFigurines {
-  constructor() { this.geometries = new Map(); this.disposed = false; }
-  create(kind) {
-    if (this.disposed || !['wizard', 'jester'].includes(kind)) return null;
+  constructor({ loader, baseUrl, onReady } = {}) {
+    this.loader = loader;
+    this.baseUrl = baseUrl;
+    this.onReady = onReady;
+    this.geometries = new Map();
+    this.sources = new Map();
+    this.instances = new Map();
+    this.auras = new Set();
+    this.activeAuras = new Map();
+    this.disposed = false;
+  }
+  load() {
+    if (this.disposed || this.sources.size === Object.keys(FIGURINE_ASSETS).length) return Promise.resolve(false);
+    if (this.pending) return this.pending;
+    this.library ??= new WizardAssetLibrary(this.loader, this.baseUrl);
+    const missing = Object.entries(FIGURINE_ASSETS).filter(([kind]) => !this.sources.has(kind));
+    this.pending = Promise.allSettled(missing.map(async ([kind, name]) => {
+      let source;
+      try {
+        source = await this.library.load(name, validateFigurine);
+      } catch (error) {
+        if (!this.disposed) console.warn(`Wizard figurine ${kind} unavailable; keeping the procedural miniature.`, error);
+        return false;
+      }
+      if (this.disposed) return false;
+      this.sources.set(kind, source);
+      this.onReady?.();
+      return true;
+    })).then(results => results.some(result => result.value === true))
+      .finally(() => { this.pending = null; });
+    return this.pending;
+  }
+  create(kind, { lowPower = false } = {}) {
+    if (this.disposed || !Object.hasOwn(FIGURINE_ASSETS, kind)) return null;
+    const source = !lowPower && this.sources.get(kind);
+    const instance = source ? this.createGLB(kind, source) : this.createProcedural(kind);
+    instance.name = `SpecialFigurine_${kind}`;
+    instance.userData.specialKind = kind;
+    instance.userData.isGLBFigurine = Boolean(source);
+    return instance;
+  }
+  hasModel(kind) { return this.sources.has(kind); }
+  createProcedural(kind) {
     if (!this.geometries.has(kind)) this.geometries.set(kind, sculpt(kind));
-    // Built-in unlit material + normal-based vertex shading avoids black faces in
-    // the dim center of the table, including low-power phones. No custom shader,
-    // bloom, global exposure change or point light is needed. Depth testing stays on.
+    // Local vertex shading keeps the lightweight fallback readable in dim light.
     const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false });
     const mesh = new THREE.Mesh(this.geometries.get(kind), material);
-    mesh.name = `SpecialFigurine_${kind}`; mesh.castShadow = mesh.receiveShadow = false;
-    mesh.userData.specialKind = kind; return mesh;
+    mesh.castShadow = mesh.receiveShadow = false;
+    this.instances.set(mesh, null);
+    return mesh;
   }
-  release(mesh) { mesh?.removeFromParent(); mesh?.material.dispose(); }
+  createGLB(kind, source) {
+    const group = new THREE.Group();
+    group.add(source.clone(true));
+    group.traverse(object => {
+      if (object.isMesh) object.castShadow = object.receiveShadow = false;
+    });
+    const pbr = enhanceTablePBRMaterials({ THREE, props: [group], lowPower: false });
+    pbr.setEnvironment(this.environmentTexture);
+    const crystalMaterials = new Set();
+    if (kind === 'wizard') group.getObjectByName('StaffCrystal')?.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (material.name.split('.')[0] !== 'Staff_crystal' || !material.emissive) continue;
+        material.emissive.set('#4bc8f5');
+        material.emissiveIntensity = crystalIntensity;
+        crystalMaterials.add(material);
+      }
+    });
+    if (crystalMaterials.size) {
+      group.userData.crystalPhase = this.instances.size * 1.7;
+      // Three serializes enumerable userData when cloning Object3D.
+      Object.defineProperty(group.userData, 'crystalMaterials', { value: crystalMaterials });
+    }
+    this.instances.set(group, pbr);
+    return group;
+  }
+  setEnvironment(texture) {
+    if (this.disposed || this.environmentTexture === texture) return;
+    this.environmentTexture = texture;
+    for (const pbr of this.instances.values()) pbr?.setEnvironment(texture);
+  }
+  createAura(kind) {
+    if (this.disposed || !Object.hasOwn(auraColors, kind)) return null;
+    this.auraGeometry ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, toneMapped: false,
+      uniforms: {
+        accent: { value: new THREE.Color(auraColors[kind]) },
+        gold: { value: new THREE.Color('#f2d27e') },
+        opacity: { value: 0 },
+      },
+      vertexShader: auraVertexShader, fragmentShader: auraFragmentShader,
+    });
+    const aura = new THREE.Mesh(this.auraGeometry, material);
+    aura.name = `SpecialFigurineAura_${kind}`;
+    aura.position.set(0, FIGURINE_AURA_Y, auraZ);
+    aura.renderOrder = 1;
+    aura.visible = false;
+    this.auras.add(aura);
+    return aura;
+  }
+  triggerAura(aura, time) {
+    if (!this.auras.has(aura) || this.auraDisabled || this.paused) return;
+    aura.scale.setScalar(.48);
+    aura.rotation.y = 0;
+    aura.material.uniforms.opacity.value = 0;
+    aura.visible = true;
+    this.activeAuras.set(aura, { lastTime: time, elapsed: 0 });
+  }
+  get hasActiveAuras() { return this.activeAuras.size > 0; }
+  update({ time = 0, lowPower = false, reducedMotion = false, paused = false } = {}) {
+    this.auraDisabled = lowPower || reducedMotion;
+    this.paused = paused;
+    if (this.auraDisabled || !paused) {
+      for (const group of this.instances.keys()) {
+        const { crystalMaterials, crystalPhase } = group.userData;
+        if (!crystalMaterials) continue;
+        const intensity = this.auraDisabled ? crystalIntensity
+          : .68 + .34 * (.5 + .5 * Math.sin(time * .0028 + crystalPhase));
+        for (const material of crystalMaterials) material.emissiveIntensity = intensity;
+      }
+    }
+    for (const [aura, pulse] of this.activeAuras) {
+      if (!this.auraDisabled && paused) {
+        pulse.lastTime = null;
+        continue;
+      }
+      if (pulse.lastTime !== null) pulse.elapsed += Math.max(0, time - pulse.lastTime);
+      pulse.lastTime = time;
+      if (this.auraDisabled || pulse.elapsed >= FIGURINE_AURA_DURATION_MS) {
+        aura.material.uniforms.opacity.value = 0;
+        aura.visible = false;
+        this.activeAuras.delete(aura);
+        continue;
+      }
+      const age = pulse.elapsed / FIGURINE_AURA_DURATION_MS;
+      aura.scale.setScalar(.48 + .36 * (1 - (1 - age) ** 2));
+      aura.rotation.y = .45 * age;
+      aura.material.uniforms.opacity.value = THREE.MathUtils.smoothstep(age, 0, .12) * (1 - age) ** 1.8;
+    }
+  }
+  release(instance) {
+    if (!this.instances.has(instance)) return;
+    instance.removeFromParent();
+    const pbr = this.instances.get(instance);
+    if (pbr) pbr.dispose();
+    else instance.material.dispose();
+    this.instances.delete(instance);
+  }
+  releaseAura(aura) {
+    if (!this.auras.delete(aura)) return;
+    aura.removeFromParent();
+    this.activeAuras.delete(aura);
+    aura.material.dispose();
+  }
   dispose() {
-    if (this.disposed) return; this.disposed = true;
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const instance of this.instances.keys()) this.release(instance);
+    for (const aura of this.auras) this.releaseAura(aura);
     for (const geometry of this.geometries.values()) geometry.dispose();
     this.geometries.clear();
+    this.auraGeometry?.dispose();
+    this.library?.dispose();
+    this.sources.clear();
+    this.environmentTexture = null;
   }
 }

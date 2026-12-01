@@ -2,31 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
+import { crc32, inflateSync } from 'node:zlib';
 import * as THREE from 'three';
 import { frameTableCamera } from '../src/rendering/table-framing.mjs';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { TABLE_ASSETS, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
+import { FIGURINE_ASSETS, TABLE_ASSETS, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
+import { enhanceTablePBRMaterials } from '../src/rendering/wizard-environment.mjs';
+import { readWizardGLB, wizardAssetDirectory as directory } from './fixtures/wizard-glb.mjs';
 
-const directory = new URL('../public/assets/wizard-v4/', import.meta.url);
 const manifest = JSON.parse(await fs.readFile(new URL('manifest.json', directory)));
-// Geometry, materials and node hierarchy are parsed by the real GLTFLoader.
-// Texture decoding and WebGL are covered by the separate browser regression.
-const loader = new GLTFLoader();
-loader.register(parser => ({ name: 'CPU_TEXTURE_VALIDATION', loadTexture: async index => {
-  const image = parser.json.images[parser.json.textures[index].source];
-  assert.equal(image.uri, undefined); assert.equal(image.mimeType, 'image/png');
-  const bytes = new Uint8Array(await parser.getDependency('bufferView', image.bufferView));
-  assert.deepEqual([...bytes.slice(0, 8)], [137,80,78,71,13,10,26,10]);
-  return new THREE.Texture();
-} }));
-const parsed = new Map();
-for (const asset of manifest.assets) {
-  const bytes = await fs.readFile(new URL(asset.file, directory));
-  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
-  assert.equal(json.buffers.every(buffer => !buffer.uri), true);
-  assert.equal((json.images || []).every(image => !image.uri && image.bufferView !== undefined), true);
-  const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  parsed.set(asset.name, { ...(await loader.parseAsync(data, '')), bytes });
+const parsed = new Map(await Promise.all(manifest.assets.map(async ({ name }) => [name, await readWizardGLB(name)])));
+
+function assertEmbeddedPNG(png, { width, height }) {
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  let offset = 8, ended = false;
+  const imageData = [];
+  for (; offset < png.length;) {
+    const size = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const end = offset + 8 + size;
+    assert.ok(end + 4 <= png.length);
+    assert.equal(crc32(png.subarray(offset + 4, end)), png.readUInt32BE(end));
+    const chunk = png.subarray(offset + 8, end);
+    if (offset === 8) {
+      assert.equal(type, 'IHDR');
+      assert.equal(size, 13);
+      assert.equal(chunk.readUInt32BE(0), width);
+      assert.equal(chunk.readUInt32BE(4), height);
+      assert.deepEqual([...chunk.subarray(8)], [8, 2, 0, 0, 0]); // RGB8, non-interlaced
+    }
+    if (type === 'IDAT') imageData.push(chunk);
+    offset = end + 4;
+    if (type === 'IEND') {
+      assert.equal(size, 0);
+      ended = true;
+      break;
+    }
+  }
+  assert.ok(ended);
+  assert.equal(offset, png.length);
+  const pixels = inflateSync(Buffer.concat(imageData)), stride = width * 3 + 1;
+  assert.equal(pixels.length, height * stride);
+  for (let row = 0; row < height; row++) assert.ok(pixels[row * stride] <= 4);
 }
 
 function fakeTable() {
@@ -48,22 +64,106 @@ const clonedLoader = () => ({ loadAsync: async url => {
   return { scene: parsed.get(name).scene.clone(true) };
 } });
 
-test('all 16 packaged GLBs match delivered bytes and parse with real Three', async () => {
+test('all 18 v5 GLBs match the manifest, embed valid PNGs and parse without cameras or lights', async () => {
   const checksums = JSON.parse(await fs.readFile(new URL('checksums.json', directory)));
-  assert.equal(manifest.assets.length, 16); assert.equal(TABLE_ASSETS.length, 15);
+  assert.equal(manifest.version, 5);
+  assert.equal(manifest.assets.length, 18);
+  assert.equal(TABLE_ASSETS.length, 15);
+  assert.deepEqual(Object.keys(FIGURINE_ASSETS), ['wizard', 'jester']);
+  assert.deepEqual([...parsed.keys()].sort(), [...TABLE_ASSETS, ...Object.values(FIGURINE_ASSETS), 'wizard_closed_tome'].sort());
+  const files = manifest.assets.map(asset => asset.file).sort();
+  assert.deepEqual(Object.keys(checksums).sort(), files);
+  assert.deepEqual((await fs.readdir(directory)).filter(name => name.endsWith('.glb')).sort(), files);
   for (const asset of manifest.assets) {
-    const { bytes, scene } = parsed.get(asset.name);
+    const { bytes, scene, scenes, parser } = parsed.get(asset.name);
+    const { json } = parser;
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), checksums[asset.file]);
     assert.equal(bytes.length, asset.bytes);
+    assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
+    assert.equal(bytes.readUInt32LE(4), 2);
+    assert.equal(bytes.readUInt32LE(8), bytes.length);
+    assert.equal(bytes.toString('ascii', 16, 20), 'JSON');
+    const bin = 20 + bytes.readUInt32LE(12);
+    assert.equal(bytes.toString('ascii', bin + 4, bin + 8), 'BIN\0');
+    assert.equal(bin + 8 + bytes.readUInt32LE(bin), bytes.length);
+    assert.equal(json.buffers.length, 1);
+    assert.equal(json.buffers[0].uri, undefined);
+    assert.equal(json.cameras?.length ?? 0, 0);
+    assert.equal(json.extensions?.KHR_lights_punctual?.lights.length ?? 0, 0);
+    const images = json.images || [], packaged = asset.images || [];
+    assert.equal(images.length, packaged.length);
+    for (const image of images) {
+      assert.equal(image.uri, undefined);
+      assert.equal(image.mimeType, 'image/png');
+      const metadata = packaged.find(candidate => candidate.name === image.name);
+      assert.equal(metadata?.mime_type, image.mimeType);
+      const png = await parser.getDependency('bufferView', image.bufferView);
+      assertEmbeddedPNG(Buffer.from(png), metadata);
+    }
+    for (const root of scenes) root.traverse(object => assert.ok(!object.isLight && !object.isCamera));
     let triangles = 0;
     scene.traverse(object => {
-      assert.ok(!object.isLight && !object.isCamera);
       if (object.isMesh) triangles += (object.geometry.index?.count || object.geometry.attributes.position.count) / 3;
     });
     assert.equal(triangles, asset.triangles);
   }
 });
 
+test('authored Walnut and Felt retain maps, factors and original tangent geometry in either quality mode', () => {
+  const frame = parsed.get('wizard_table_carved_frame').scene.clone(true);
+  const felt = parsed.get('wizard_table_felt').scene.clone(true);
+  const surfaces = new Map();
+  for (const root of [frame, felt]) root.traverse(mesh => {
+    if (['Walnut', 'Felt_emerald'].includes(mesh.material?.name)) {
+      surfaces.set(mesh.material.name, { mesh, material: mesh.material, geometry: mesh.geometry });
+    }
+  });
+  assert.equal(surfaces.size, 2);
+  const pbr = enhanceTablePBRMaterials({ THREE, frame, felt });
+  for (const low of [false, true, false]) {
+    pbr.setLow(low);
+    for (const { mesh, material, geometry } of surfaces.values()) {
+      for (const key of ['normalMap', 'roughnessMap', 'aoMap']) {
+        assert.ok(material[key]?.isTexture);
+        assert.equal(mesh.material[key], material[key]);
+      }
+      assert.ok(geometry.attributes.tangent);
+      assert.equal(mesh.geometry, geometry);
+      assert.ok(mesh.material.normalScale.equals(material.normalScale));
+      assert.equal(mesh.material.roughness, material.roughness);
+    }
+    assert.equal(pbr.textures.feltNormal, undefined);
+    assert.equal(pbr.textures.feltRoughness, undefined);
+    assert.ok(pbr.textures.woodNormal, 'the untextured Wood_recess still uses the procedural normal');
+  }
+  pbr.dispose();
+});
+
+test('a partially authored Felt adds just the missing map and confines UV changes to its clone', () => {
+  const authored = new THREE.Texture(), geometry = new THREE.PlaneGeometry();
+  for (const missing of ['normalMap', 'roughnessMap']) {
+    const present = missing === 'normalMap' ? 'roughnessMap' : 'normalMap';
+    const material = new THREE.MeshStandardMaterial({ name: 'Felt_emerald', roughness: .68,
+      normalScale: new THREE.Vector2(.43, .51), [present]: authored });
+    const mesh = new THREE.Mesh(geometry, material);
+    const pbr = enhanceTablePBRMaterials({ THREE, felt: mesh });
+    assert.equal(Object.keys(pbr.textures).length, 1);
+    assert.equal(mesh.material[present], authored);
+    assert.equal(mesh.material[missing], Object.values(pbr.textures)[0]);
+    assert.notEqual(mesh.geometry, geometry);
+    assert.ok(mesh.geometry.attributes.uv1);
+    assert.equal(geometry.attributes.uv1, undefined);
+    if (present === 'normalMap') assert.ok(mesh.material.normalScale.equals(material.normalScale));
+    else assert.equal(mesh.material.roughness, .68);
+    pbr.setLow(true);
+    assert.equal(mesh.geometry, geometry);
+    assert.equal(mesh.material[missing], null);
+    pbr.dispose();
+    material.dispose();
+  }
+  authored.dispose();
+  geometry.dispose();
+});
 test('one pending load per URL; rejected requests can retry', async () => {
   let calls = 0;
   const library = new WizardAssetLibrary({ loadAsync: async () => { calls++; if (calls === 1) throw Error('404'); return { scene: new THREE.Group() }; } });

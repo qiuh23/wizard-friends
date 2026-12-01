@@ -36,24 +36,24 @@ test('model loader uses versioned module-relative URLs, retaining explicit custo
     assert.equal(wizardAssetURL('candle', undefined, paths, `${base}assets/immutable/table-01234567.js`), `${base}assets/immutable/candle-abcdef12.glb`);
   }
   assert.equal(wizardAssetURL('candle', '/custom/', paths), '/custom/candle.glb');
-  assert.equal(wizardAssetURL('candle'), '/assets/wizard-v4/candle.glb');
+  assert.equal(wizardAssetURL('candle'), '/assets/wizard-v5/candle.glb');
 });
 
 test('generated Cloudflare headers match only current fingerprinted files, never whole asset folders', () => {
   const path = 'assets/immutable/candle-abcdef12.glb';
-  const { headers, manifest } = cacheArtifacts([path, path, 'index.html', 'assets/wizard-v4/candle.glb']);
+  const { headers, manifest } = cacheArtifacts([path, path, 'index.html', 'assets/wizard-v5/candle.glb']);
   assert.deepEqual(JSON.parse(manifest).immutable, [`/${path}`]);
   assert.ok(headers.includes(`/${path}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
   assert.ok(headers.includes('/index.html\n  Cache-Control: no-cache'));
   for (const name of ['runtime-config', 'build-info', 'asset-cache-manifest']) assert.ok(headers.includes(`/${name}.json\n  Cache-Control: no-store`));
-  assert.doesNotMatch(headers, /\*|wizard-v4|api\//);
+  assert.doesNotMatch(headers, /\*|wizard-v5|api\//);
   for (const file of ['index-abcdef12.html', 'runtime-abcdef12.json', 'fixed.glb']) assert.throws(() => cacheArtifacts([`assets/immutable/${file}`]), /Only fingerprinted/);
   assert.throws(() => cacheArtifacts(Array.from({ length: 96 }, (_, i) => `assets/immutable/${i}-abcdef12.js`)), /100/);
 });
 
 test('manifest cannot turn HTML, dynamic configuration or unversioned files into immutable assets', () => {
   const good = '/assets/immutable/candle-abcdef12.glb';
-  const paths = [good, '/index.html', '/runtime-config.json', '/assets/wizard-v4/candle.glb', '/assets/immutable/index-abcdef12.html', '/assets/immutable/runtime-abcdef12.json', '/assets/immutable/../index-abcdef12.js'];
+  const paths = [good, '/index.html', '/runtime-config.json', '/assets/wizard-v5/candle.glb', '/assets/immutable/index-abcdef12.html', '/assets/immutable/runtime-abcdef12.json', '/assets/immutable/../index-abcdef12.js'];
   assert.deepEqual([...immutableAssetSet({ version: 1, immutable: paths })], [good]);
   assert.equal(immutableAssetSet({ version: 2, immutable: [good] }).size, 0);
   assert.equal(staticCacheHeaders('/index.html', 'page', new Set()).ETag, staticCacheHeaders('/index.html', 'page', new Set()).ETag);
@@ -67,7 +67,7 @@ test('conditional cache comparison handles weak validators, lists and wildcard',
 
 test('production Vite builds preserve unchanged URLs and change only edited asset URLs', async t => {
   const dir = await directory(t);
-  const models = join(dir, 'public/assets/wizard-v4'); await mkdir(models, { recursive: true });
+  const models = join(dir, 'public/assets/wizard-v5'); await mkdir(models, { recursive: true });
   await writeFile(join(models, 'candle.glb'), 'model a'); await writeFile(join(models, 'table.glb'), 'model b');
   await writeFile(join(dir, 'index.html'), '<script type="module" src="/main.js"></script>');
   await writeFile(join(dir, 'main.js'), 'window.assetPaths = __WIZARD_ASSET_PATHS__;');
@@ -100,6 +100,26 @@ test('production Vite builds preserve unchanged URLs and change only edited asse
   await writeFile(join(dist, table), third.get(table));
   await writeFile(join(dist, '_headers'), '/*\n  Cache-Control: public, max-age=31536000, immutable\n');
   assert.throws(() => checkAssetCache(dist, models), /headers do not match/);
+});
+
+test('the real production bundle stays within the Cloudflare header rule budget with all v5 models', async () => {
+  const edition = process.env.SITE_EDITION;
+  process.env.SITE_EDITION = 'global';
+  try {
+    const { output } = await build({ logLevel: 'silent', build: { write: false } });
+    const files = new Map(output.filter(item => item.type === 'asset').map(item => [item.fileName, item.source]));
+    const rules = files.get('_headers').match(/^\/.*$/gm);
+    const { immutable } = JSON.parse(files.get('asset-cache-manifest.json'));
+    assert.equal(rules.length, immutable.length + 5);
+    assert.ok(rules.length <= 100, `Cloudflare _headers has ${rules.length} rules`);
+    assert.equal(immutable.filter(path => path.endsWith('.glb')).length, 18);
+    for (const kind of ['wizard', 'jester']) {
+      assert.ok(rules.some(path => path.startsWith(`/assets/immutable/wizard_figurine_${kind}-`)));
+    }
+  } finally {
+    if (edition === undefined) delete process.env.SITE_EDITION;
+    else process.env.SITE_EDITION = edition;
+  }
 });
 
 test('Node serves immutable assets and real 304s while HTML, legacy files and runtime remain fresh', async t => {
