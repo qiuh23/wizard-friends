@@ -4,6 +4,47 @@ import { loadCardFace, preloadCardFaces } from '../src/card-face.js';
 import * as THREE from 'three';
 import { SpecialFigurines } from '../src/rendering/special-figurines.mjs';
 
+test('a missing card anchor hides its separate shadow until the anchor returns', async t => {
+  const previousMedia = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  t.after(() => previousMedia ? (globalThis.matchMedia = previousMedia) : delete globalThis.matchMedia);
+  const { TableScene } = await import('../src/table-scene.js');
+  const { frameTableCamera } = await import('../src/rendering/table-framing.mjs');
+  const canvas = {}, table = {}, host = { closest: () => table };
+  const canvasRect = { left: 0, top: 0, width: 900, height: 541 };
+  const card = { id: 'a', kind: 'number', suit: 'red', rank: 8 };
+  const state = { phase: 'play', trick: [{ card, player: 0 }], players: [{ id: 'p0' }], options: { deckMode: 'standard' } };
+  const sample = { poses: new Map([['a', { enter: 1, collect: 0, lift: 0, opacity: 1, scale: 1 }]]) };
+  const scene = Object.assign(Object.create(TableScene.prototype), {
+    mode: 'game', host, renderer: { domElement: canvas }, camera: new THREE.PerspectiveCamera(),
+    viewer: 'p0', state, motion: { snapshot: () => sample }, cards: new Map(),
+    scene: new THREE.Scene(), face: () => null, figurines: new SpecialFigurines(), contactShadowTexture: new THREE.Texture(),
+  });
+  frameTableCamera(scene.camera, canvasRect.width, canvasRect.height);
+  scene.updateCards(state.trick, state);
+  const group = scene.cards.get('a');
+  const { shadow } = group.userData;
+  const anchor = { x: 440, y: 250, width: 58, angle: 3, offsets: [0, 0, 0, 0] };
+  const align = cards => {
+    scene.setLayoutSnapshot({ table, host, canvas, canvasRect, viewer: 'p0', cards, trickPlayers: new Map([['a', 'p0']]) });
+    scene.alignCardSeats();
+  };
+  align(new Map([['a', anchor]]));
+  scene.drawCards();
+  assert.equal(shadow.visible, true);
+  align(new Map());
+  assert.equal(group.userData.layoutHidden, true);
+  assert.equal(group.visible, false);
+  assert.equal(shadow.visible, false);
+  scene.drawCards();
+  assert.equal(shadow.visible, false);
+  align(new Map([['a', anchor]]));
+  scene.drawCards();
+  assert.equal(group.userData.layoutHidden, false);
+  assert.equal(group.visible, true);
+  assert.equal(shadow.visible, true);
+});
+
 test('home overlays freeze the scene clock and the lobby clears sample cards on the shared renderer', async t => {
   const oldMatchMedia = globalThis.matchMedia;
   const oldDocument = globalThis.document;

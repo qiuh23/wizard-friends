@@ -1,6 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trumpPresentation, TrumpReveal, TRUMP_REVEAL_MS, trumpRevealGeometry } from '../src/trump-display.js';
+import { renderTrumpDisplay, trumpPresentation, TrumpReveal, TRUMP_REVEAL_MS, trumpRevealGeometry } from '../src/trump-display.js';
+
+test('lead suit updates preserve the trump island and the focused reveal button', t => {
+  class Element {
+    children = [];
+    dataset = {};
+    style = { setProperty() {} };
+    constructor(tag) { this.tagName = tag.toUpperCase(); }
+    setAttribute() {}
+    append(child) { child.parent = this; this.children.push(child); }
+    remove() {
+      if (document.activeElement === this || this.children.includes(document.activeElement)) {
+        document.activeElement = null;
+      }
+      this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    }
+    querySelector(selector) {
+      return this.children.find(child => `.${child.className}` === selector) ?? null;
+    }
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = { createElement: tag => new Element(tag), activeElement: null };
+  t.after(() => previous ? Object.defineProperty(globalThis, 'document', previous) : delete globalThis.document);
+  const table = new Element('section');
+  const state = { phase: 'play', trump: 'blue', reveal: { kind: 'number', suit: 'blue', rank: 9 }, trick: [] };
+  renderTrumpDisplay(table, state);
+  const root = table.querySelector('.trump-display');
+  const button = root.querySelector('.table-trump');
+  assert.equal(button.tagName, 'BUTTON');
+  document.activeElement = button;
+
+  state.trick = [{ card: { kind: 'number', suit: 'red', rank: 2 } }];
+  renderTrumpDisplay(table, state);
+  const lead = root.querySelector('.table-lead-suit');
+  assert.match(lead.innerHTML, /红/);
+  state.trick[0].card.suit = 'green';
+  renderTrumpDisplay(table, state);
+  assert.equal(root.querySelector('.table-lead-suit'), lead);
+  assert.match(lead.innerHTML, /绿/);
+  renderTrumpDisplay(table, { ...state, trick: [] });
+  assert.equal(root.querySelector('.table-lead-suit'), null);
+  assert.equal(table.querySelector('.trump-display'), root);
+  assert.equal(root.querySelector('.table-trump'), button);
+  assert.equal(document.activeElement, button);
+});
 
 test('trump display uses the actual turned card, including a wizard after its suit is chosen', () => {
   const reveal = { id: 'blue-9', kind: 'number', suit: 'blue', rank: 9 };

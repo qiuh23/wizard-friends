@@ -15,37 +15,37 @@ const declarations = (file, selector) => {
   css(file).walkRules(rule => { if (rule.selector === selector) rule.walkDecls(d => result[d.prop] = d.value); });
   return result;
 };
-const tokens = declarations('src/ui/theme.css', ':root');
+const tokens = declarations('src/styles/tokens.css', ':root');
 
 test('stage5 gameplay felt uses the same two material tokens throughout the cascade', () => {
-  let backgrounds = 0;
-  for (const file of ['style', 'cinematic', 'fullscreen', 'table-ui']) css(`src/${file}.css`).walkRules(rule => {
+  const backgrounds = new Set();
+  css('src/styles/table-stage.css').walkRules(rule => {
     if (!['.table', '.has-webgl .table', 'body[data-screen="game"] .table'].includes(rule.selector)) return;
     rule.walkDecls('background', d => {
       assert.equal(d.value, 'radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)');
-      backgrounds++;
+      backgrounds.add(rule.selector);
     });
   });
-  assert.equal(backgrounds, 7);
+  assert.deepEqual(backgrounds, new Set(['.table', '.has-webgl .table', 'body[data-screen="game"] .table']));
 });
 
 test('fallback props and passive gold glow exist at desktop and mobile sizes, but not with WebGL', () => {
   const selector = 'body[data-screen="game"]:not(.has-webgl) .table-props';
   let found = false;
-  css('src/round-summary.css').walkRules(rule => {
+  css('src/styles/table-stage.css').walkRules(rule => {
     if (rule.selector !== selector) return;
     assert.equal(rule.parent.type, 'root'); found = true;
   });
   assert(found);
-  assert.equal(declarations('src/round-summary.css', '.table-props').display, 'none');
-  assert.equal(declarations('src/round-summary.css', selector)['pointer-events'], 'none');
-  const pool = declarations('src/round-summary.css', selector + ' :is(.prop-candle,.prop-book,.prop-orb)::after');
+  assert.equal(declarations('src/styles/table-stage.css', '.table-props').display, 'none');
+  assert.equal(declarations('src/styles/table-stage.css', selector)['pointer-events'], 'none');
+  const pool = declarations('src/styles/table-stage.css', selector + ' :is(.prop-candle,.prop-book,.prop-orb)::after');
   assert.equal(pool['pointer-events'], 'none');
   assert.equal(pool['z-index'], '-1');
   assert.match(pool.background, /radial-gradient.*var\(--gold\) 24%/);
   assert.equal(pool['box-shadow'], 'var(--glow-candle)');
   assert.match(tokens['--glow-candle'], /var\(--gold\)/);
-  assert.equal(declarations('src/table-clarity.css', 'body[data-screen="game"] .table-props').opacity, '.8');
+  assert.equal(declarations('src/styles/table-stage.css', 'body[data-screen="game"] .table-props').opacity, '.8');
 });
 
 class Element {
@@ -166,11 +166,11 @@ test('trump and card marks mirror the approved suit palette', () => {
 test('HUD capsules, played owner dots and winner badges use distinct shared tokens', () => {
   const screen = 'body[data-screen="game"]';
   const played = screen + '[data-table-layout] .table .played-cards .played';
-  const owner = declarations('src/table-play.css', played + ' > small');
-  const dot = declarations('src/table-play.css', played + ' > small::before');
-  const winner = declarations('src/table-play.css', played + '.winner .played-state');
-  const seat = declarations('src/table-clarity.css', screen + ' .table .player .seat-plate');
-  const lead = declarations('src/trump-display.css', screen + ' .table .trump-display .table-lead-suit');
+  const owner = declarations('src/styles/table-stage.css', played + ' > small');
+  const dot = declarations('src/styles/table-stage.css', played + ' > small::before');
+  const winner = declarations('src/styles/table-stage.css', played + '.winner .played-state');
+  const seat = declarations('src/styles/table-stage.css', screen + ' .table .player .seat-plate');
+  const lead = declarations('src/styles/table-stage.css', screen + ' .table .trump-display .table-lead-suit');
   for (const capsule of [seat, lead]) assert.equal(capsule.background, 'var(--ui-hud-surface)');
   assert.equal(owner.background, 'var(--ui-hud-chip)');
   assert.equal(owner['border-radius'], 'var(--radius-pill)');
@@ -183,13 +183,13 @@ test('HUD capsules, played owner dots and winner badges use distinct shared toke
   assert.equal(winner.border, '1px solid var(--gold)');
   assert.equal(winner.color, 'var(--gold-bright)');
   assert.equal(winner['box-shadow'], 'var(--effect-played-winner-badge)');
-  assert.equal(declarations('src/table-play.css', played + '.winner .played-state::before').content, "'◆'");
-  assert.equal(declarations('src/round-summary.css', 'body[data-phase="finished"] .played-cards').opacity, undefined);
+  assert.equal(declarations('src/styles/table-stage.css', played + '.winner .played-state::before').content, "'◆'");
+  assert.equal(declarations('src/styles/table-stage.css', 'body[data-phase="finished"] .played-cards').opacity, undefined);
 });
 
 test('trump badge and reveal label combine the requested surface, elevation and suit halo', () => {
   for (const selector of ['body[data-screen="game"] .table .trump-display .table-trump', '.trump-reveal-label']) {
-    const style = declarations('src/trump-display.css', selector);
+    const style = declarations('src/styles/table-stage.css', selector);
     assert.equal(style.background, 'var(--ui-surface)');
     assert.equal(style.color, 'var(--trump-aura-color)');
     assert.equal(style['box-shadow'], 'var(--effect-trump-halo)');
@@ -232,10 +232,10 @@ test('round outcomes get subtle hit/miss hooks while tricks and spectators remai
   assert.match(render(model('trickEnd')), /class="table-result"/);
   assert.match(render({ ...model(), me: 'spectator', spectating: true }), /class="table-result"/);
   for (const [selector, color] of [['body[data-screen="game"] .table-result:is(.result-hit,.result-miss)', '--score-plus'], ['body[data-screen="game"] .table-result.result-miss', '--score-minus']]) {
-    const style = declarations('src/immersive-table.css', selector);
+    const style = declarations('src/styles/hand-actions.css', selector);
     assert.equal(style.background, `color-mix(in srgb, var(${color}) 10%, transparent)`);
   }
-  assert.equal(declarations('src/immersive-table.css', 'body[data-screen="game"] .table-result:is(.result-hit,.result-miss)')['border-left'], '3px solid var(--score-plus)');
+  assert.equal(declarations('src/styles/hand-actions.css', 'body[data-screen="game"] .table-result:is(.result-hit,.result-miss)')['border-left'], '3px solid var(--score-plus)');
 });
 
 test('final ranking highlights every tied winner without changing ranks, totals, labels or actions', () => {
@@ -293,20 +293,20 @@ test('production settlement waits for the authority to open continuation confirm
 });
 
 test('results use 40px rows, quiet stripes, muted non-winner ranks and tokenized signed scores', () => {
-  assert.equal(declarations('src/immersive-table.css', 'body[data-screen="game"] .final-results :is(th,td)').height, '40px');
-  assert.equal(declarations('src/immersive-table.css', '.final-results tbody tr:nth-child(even)').background, 'var(--score-stripe)');
+  assert.equal(declarations('src/styles/hand-actions.css', 'body[data-screen="game"] .final-results :is(th,td)').height, '40px');
+  assert.equal(declarations('src/styles/hand-actions.css', '.final-results tbody tr:nth-child(even)').background, 'var(--score-stripe)');
   assert.equal(tokens['--score-stripe'], 'rgba(255, 255, 255, .03)');
-  assert.equal(declarations('src/immersive-table.css', '.final-results .final-rank').color, 'var(--ui-text-muted)');
-  const first = declarations('src/immersive-table.css', '.final-results .final-rank-first');
+  assert.equal(declarations('src/styles/hand-actions.css', '.final-results .final-rank').color, 'var(--ui-text-muted)');
+  const first = declarations('src/styles/hand-actions.css', '.final-results .final-rank-first');
   assert.equal(first.color, 'var(--gold)'); assert.match(first.font, /var\(--font-size-24\).*var\(--font-display\)/);
   assert.equal(tokens['--score-plus'], '#7ccba0'); assert.equal(tokens['--score-minus'], '#e08272');
 });
 
 test('home primary has a physical gold edge and secondaries use the shared control surface', () => {
-  const primary = declarations('src/home-menu.css', '.menu-options .menu-primary');
+  const primary = declarations('src/styles/entry-lobby.css', '.menu-options .menu-primary');
   assert.equal(primary.background, 'var(--gold)'); assert.equal(primary.color, 'var(--gold-ink)');
   assert.equal(tokens['--gold-edge'], '#8a6d3b');
   assert.equal(tokens['--effect-home-menu-menu-options-menu-primary-19'], '0 3px 0 var(--gold-edge)');
-  assert.equal(declarations('src/home-menu.css', '.menu-options .menu-tile').background, 'var(--ui-control)');
-  assert.equal(declarations('src/home-menu.css', '.menu-options .menu-primary:disabled')['box-shadow'], 'none');
+  assert.equal(declarations('src/styles/entry-lobby.css', '.menu-options .menu-tile').background, 'var(--ui-control)');
+  assert.equal(declarations('src/styles/entry-lobby.css', '.menu-options .menu-primary:disabled')['box-shadow'], 'none');
 });

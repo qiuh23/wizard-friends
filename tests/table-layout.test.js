@@ -1,7 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { updateTableLayout } from '../src/table-layout-dom.js';
-import { openCardSlot, playedCardSlots, playedCardLink, tableLayoutMode, stripCardSlots, compactCardSlots, shortSeatName, tablePlaySlots, adaptiveTablePlaySlots, fallbackTablePlaySlots, availableTableRegions, tableLayoutFits } from '../src/table-layout.js';
+import { openCardSlot, playedCardSlots, playedCardLink, tableLayoutMode, stripCardSlots, compactCardSlots, shortSeatName, tablePlaySlots, playedCardFootprint, adaptiveTablePlaySlots, fallbackTablePlaySlots, availableTableRegions, tableLayoutFits, computeTableZones, tableOverlayReserve, tableRect } from '../src/table-layout.js';
+
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+test('four zones remain disjoint inside safe bounds and the visual viewport', () => {
+  const input = {
+    left: 12, top: 20, width: 390, height: 800, phase: 'play', handExpanded: true,
+    safeArea: { left: 8, right: 10, top: 10, bottom: 14 }, headerBottom: 104,
+    feltBounds: tableRect(26, 92, 380, 710), actionRect: tableRect(182, 615, 380, 660),
+    handRect: tableRect(22, 542, 380, 774),
+  };
+  const normal = computeTableZones(input);
+  const visualViewport = { width: 370, height: 670, offsetLeft: 22, offsetTop: 32 };
+  const keyboard = computeTableZones({ ...input, visualViewport });
+  assert.equal(keyboard.keyboardInset, 118);
+  assert.ok(keyboard.overlayBottom >= keyboard.keyboardInset);
+  assert.ok(keyboard.maxOverlayHeight < normal.maxOverlayHeight);
+  for (const layout of [normal, keyboard]) {
+    const { headerRect, stageRect, actionRect, handRect } = layout;
+    const rects = [headerRect, stageRect, actionRect, handRect];
+    for (const [index, rect] of rects.entries()) {
+      assert.ok(rect.width > 0 && rect.height > 0);
+      assert.ok(rect.left >= 20 && rect.right <= 392);
+      assert.ok(rect.top >= 30 && rect.bottom <= 806 - layout.keyboardInset);
+      for (const other of rects.slice(index + 1)) assert.ok(!overlaps(rect, other));
+    }
+    assert.ok(stageRect.top >= headerRect.bottom);
+    assert.ok(stageRect.bottom <= Math.min(actionRect.top, handRect.top, input.feltBounds.bottom));
+    assert.equal(stageRect.left, input.feltBounds.left);
+    assert.equal(stageRect.right, input.feltBounds.right);
+  }
+});
+
+test('spectator banner and public activity are explicit obstacles without reserving a private hand', () => {
+  const spectatorBannerRect = tableRect(0, 596, 390, 640);
+  const spectatorActivityRect = tableRect(16, 488, 374, 592);
+  const obstacle = tableRect(0, 130, 48, 160);
+  const zones = computeTableZones({
+    width: 390, height: 640, phase: 'play', spectating: true, handExpanded: true,
+    spectatorBannerRect, spectatorActivityRect, obstacles: [obstacle],
+    docks: [spectatorActivityRect, tableRect(0, 0, 0, 0)],
+  });
+  assert.equal(zones.handRect.height, 0);
+  assert.deepEqual(zones.stageObstacles, [obstacle, spectatorActivityRect, spectatorBannerRect]);
+  assert.ok(zones.stageRect.bottom <= spectatorActivityRect.top);
+});
+
+test('mobile popovers leave 22 pixels above the protected status dock', () => {
+  const ownStatusRect = tableRect(10, 660, 106, 702);
+  const zones = computeTableZones({
+    width: 390, height: 844, phase: 'play', ownStatusRect, handRect: tableRect(0, 710, 390, 844),
+  });
+  assert.equal(844 - zones.overlayBottom, ownStatusRect.top - 22);
+});
 
 test('central trick reserves readable, nonoverlapping destinations for every supported seat before any play', () => {
   for (const [width,height,strip,preferred,minimum] of [[1440,900,false,112,100],[390,844,false,86,74],[360,640,false,80,56],[844,390,true,86,62],[568,320,true,62,44]]) {
@@ -297,4 +350,171 @@ test('the DOM fallback writes shared card anchors and absolute owner labels for 
   });
   assert.equal(new Set(positions).size, 6);
   assert.deepEqual(labels.map(label => label.textContent), ['1 青山', '2 飞马', '3 你', '4 星河', '5 冬青', '6 白鹿']);
+});
+
+test('the DOM preserves ring ownership, measures empty spectator activity, and keeps geometry continuous across mode changes', t => {
+  let wrote = false, nodeReads = new Map();
+  const node = (bounds, { dataset = {}, children = {}, classes = [], textContent = '' } = {}) => {
+    const properties = new Map();
+    const element = {
+      dataset, textContent, classList: { contains: name => classes.includes(name) },
+      querySelector: selector => children[selector] ?? null,
+      getBoundingClientRect() {
+        assert.ok(!wrote, 'geometry must be read before the first layout write');
+        const count = (nodeReads.get(element) ?? 0) + 1;
+        nodeReads.set(element, count);
+        assert.equal(count, 1, 'each element is measured only once');
+        return bounds;
+      },
+      style: { getPropertyValue: name => properties.get(name), setProperty(name, value) { wrote = true; properties.set(name, value); } },
+    };
+    return element;
+  };
+  const install = (name, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
+  };
+  install('window', {});
+  install('document', {});
+  install('getComputedStyle', () => {
+    assert.ok(!wrote, 'computed style must be read before writing');
+    return {};
+  });
+
+  function render(width, height, spectating = false, count = 6) {
+    wrote = false;
+    nodeReads = new Map();
+    const players = Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `牌友${i}` }));
+    const bounds = tableRect(0, 0, width, height);
+    const table = node(bounds);
+    const body = node(bounds);
+    const seats = players.filter((_, i) => i > 0 || spectating).map(({ id }) => node(tableRect(20, 80, 80, 134), { dataset: { player: id } }));
+    const cards = players.map(({ id }, i) => node(null, {
+      dataset: { cardId: `c${i}`, player: id },
+      children: { '.card': node(null), '.played-name': {} },
+      classes: i === 1 ? ['winner'] : [],
+    }));
+    table.querySelectorAll = selector => selector === '.played' ? cards : [];
+    const played = node(null, { children: { '.played-links': { getAttribute: () => null, setAttribute() { wrote = true; } } } });
+    const spectatorBanner = node(tableRect(0, height - 38, width, height), { textContent: '观战中' });
+    const activityBounds = tableRect(16, height - 155, width - 16, height - 44);
+    const spectatorActivity = node(activityBounds, { children: { ol: { textContent: '' } } });
+    const hand = node(tableRect(10, height - 130, width - 10, height - 20));
+    Object.assign(document, {
+      body,
+      querySelector: selector => ({
+        '.table': table, '.played-cards': played,
+        '.spectator-banner': spectating ? spectatorBanner : null, '.spectator-activity': spectating ? spectatorActivity : null,
+        '.hand-section': spectating ? null : hand,
+      })[selector] ?? null,
+      querySelectorAll: selector => selector === '.opponents [data-player]' ? seats : [],
+    });
+    Object.assign(window, { innerWidth: width, innerHeight: height });
+    let snapshot;
+    const options = {
+      state: { phase: 'play', round: 3, completedTricks: 2, players, trick: cards }, me: spectating ? null : 'p0', spectating,
+      tableMotion: { setEmphasisScale() {} }, onLayoutSnapshot: value => { snapshot = value; },
+      playOrigins: new Map([['c0', { x: .5, y: .9 }]]),
+    };
+    assert.equal(updateTableLayout(options), true);
+    for (const [id, anchor] of snapshot.cards) {
+      assert.equal(anchor.x, anchor.slot.x);
+      assert.equal(anchor.y, anchor.slot.rect.top + 4 + snapshot.layout.width * .67);
+      assert.equal(anchor.height, snapshot.layout.width * 1.5);
+      assert.equal(anchor.node.style.getPropertyValue('--winner-dx'), `${anchor.offsets[2]}px`);
+      if (id === 'c0') assert.equal(anchor.offsets[0], .5 * width - anchor.x);
+    }
+    assert.equal(body.style.getPropertyValue('--zone-stage-bottom'), `${snapshot.zones.stageRect.bottom}px`);
+    assert.equal(cards.some(card => nodeReads.has(card)), false);
+    if (spectating) {
+      assert.equal(nodeReads.get(spectatorBanner), 1);
+      assert.equal(nodeReads.get(spectatorActivity), 1);
+      assert.deepEqual(snapshot.zones.stageObstacles, [tableRect(0, height - 38, width, height), activityBounds]);
+    }
+    wrote = false;
+    nodeReads = new Map();
+    assert.equal(updateTableLayout(options), true, 'the next read acknowledges the new CSS mode');
+    wrote = false;
+    nodeReads = new Map();
+    assert.equal(updateTableLayout(options), false);
+    assert.equal(wrote, false);
+    return snapshot;
+  }
+
+  for (const [width, height, mode] of [[900, 540, 'strip'], [390, 700, 'portrait-grid']]) {
+    const before = render(width, height), after = render(width, height + 1);
+    assert.equal(before.zones.mode, mode);
+    assert.equal(after.zones.mode, 'ring');
+    assert.ok(Math.abs(tableOverlayReserve(width, height + 1) - tableOverlayReserve(width, height)) < 2);
+    assert.ok(Math.abs(after.zones.stageRect.height - before.zones.stageRect.height) < 4);
+    assert.ok(Math.abs(after.layout.width - before.layout.width) < 4);
+    assert.equal(after.cards.size, 6);
+    for (const [id, a] of before.layout.slots) {
+      const b = after.layout.slots.get(id);
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 8);
+    }
+    for (const [id, a] of before.seats) {
+      const b = after.seats.get(id);
+      assert.ok(Math.abs(a.width - b.width) < 2);
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 8);
+    }
+  }
+  const ring = render(850, 650, false, 3);
+  assert.equal(ring.zones.mode, 'ring');
+  const { layout } = ring;
+  const [viewer, left, right] = [...layout.slots.values()];
+  assert.equal(viewer.x, 425);
+  assert.ok(left.x < viewer.x && viewer.x < right.x);
+  assert.ok(left.y < viewer.y && right.y < viewer.y);
+  const { slotWidth, slotHeight } = playedCardFootprint(layout.width);
+  assert.equal(layout.slotWidth, slotWidth);
+  assert.equal(layout.slotHeight, slotHeight);
+  assert.equal(viewer.rect.right - viewer.rect.left, slotWidth);
+  assert.equal(viewer.rect.bottom - viewer.rect.top, slotHeight);
+  const spectator = render(390, 640, true);
+  assert.equal(spectator.cards.size, 6);
+  assert.equal(spectator.seats.size, 6);
+  for (const rect of [...spectator.seats.values()].map(seat => seat.rect).concat([...spectator.layout.slots.values()].map(slot => slot.rect))) {
+    for (const obstacle of spectator.zones.stageObstacles) assert.ok(!overlaps(rect, obstacle));
+  }
+});
+
+test('physical cards consume current snapshot geometry without accessing the played DOM or canvas bounds', async t => {
+  const media = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  globalThis.matchMedia = () => ({ matches: false });
+  t.after(() => media ? Object.defineProperty(globalThis, 'matchMedia', media) : delete globalThis.matchMedia);
+  const { TableScene } = await import('../src/table-scene.js');
+  const { frameTableCamera } = await import('../src/rendering/table-framing.mjs');
+  const THREE = await import('three');
+  const width = 900, height = 541, left = 8, top = 4;
+  const camera = new THREE.PerspectiveCamera();
+  frameTableCamera(camera, width, height);
+  const canvasRect = { left, top, width, height };
+  let domReads = 0;
+  const table = { querySelector() { domReads++; return null; } };
+  const canvas = { getBoundingClientRect() { domReads++; return canvasRect; } };
+  const host = { closest: () => table };
+  const group = new THREE.Group();
+  group.userData = { player: 0, target: new THREE.Vector3() };
+  const scene = {
+    renderer: { domElement: canvas }, host, camera, viewer: 'p0',
+    state: { players: [{ id: 'p0' }] }, cards: new Map([['card', group]]),
+  };
+  const anchor = { x: 440, y: 250, width: 58, angle: 3, offsets: [-20, 30, 42, -28] };
+  TableScene.prototype.setLayoutSnapshot.call(scene, {
+    canvas, canvasRect, host, table, viewer: 'p0',
+    cards: new Map([['card', anchor]]), trickPlayers: new Map([['card', 'p0']]),
+  });
+  TableScene.prototype.alignCardSeats.call(scene);
+  assert.equal(domReads, 0);
+  assert.equal(group.userData.rotation, THREE.MathUtils.degToRad(3));
+  for (const [point, dx, dy] of [[group.userData.from, -20, 30], [group.userData.collectTo, 42, -28]]) {
+    const projected = point.clone().project(camera);
+    assert.ok(Math.abs(left + (projected.x + 1) * width / 2 - anchor.x - dx) < .01);
+    assert.ok(Math.abs(top + (1 - projected.y) * height / 2 - anchor.y - dy) < .01);
+  }
+  scene.viewer = 'p1';
+  TableScene.prototype.alignCardSeats.call(scene);
+  assert.equal(domReads, 2, 'a stale snapshot falls back to the live canvas and played DOM');
 });

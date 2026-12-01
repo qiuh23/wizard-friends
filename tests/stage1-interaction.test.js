@@ -44,7 +44,7 @@ test('clipboard copies the public prefixed code and the controller reports a thr
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(source, /copyShareValue\(publicRoomCode\(room\), \{name:'房间码'[^\n]+notify\('已复制房间码'\)/);
   const notice = {}, context = {
-    $:key=>key==='#notice'?notice:null, clearTimeout(){}, noticeTimer:null, status:'',
+    updateUIDraft({status}) { notice.textContent = status; }, clearTimeout(){}, noticeTimer:null, status:'',
     setTimeout(fn,ms) { context.clear = fn; assert.equal(ms,3000); },
   };
   runInNewContext(source.slice(source.indexOf('function notify('),source.indexOf('function showHoveredCard(')),context);

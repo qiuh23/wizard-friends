@@ -1,37 +1,40 @@
 [
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(ellipse at 50% 65%,#283a31,#171b1b)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": ".table"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".has-webgl .table",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(#141215,#181619)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": ".has-webgl .table"
   },
   {
-    "file": "src/fullscreen.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(ellipse at center, #283831, #141719 85%)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": "body[data-screen=\"game\"] .table"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "border",
     "nth": 0,
     "value": "3px solid #7f573e",
@@ -40,8 +43,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "border-left",
     "nth": 0,
     "value": "8px solid #402127",
@@ -50,8 +53,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(100deg,#622c37,#291c27)",
@@ -60,8 +63,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "color",
     "nth": 0,
     "value": "#c4a66e",
@@ -70,8 +73,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "box-shadow",
     "nth": 0,
     "value": "3px 5px 7px #0007",
@@ -80,8 +83,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-orb",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-orb",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(circle at 30% 25%,#b5e7df,#54838b 45%,#203b4c 80%)",
@@ -90,8 +93,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-orb",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-orb",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 11px 0 -3px #997c45,0 0 14px #7ad1cf44",
@@ -100,8 +103,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "border",
     "nth": 0,
     "value": "3px double #b49c62",
@@ -110,8 +113,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "background",
     "nth": 0,
     "value": "repeating-linear-gradient(45deg,#213c3b 0 6px,#294a47 6px 12px)",
@@ -120,8 +123,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "box-shadow",
     "nth": 0,
     "value": "2px 2px 0 #d0c09a,4px 4px 0 #29413b,5px 6px 0 #c1ae88",
@@ -130,8 +133,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "border",
     "nth": 0,
     "value": "2px solid #d3b96a",
@@ -140,8 +143,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "background",
     "nth": 0,
     "value": "#987437",
@@ -150,8 +153,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "box-shadow",
     "nth": 0,
     "value": "-7px 4px 0 #b28a48,-2px 8px 0 #73572d",
@@ -160,8 +163,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(90deg,#8a7552,#ead9a9,#a2926f)",
@@ -170,8 +173,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 7px 0 3px #9a7a40",
@@ -180,8 +183,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle:before",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle:before",
     "property": "background",
     "nth": 0,
     "value": "#ffdda1",
@@ -190,8 +193,8 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle:before",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle:before",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 15px 8px #e9a45a30",
@@ -201,43 +204,47 @@
     "stage5Reason": "Existing CSS fallback props now also serve desktop; only candle glow adopts the requested gold."
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(ellipse,#254d49,#183933 80%)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": ".table"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(ellipse at 50% 40%,#183d32,#08231c 78%)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": "body[data-screen=\"game\"] .table"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
-    "nth": 1,
+    "nth": 0,
     "value": "radial-gradient(ellipse at center,#173f32,#09261c)",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": "body[data-screen=\"game\"] .table"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
-    "nth": 2,
+    "nth": 0,
     "value": "radial-gradient(ellipse at center,#173d30,var(--table-felt))",
     "reason": "gradient/image",
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
-    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient."
+    "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
+    "stage5Context": "body[data-screen=\"game\"] .table"
   }
 ]

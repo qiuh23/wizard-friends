@@ -214,7 +214,7 @@
       "outlineOffset": "3px"
     },
     "source": {
-      "path": "src/ui/theme.css"
+      "path": "src/styles/tokens.css"
     },
     "frontmatter": {
       "name": "巫师牌 · 暗夜书房 · 铜金秘仪",

@@ -428,5 +428,24 @@
 ## 2026-12-01 · 阶段 3 围桌沙龙、计分册和手机聊天
 
 - 已实施的用户要求。大厅在 1025px 起同屏展示席位与玩法，小屏保留页签。规则芯片保留原生 radio 语义。海外加入弹窗内联补填昵称并保留房间码，国内端继续使用固定昵称且无聊天入口。
-- 排行榜、React 终局榜单和旧渲染工具共用竞争排名。终局回看在共享牌面采样中静态显示最后一墩，下面的收牌时钟继续运行。沿用 `renderEpoch`，头像定位时将计分册滚到顶部，已打开的计分册跨挂载保留滚动和焦点。
+- 排行榜、React 终局榜单和旧渲染工具共用竞争排名。终局回看在共享牌面采样中静态显示最后一墩，下面的收牌时钟继续运行。头像定位时将计分册滚到顶部。阶段 3 的计分册跨挂载恢复方式已由 [阶段 4 React 生命周期](#stage4-react-lifecycle) 取代。
 - 手机聊天保留出牌和决定区。非矮横屏的窄视口共用固定定位和底部操作净空，矮横屏用相交控件的实际边界限高。软键盘模式保留回桌提醒，叫墩时聚焦当前可见页。验证见 [阶段 3 记录](HISTORY.md#stage3-ui-overhaul-validation)。
+
+<a id="stage4-react-lifecycle"></a>
+## 2026-12-01 · 阶段 4 工作流 1 React 生命周期
+
+- 按用户要求，React 根只挂载一次。`.page` 只在首页、大厅和牌桌之间切换时更换，同屏通过外部 store 同步更新。表单和交互由 React 绑定，保留模态开关、页签切换和头像跳转的显式聚焦。
+- 场景、连线、音乐、聊天、改名及房间列表通过稳定容器保留。牌桌布局适配器继续计算座位和落牌坐标，React 不写这两组 CSS 变量。叫墩分页控制在组件 effect 中安装和清理。
+
+<a id="stage4-layout-contract"></a>
+## 2026-12-02 · 阶段 4 工作流 2 四区单一空间契约与 2D/3D 解耦
+
+- `computeTableZones()` 作为单一真源，按视口安全区、`visualViewport` 键盘收缩、阶段与观战面板（`.spectator-banner` 及可见 `.spectator-activity` 含空态）一次性输出互斥的 `headerRect`、`stageRect`、`actionRect`、`handRect` 及浮层净空。
+- 540/541px 与 700/701px 边界改由连续平滑插值驱动牌槽与手牌扇形；宽桌围桌模式优先以牌桌中心方向环解算（扩大纵向步幅搜索）并在兜底网格中按牌宽与中心距择优，防止牌组偏离中央符文环；主牌徽章采用离散并排/下叠策略避免过渡高度穿插。
+- `updateTableLayout()` 单次读后单次写并产出 `TableLayoutSnapshot`，供 `TableScene.alignCardSeats()` 与 `drawHTMLCards()` 共用，消除 DOM 写后回读重排，保留 `TableMotion` 统一表现时钟。
+
+<a id="stage4-css-consolidation"></a>
+## 2026-12-02 · 阶段 4 工作流 3 样式表归属
+
+- 按用户要求，`src/main.js` 依次导入 `tokens.css`、`base.css`、`entry-lobby.css`、`table-stage.css`、`hand-actions.css` 和 `overlays.css`。规则保留顶层选择器，沿用已有的 PostCSS 设计系统检查。
+- 主题 token、动效偏好下的时长和字体定义保留原值。跨首页、大厅和对局共用的布局变量归 `base.css`。删除不可达选择器或覆盖定局的声明后，仍在 artwork fixture 保存其核准值。实现与验证见 [工作流 3 记录](HISTORY.md#stage4-css-consolidation-validation)。

@@ -746,3 +746,21 @@
 - 完成独立盲审（Astra）并修复全部 8 项硬缺陷：收牌后「查看终局牌面」在 HTML/WebGL 双渲染器静态展示最后一墩、`≤850px` 含 `800×600` 全方向聊天视口固定定位与避让、横屏叫墩翻页后回桌聚焦可见页按钮/操作区、加入房间在 `ready` 与首份 `state` 间保持提交锁、单色快速局 5–6 人人数上限优先校验、头像切换计分册回顶并跨 `renderEpoch` 保留焦点与滚动位置、精简规则微文案并展示非房主/断线/暂停可见只读原因、以及桌面冒烟脚本适配宽屏双栏大厅。
 - 已在真实 Chromium（无头 WebGL 渲染，0 控制台/页面报错）完成 `global` 与 `cn` 双版多断点（`1440×900`、`768×1024`、`390×844`、`844×390`、`800×600`）实机交互与截图验收，并据实机截图完成 5 项精修并复拍确认：为 `#join-form` 添加 `noValidate` 消除原生英文气泡、`800×600` 聊天面板防输入框裁切、拉满首页恢复卡单条宽度、提升计分册层级压过终局卡且关闭键右上对齐、为终局卡补齐 `flex-wrap: nowrap` 彻底修复 `844×390` 矮横屏底栏溢出并验证点击「查看终局牌面」完整呈现已收牌终局 6 张牌面。
 - 宿主机最终门禁校验：`npm run check`、`TMPDIR=/private/tmp npm test`（559/559 全部通过，0 失败）、`SITE_EDITION=global npm run build` 与 `SITE_EDITION=cn npm run build`（各 76 条 immutable 资产 / 18 个模型）均全绿通过。
+
+## 2026-12-01 · 阶段 4 工作流 1 同屏更新
+
+- 完成 [React 生命周期迁移](DECISIONS.md#stage4-react-lifecycle)，并用实际 React DOM 回归覆盖同屏页面、昵称输入、玩法 radio、计分册、场景容器及牌面连线身份。
+- Node 24 语法及类型检查通过。完整测试中 536/560 通过，23 项服务器集成测试因沙箱禁止监听 `127.0.0.1` 报 `EPERM`，1 项子服务器启动超时。844×390 的捆绑无头 Chromium 验证了构建后应用的昵称输入、加入弹窗关闭焦点、radio 键盘焦点、音乐按钮和牌桌容器在更新时的身份。
+
+<a id="stage4-css-consolidation-validation"></a>
+## 2026-12-02 · 阶段 4 工作流 3 样式表归并
+
+- 将 29 份旧样式表归并到 `src/styles/` 的 6 个文件。删除失效选择器和被覆盖的声明，归档其核准的 artwork 值。生产 CSS 从 299.17 kB 降到 252.92 kB，保留 4 个用于减少动态效果、暂停动画和隐藏控件的 `!important`。归属见 [工作流 3 决策](DECISIONS.md#stage4-css-consolidation)。
+- 使用 Node 24.22.3 通过语法和类型检查及指定测试（89/89）。显式配置 `SITE_EDITION=cn` 和 `SITE_EDITION=global` 后均通过构建及静态资产校验。
+- 用捆绑的无头 Chromium 对照旧样式与新样式，在指定的 9 个视口中采样 567 个界面状态，覆盖 2D 回退、软件 WebGL、规则和加入弹窗、计分册、聊天、先见之明、上一墩、观战、暂停和结算。可见元素的样式与布局一致。另在 320×568、900×541、1440×900 对照了构建产物中的 CSS。
+
+## 2026-12-02 · 阶段 4 完整验收与视觉精修
+
+- 完成 `gpt-6.2-astra` 独立只读盲审，修复全部 6 项 P1 缺陷（宽桌围桌优先方向环、房主快速连续切规则草稿按序确认、540/541px 手牌扇形连续插值、`.trump-display` 领出花色变更就地更新保焦点、空态 `.spectator-activity` 纳入避让、3D 卡牌失去锚点同步隐藏阴影），并补齐移动端浮层 22px 净空与 `scripts/layout-review.mjs` / `scripts/react-migration-review.mjs` 阶段 1–4 契约同步。
+- 实机多断点截图复核并完成 4 项精修：扩大 `tablePlaySlots` 纵向搜索步幅并在 `adaptiveTablePlaySlots` 等宽时优先桌面中心（彻底修复宽桌牌组左偏与 1440×900 3D 牌面偏小）、消除 `900×540/541` 顶栏轮次条与主牌徽章斜向穿插、竖屏 `trickEnd` 移位 `上墩` 避让头像且打开聊天时降层避免拦截 `#close-chat`、桌面端己方得分气泡右移避让 `上墩`。架构决策见 [阶段 4 决策](DECISIONS.md#stage4-layout-contract)。
+- 宿主机最终全套门禁全部通过：`npm run check`、`TMPDIR=/private/tmp npm test`（571/571，0 失败）、`SITE_EDITION=global npm run build` 与 `SITE_EDITION=cn npm run build`（CSS 生产包 252.92 kB，含 76 条 immutable 资产 / 18 个模型）、`npm run test:layout`（17/17，0 报错）、`global` 与 `cn` 双版 `npm run test:migration`（各 12 组夹具 + 3 人 5 轮联机含观战/复赛/解散，0 报错），以及双版多轮实测（连续 3 轮叫墩与 4 次出牌 `.page`/`#scene-host`/`canvas` 零重挂载、DOM 监听器净增长为 0）和全 7 断点（`320×568`、`390×844`、`768×1024`、`844×390`、`900×540/541`、`1440×900`）2D/3D 零溢出零重叠验收。

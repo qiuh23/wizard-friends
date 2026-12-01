@@ -128,12 +128,16 @@ export class BackgroundMusic {
     }
   }
   mount(target) {
-    this.button = document.createElement('button');
-    this.button.id = 'music-toggle'; this.button.className = 'text-button';
-    this.button.type = 'button';
-    this.button.onclick = () => {
-      this.enabled = this.failed ? true : !this.enabled; this.persist(); this.sync(); this.update();
-    };
-    target?.append(this.button); this.update();
+    if (!target) return;
+    if (!this.button) {
+      this.button = document.createElement('button');
+      this.button.id = 'music-toggle'; this.button.className = 'text-button';
+      this.button.type = 'button';
+      this.button.onclick = () => {
+        this.enabled = this.failed ? true : !this.enabled; this.persist(); this.sync(); this.update();
+      };
+      this.update();
+    }
+    if (this.button.parentElement !== target) target.append(this.button);
   }
 }

@@ -1,5 +1,5 @@
-// Resolve panels and triggers for each event: table renders replace controls,
-// while chat keeps its DOM and input focus.
+// Resolve panels and triggers for each event because the current screen or
+// action phase determines which controls are mounted.
 export function containsEvent(event, nodes) {
   const path = event.composedPath?.() || [];
   return nodes.some(node => node && (path.includes(node) || node.contains?.(event.target)));

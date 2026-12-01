@@ -36,20 +36,32 @@ export function renderTrumpDisplay(table, state) {
   const display = trumpPresentation(state);
   table.style.setProperty('--trump-color', display.color);
   table.dataset.trumpSuit = display.suit;
-  table.querySelector('.trump-display')?.remove();
-  const root = document.createElement('div');
-  root.className = 'trump-display';
+  let root = table.querySelector('.trump-display');
+  if (!root) {
+    root = document.createElement('div');
+    root.className = 'trump-display';
+    root.dataset.occluded = 'true';
+    root.setAttribute('role', 'status');
+    root.setAttribute('aria-live', 'polite');
+    root.setAttribute('aria-atomic', 'true');
+    table.append(root);
+  }
   root.style.setProperty('--trump-aura-color', ['wizard', 'jester'].includes(display.card?.kind) ? 'var(--accent)' : display.color);
   root.dataset.state = display.status;
   root.dataset.presentation = 'badge';
-  root.dataset.occluded = 'true';
-  root.setAttribute('role', 'status');
-  root.setAttribute('aria-live', 'polite');
-  root.setAttribute('aria-atomic', 'true');
-  const label = document.createElement(display.card ? 'button' : 'div');
-  label.className = 'table-trump';
+  let lead = root.querySelector('.table-lead-suit');
+  let label = root.querySelector('.table-trump');
+  const tag = display.card ? 'button' : 'div';
+  if (label?.tagName.toLowerCase() !== tag) {
+    label?.remove();
+    label = document.createElement(tag);
+    label.className = 'table-trump';
+    if (lead) root.insertBefore(label, lead);
+    else root.append(label);
+  }
   label.title = display.label;
-  label.innerHTML = `<span class="trump-suit-icon" aria-hidden="true">${icon(display.suit === 'none' ? display.status === 'pending' ? 'target' : 'none' : display.suit)}</span><span>${display.compactLabel.replace('等待庄家选择主牌', '主牌待选').replace('本轮无主牌', '无主牌')}</span>`;
+  const labelHTML = `<span class="trump-suit-icon" aria-hidden="true">${icon(display.suit === 'none' ? display.status === 'pending' ? 'target' : 'none' : display.suit)}</span><span>${display.compactLabel.replace('等待庄家选择主牌', '主牌待选').replace('本轮无主牌', '无主牌')}</span>`;
+  if (label.innerHTML !== labelHTML) label.innerHTML = labelHTML;
   if (display.card) {
     label.type = 'button';
     label.setAttribute('aria-label', `${display.label}，查看翻牌 ${display.cardLabel}`);
@@ -71,16 +83,16 @@ export function renderTrumpDisplay(table, state) {
       }});
     };
   }
-  root.append(label);
   const currentLead = leadSuit(state.trick ?? [], state.options?.deckMode);
   if (currentLead) {
-    const lead = document.createElement('span');
-    lead.className = 'table-lead-suit';
+    if (!lead) {
+      lead = document.createElement('span');
+      lead.className = 'table-lead-suit';
+      root.append(lead);
+    }
     lead.style.setProperty('--lead-suit-color', `var(--suit-${currentLead})`);
     lead.innerHTML = `<span>跟：</span><span class="trump-suit-icon" aria-hidden="true">${icon(currentLead)}</span><span>${SUIT_NAMES[currentLead].split(' · ')[0]}</span>`;
-    root.append(lead);
-  }
-  table.append(root);
+  } else lead?.remove();
 }
 
 export function layoutTrumpDisplay(table) {
