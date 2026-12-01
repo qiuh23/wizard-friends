@@ -126,14 +126,18 @@ function roughnessTexture(THREE) {
 
 const surfaceIntensity = {
   Antique_brass: 1.35, Brass_highlight: 1.35,
+  Staff_crystal: 1.45, Wizard_robe: .58, Wizard_cloak_trim: .70,
+  Jester_plum: .64, Jester_teal: .64, Jester_gold_cloth: .90, Ivory_resin: .72,
   Walnut: .65, Dark_wood: .65, Wood_recess: .65,
   Felt_emerald: .30, Oxblood_leather: .55,
   Bottle_emerald: 1.6, Bottle_amethyst: 1.6, Bottle_amber: 1.6,
 };
+const woodSurfaces = new Set(['Walnut', 'Dark_wood', 'Wood_recess']);
 
 export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPower = false }) {
   const textures = {};
   const clones = new Map(), assignments = [], feltGeometries = new Map();
+  let needsFeltNormal = false, needsFeltRoughness = false, needsWoodNormal = false;
   let low, disposed = false;
   for (const root of [frame, felt, ...props]) root?.traverse(mesh => {
     if (!mesh.isMesh) return;
@@ -153,15 +157,23 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
           clone.emissive.copy(clone.color);
           clone.emissiveIntensity = .12;
         }
-        clones.set(material, { clone, name });
+        const proceduralNormal = !material.normalMap && (name === 'Felt_emerald' || woodSurfaces.has(name));
+        const proceduralRoughness = !material.roughnessMap && name === 'Felt_emerald';
+        if (proceduralNormal && name === 'Felt_emerald') needsFeltNormal = true;
+        if (proceduralNormal && woodSurfaces.has(name)) needsWoodNormal = true;
+        if (proceduralRoughness) needsFeltRoughness = true;
+        clones.set(material, { clone, name, proceduralNormal, proceduralRoughness });
       }
       return clones.get(material).clone;
     };
     const material = Array.isArray(original) ? original.map(enhance) : enhance(original);
     const list = Array.isArray(material) ? material : [material];
     if (list.every((item, i) => item === (Array.isArray(original) ? original[i] : original))) return;
-    const feltSurface = list.some(item => item.name.split('.')[0] === 'Felt_emerald');
-    assignments.push({ mesh, original, geometry: mesh.geometry, feltSurface });
+    const needsFeltUV = (Array.isArray(original) ? original : [original]).some(item => {
+      const surface = clones.get(item);
+      return surface?.name === 'Felt_emerald' && (surface.proceduralNormal || surface.proceduralRoughness);
+    });
+    assignments.push({ mesh, original, geometry: mesh.geometry, needsFeltUV });
     mesh.material = material;
   });
 
@@ -169,8 +181,7 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
     if (disposed || low === Boolean(value)) return;
     low = Boolean(value);
     if (!low) {
-      const names = new Set([...clones.values()].map(({ name }) => name));
-      if (names.has('Felt_emerald') && !textures.feltNormal) {
+      if (needsFeltNormal && !textures.feltNormal) {
         textures.feltNormal = normalTexture(THREE, (x, y) => {
           const u = x * TAU / MAP_SIZE, v = y * TAU / MAP_SIZE;
           const grain = Math.imul(x + 1, 0x45d9f3b) ^ Math.imul(y + 1, 0x119de1f3);
@@ -179,9 +190,9 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
             + .19 * (noise >>> 0) / 0xffffffff;
         }, [16, 10], 'Felt fibers');
         textures.feltNormal.channel = 1;
-        textures.feltRoughness = roughnessTexture(THREE);
       }
-      if (['Walnut', 'Dark_wood', 'Wood_recess'].some(name => names.has(name)) && !textures.woodNormal) {
+      if (needsFeltRoughness && !textures.feltRoughness) textures.feltRoughness = roughnessTexture(THREE);
+      if (needsWoodNormal && !textures.woodNormal) {
         textures.woodNormal = normalTexture(THREE, (x, y) => {
           const u = x * TAU / MAP_SIZE, v = y * TAU / MAP_SIZE;
           const grain = v + .04 * Math.sin(2 * u + v) + .027 * Math.sin(3 * v - u);
@@ -189,21 +200,21 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
         }, [4, 4], 'Walnut grain');
       }
     }
-    for (const [original, { clone, name }] of clones) {
+    for (const [original, { clone, name, proceduralNormal, proceduralRoughness }] of clones) {
       const isFelt = name === 'Felt_emerald';
-      const isWood = ['Walnut', 'Dark_wood', 'Wood_recess'].includes(name);
-      if (!isFelt && !isWood) continue;
-      clone.normalMap = low ? original.normalMap : isFelt ? textures.feltNormal : textures.woodNormal;
-      clone.normalScale.copy(original.normalScale);
-      if (!low) clone.normalScale.setScalar(isFelt ? .28 : .22);
-      if (isFelt) {
+      if (proceduralNormal) {
+        clone.normalMap = low ? original.normalMap : isFelt ? textures.feltNormal : textures.woodNormal;
+        if (low) clone.normalScale.copy(original.normalScale);
+        else clone.normalScale.setScalar(isFelt ? .28 : .22);
+      }
+      if (proceduralRoughness) {
         clone.roughness = low ? original.roughness : 1;
         clone.roughnessMap = low ? original.roughnessMap : textures.feltRoughness;
       }
-      clone.needsUpdate = true;
+      if (proceduralNormal || proceduralRoughness) clone.needsUpdate = true;
     }
-    for (const { mesh, geometry, feltSurface } of assignments) {
-      if (!feltSurface) continue;
+    for (const { mesh, geometry, needsFeltUV } of assignments) {
+      if (!needsFeltUV) continue;
       if (!low && !feltGeometries.has(geometry)) {
         const clone = geometry.clone();
         clone.computeBoundingBox();

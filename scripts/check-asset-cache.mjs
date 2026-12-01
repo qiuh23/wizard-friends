@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { fingerprintModels, cacheArtifacts } from './asset-cache.mjs';
 import { immutableAssetSet } from '../server/static-cache.js';
 
-export function checkAssetCache(dist = 'dist', models = 'public/assets/wizard-v4') {
+export function checkAssetCache(dist = 'dist', models = 'public/assets/wizard-v5') {
   const manifest = JSON.parse(readFileSync(resolve(dist, 'asset-cache-manifest.json')));
   const emitted = readdirSync(resolve(dist, 'assets/immutable')).map(name => `assets/immutable/${name}`);
   const expected = cacheArtifacts(emitted);

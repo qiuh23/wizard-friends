@@ -4,5 +4,5 @@ const builtPaths = typeof __WIZARD_ASSET_PATHS__ === 'undefined' ? null : __WIZA
 export function wizardAssetURL(name, baseUrl, paths = builtPaths, moduleURL = import.meta.url) {
   if (baseUrl !== undefined) return `${baseUrl}${name}.glb`;
   if (paths?.[name]) return new URL(paths[name], moduleURL).href;
-  return `${import.meta.env?.BASE_URL || '/'}assets/wizard-v4/${name}.glb`;
+  return `${import.meta.env?.BASE_URL || '/'}assets/wizard-v5/${name}.glb`;
 }

@@ -156,7 +156,7 @@
 
 ## 2026-11-12 — 缓存构建合同
 
-`asset-cache.mjs` 生成模型路径、国内清单及海外 `_headers`；`check-asset-cache.mjs` 在每次 build 后核对字节、引用、规则一致性。Cloudflare 精确规则上限100，当前79；增加大量资源时须先调整策略，不能静默遗漏或退成固定网址强缓存。`test:cache` 使用真实 HTTP 和持久浏览器配置，不使用 Playwright 路由（路由会关闭浏览器 HTTP 缓存）。现有服务器按原子 release 目录运行，HTML 的 no-cache/ETag 与资源 immutable 配合使用。
+`asset-cache.mjs` 生成模型路径、国内清单及海外 `_headers`；`check-asset-cache.mjs` 在每次 build 后核对字节、引用、规则一致性。Cloudflare 精确规则上限 100，实测数量见 [阶段三记录](HISTORY.md#stage3-figurines-validation)。`test:cache` 使用真实 HTTP 和持久浏览器配置，不使用 Playwright 路由（路由会关闭浏览器 HTTP 缓存）。现有服务器按原子 release 目录运行，HTML 的 no-cache/ETag 与资源 immutable 配合使用。
 
 ## 2026-11-30 · 归航预保存与模态跨重建
 
@@ -173,3 +173,8 @@
 
 - 牌盒的地面偏移由资产控制器按 wrapper 的世界缩放计算。首页挤位保留 wrapper 身份并读取牌盒实际网格投影。牌盒接触阴影是场景级节点，也就不会进入 `deckScreenRect()` 的拾取包围盒。
 - 首页场景没有对局的布局标记。判断短横屏道具显隐时，退回现有的视口布局断点。宽屏背景可见时切走旧的近桌面大平面，让桌裙、桌腿和房间地板进入镜头。
+
+## 棋子实例和程序补图的所有权
+
+- 棋子实例的 GLB 克隆共享源几何与贴图，PBR 控制器拥有独立材质。移除卡牌先摘除棋子和光环，再释放卡面资源。资源库统一回收源 GLB，光环平面由棋子控制器统一回收。
+- 分别检查毡面 GLB 的法线和粗糙度贴图。任一缺失时才为几何副本补平面 UV。两张贴图齐全时直接复用原几何与切线。

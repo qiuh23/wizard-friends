@@ -25,6 +25,11 @@ export const TABLE_ASSETS = Object.freeze([
   ...CANDLES.map(([name]) => name),
 ]);
 
+export const FIGURINE_ASSETS = Object.freeze({
+  wizard: 'wizard_figurine_wizard',
+  jester: 'wizard_figurine_jester',
+});
+
 /** Dispose shared resources once, including GLTF textures beyond material.map. */
 export function disposeObjectResources(roots, extraTextures = [], disposed = new WeakSet()) {
   const resources = new Set(extraTextures);
@@ -55,17 +60,21 @@ export class WizardAssetLibrary {
     this.promises = new Map(); this.roots = new Set(); this.released = new WeakSet();
     this.disposed = false;
   }
-  load(name) {
+  load(name, validate) {
     if (this.disposed) return Promise.reject(new Error('Wizard asset library disposed'));
     const url = wizardAssetURL(name, this.baseUrl);
     if (!this.promises.has(url)) {
-      const promise = this.loader.loadAsync(url).then(gltf => {
-        if (this.disposed) {
-          disposeObjectResources(gltf.scenes || [gltf.scene], [], this.released);
-          throw new Error('Wizard asset library disposed during load');
+      const promise = Promise.resolve().then(() => this.loader.loadAsync(url)).then(gltf => {
+        const scenes = new Set([gltf.scene, ...(gltf.scenes ?? [])]);
+        try {
+          if (this.disposed) throw new Error('Wizard asset library disposed during load');
+          if (!gltf.scene) throw new Error(`Missing GLTF scene: ${name}`);
+          if (validate) for (const scene of scenes) validate(scene);
+        } catch (error) {
+          disposeObjectResources(scenes, [], this.released);
+          throw error;
         }
-        if (!gltf.scene) throw new Error(`Missing GLTF scene: ${name}`);
-        for (const scene of gltf.scenes || [gltf.scene]) this.roots.add(scene);
+        for (const scene of scenes) this.roots.add(scene);
         return gltf.scene;
       }).catch(error => {
         this.promises.delete(url); // A later explicit retry may recover a 404.

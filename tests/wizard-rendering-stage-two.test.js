@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TABLE_ASSETS, WizardTableAssets } from '../src/rendering/wizard-assets.mjs';
 import { createStudyBackdrop } from '../src/rendering/wizard-backdrop.mjs';
 import { createWizardEnvironment } from '../src/rendering/wizard-environment.mjs';
 import { createTableRipples } from '../src/rendering/wizard-effects.mjs';
 import { frameTableCamera } from '../src/rendering/table-framing.mjs';
+import { readWizardGLB } from './fixtures/wizard-glb.mjs';
 
 const noop = () => {};
 const bounds = object => new THREE.Box3().setFromObject(object);
@@ -20,13 +19,7 @@ function disposalCount(resource) {
 }
 
 async function assetFixture() {
-  const parser = new GLTFLoader();
-  parser.register(() => ({ name: 'CPU_ONLY_TEXTURES', loadTexture: async () => new THREE.Texture() }));
-  return new Map(await Promise.all(TABLE_ASSETS.map(async name => {
-    const bytes = await readFile(new URL(`../public/assets/wizard-v4/${name}.glb`, import.meta.url));
-    const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    return [name, await parser.parseAsync(data, '')];
-  })));
+  return new Map(await Promise.all(TABLE_ASSETS.map(async name => [name, await readWizardGLB(name)])));
 }
 
 async function makeTable(t, loader) {
