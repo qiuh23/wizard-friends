@@ -77,7 +77,7 @@ test('flat played cards use a physical edge, unlit art, and the rule engine lead
     assert.equal(group.userData.face.material.isMeshBasicMaterial,true);
     assert.equal(group.userData.rim.visible,id==='b');
     assert.equal(group.userData.rimBack.visible,id==='b');
-    assert.equal(group.userData.rim.material.color.getHexString(),'a8f0ff');
+    assert.equal(group.userData.rim.material.color.getHexString(),'e6c486');
     assert.equal(group.userData.rimBack.material.color.getHexString(),'0d2230');
   }
   assert.equal(scene.cards.size,2);
@@ -253,7 +253,7 @@ test('live arrival freezes mid-flight, lands once and a new trickEnd accents the
   enter = 1;
   scene.animate(20);
   const [landing] = scene.ripples.meshes.filter(mesh => mesh.visible);
-  assert.equal(landing.material.uniforms.ink.value.getHexString(), 'ff6668');
+  assert.equal(landing.material.uniforms.ink.value.getHexString(), 'e07368');
   assert.equal(group.position.y, TABLE_CARD_Y + .008);
   assert.equal(group.rotation.x, 0);
   scene.cardsDirty = true;
@@ -262,6 +262,7 @@ test('live arrival freezes mid-flight, lands once and a new trickEnd accents the
   const won = { ...state, phase: 'trickEnd', completedTricks: 1, lastWinner: 0 };
   scene.attach(scene.host, won, { deferResize: true });
   scene.animate(40);
+  assert.equal(group.userData.rim.material.color.getHexString(), 'f5dfaf');
   const win = scene.ripples.meshes.find(mesh => mesh.visible && mesh !== landing);
   assert.equal(win.material.uniforms.opacity.value, .26);
   assert.equal(win.material.uniforms.ink.value.getHexString(), 'f5d388');

@@ -439,7 +439,7 @@ export class TableScene {
       const isWinner=state && ['trickEnd','roundEnd','finished'].includes(state.phase) && state.lastWinner===player;
       const isLeading = currentWinner === player;
       group.userData.rim.visible = group.userData.rimBack.visible = isLeading;
-      group.userData.rim.material.color.set(isWinner ? '#f5d388' : '#a8f0ff');
+      group.userData.rim.material.color.set(isWinner ? '#f5dfaf' : '#e6c486');
       group.userData.leading = isLeading;
       group.userData.player=player;
       group.userData.target=new THREE.Vector3((i-(entries.length-1)/2)*(this.mode==='hero' ? 3.1 : 1.28),this.mode==='hero' ? .43 : TABLE_CARD_Y,this.mode==='hero' ? .65 : 1.4);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openCardSlot, playedCardSlots, playedCardLink, tableLayoutMode, stripCardSlots, compactCardSlots, shortSeatName, tablePlaySlots, adaptiveTablePlaySlots, availableTableRegions, tableLayoutFits } from '../src/table-layout.js';
+import { updateTableLayout } from '../src/table-layout-dom.js';
+import { openCardSlot, playedCardSlots, playedCardLink, tableLayoutMode, stripCardSlots, compactCardSlots, shortSeatName, tablePlaySlots, adaptiveTablePlaySlots, fallbackTablePlaySlots, availableTableRegions, tableLayoutFits } from '../src/table-layout.js';
 
 test('central trick reserves readable, nonoverlapping destinations for every supported seat before any play', () => {
   for (const [width,height,strip,preferred,minimum] of [[1440,900,false,112,100],[390,844,false,86,74],[360,640,false,80,56],[844,390,true,86,62],[568,320,true,62,44]]) {
@@ -189,4 +190,111 @@ test('hand, enlarged seat hit targets, forecasts, controls and other cards remai
   }
   assert.deepEqual(availableTableRegions(area,[area]),[]);
   assert.equal(adaptiveTablePlaySlots(area,[{id:'a'},{id:'b'},{id:'c'}],[area]),null);
+});
+
+test('compact fallback fits six readable, separate slots on narrow portrait and short landscape', () => {
+  const seats = Array.from({ length: 6 }, (_, index) => ({ id: `p${index}` }));
+  for (const [width, height, top, bottom, expectedRows] of [
+    [320, 568, 145, 401, 2],
+    [568, 320, 110, 230, 1],
+    [844, 300, 116, 212, 1],
+  ]) {
+    const area = { left: 10, right: width - 10, top, bottom };
+    const strip = tableLayoutMode(width, height) === 'strip';
+    assert.equal(adaptiveTablePlaySlots(area, seats, [area]), null);
+    const fallback = fallbackTablePlaySlots(area, seats, strip);
+    assert.equal(fallback.fallback, true);
+    assert.ok(fallback.width >= 22 && fallback.width <= 56);
+    assert.equal(fallback.slotWidth, Math.max(36, Math.ceil(fallback.width * 1.14)));
+    assert.equal(fallback.slotHeight, Math.ceil(fallback.width * 1.5 + 32));
+    assert.equal(fallback.slots.size, 6);
+    assert.ok(tableLayoutFits(fallback, area));
+    assert.deepEqual([...fallback.slots.keys()], seats.map(seat => seat.id));
+    assert.deepEqual(fallback, fallbackTablePlaySlots(area, seats, strip));
+    const slots = [...fallback.slots.values()];
+    assert.equal(new Set(slots.map(({ y }) => y)).size, expectedRows);
+    if (strip) assert.ok(slots.every(({ x }, index) => !index || x > slots[index - 1].x));
+    for (const [i, slot] of slots.entries()) {
+      assert.equal(slot.angle, 0);
+      assert.ok(slot.x !== (area.left + area.right) / 2 || slot.y !== (top + bottom) / 2);
+      for (const { rect } of slots.slice(i + 1)) {
+        assert.ok(slot.rect.right < rect.left || slot.rect.left > rect.right ||
+          slot.rect.bottom < rect.top || slot.rect.top > rect.bottom);
+      }
+    }
+  }
+});
+
+test('fallback uses the remaining area center when the obstacle solver leaves less than a slot band', () => {
+  const seats = Array.from({ length: 6 }, (_, index) => ({ id: `p${index}` }));
+  const area = { left: 110, right: 210, top: 250, bottom: 310 };
+  const layout = fallbackTablePlaySlots(area, seats);
+  const slots = [...layout.slots.values()];
+  assert.ok(tableLayoutFits(layout, { left: 0, right: 320, top: 0, bottom: 568 }));
+  assert.equal(slots.reduce((sum, slot) => sum + slot.x, 0) / seats.length, 160);
+  assert.equal(slots.reduce((sum, slot) => sum + slot.y, 0) / seats.length, 280);
+});
+
+test('the DOM fallback writes shared card anchors and absolute owner labels for a rotated viewer', t => {
+  const tableBounds = { left: 0, top: 0, right: 320, bottom: 568, width: 320, height: 568 };
+  const node = (dataset = {}) => {
+    const style = new Map();
+    return {
+      dataset, style: { getPropertyValue: name => style.get(name), setProperty: (name, value) => style.set(name, value) },
+      classList: { contains: () => false }, getBoundingClientRect: () => tableBounds,
+      getAttribute: () => null, setAttribute() {},
+    };
+  };
+  const players = ['青山', '飞马', '云舒', '星河', '冬青', '白鹿'].map((name, index) => ({ id: `p${index}`, name }));
+  const labels = players.map(() => ({ textContent: 'old label' }));
+  const cards = players.map((player, index) => {
+    const card = node({ player: player.id, cardId: `c${index}` });
+    const face = { offsetLeft: 8, offsetTop: 0, offsetWidth: 30, offsetHeight: 45 };
+    card.querySelector = selector => selector === '.card' ? face : labels[index];
+    card.getBoundingClientRect = () => ({
+      left: parseFloat(card.style.getPropertyValue('--play-x')) - 23,
+      top: parseFloat(card.style.getPropertyValue('--play-y')) - 39,
+    });
+    return card;
+  });
+  const played = node(), table = node(), links = node(), body = node();
+  played.querySelector = () => links;
+  played.querySelectorAll = () => cards;
+  table.querySelector = () => null;
+  table.querySelectorAll = selector => selector === '.played' ? cards : [...cards, ...labels, links];
+  const installed = {
+    document: {
+      body,
+      querySelector: selector => ({ '.table': table, '.played-cards': played })[selector] ?? null,
+      querySelectorAll: selector => selector === '.played' ? cards : [],
+    },
+    window: { innerWidth: 320, innerHeight: 568 },
+    getComputedStyle: () => ({ paddingLeft: '10px', paddingRight: '10px', paddingTop: '0', paddingBottom: '0' }),
+  };
+  for (const [name, value] of Object.entries(installed)) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis[name] = value;
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    });
+  }
+  const state = { phase: 'trickEnd', round: 2, completedTricks: 1, players, trick: cards };
+  updateTableLayout({
+    state, me: 'p2', tableMotion: { setEmphasisScale() {} },
+    feltBounds: () => ({ left: 100, right: 220, top: 200, bottom: 258 }),
+  });
+  assert.equal(played.dataset.layout, 'fallback');
+  for (const prop of ['--played-width', '--played-slot-width', '--played-slot-height']) {
+    assert.match(played.style.getPropertyValue(prop), /^\d+px$/);
+  }
+  const positions = cards.map(card => {
+    const x = parseFloat(card.style.getPropertyValue('--play-x'));
+    const y = parseFloat(card.style.getPropertyValue('--play-y'));
+    assert.ok(x > 0 && x < 320 && y > 0 && y < 568);
+    assert.equal(card.style.getPropertyValue('--table-angle'), '0deg');
+    return `${x}:${y}`;
+  });
+  assert.equal(new Set(positions).size, 6);
+  assert.deepEqual(labels.map(label => label.textContent), ['1 青山', '2 飞马', '3 你', '4 星河', '5 冬青', '6 白鹿']);
 });

@@ -35,7 +35,8 @@ import { updateTableLayout } from './table-layout-dom.js';
 import { tableViewKey } from './ui-regions.js';
 import { playBlockedReason, isSwipe } from './hand-model.js';
 import { readRoomRecoveries, saveRoomRecovery, removeRoomRecovery } from './room-recovery.js';
-import { PRACTICE_SAVE_KEY, PRACTICE_KEEP_MS, readPractice, savePractice, restorePracticeClock } from './practice-save.js';
+import { PRACTICE_SAVE_KEY, PRACTICE_KEEP_MS, readPractice, savePractice, restorePracticeClock,
+  syncPracticeCollection, pausePracticeCollection, resumePracticeCollection, practiceCollectionLifecycle } from './practice-save.js';
 import { turnStatus } from './turn-status.js';
 import { uuidV4 } from './uuid.js';
 import { backendId, backendStorage, isDomestic, gameLobbyURL, invitationURL, parseRoomCode, publicRoomCode, readInvitation, runtimeConfig } from './backend-entry.js';
@@ -57,7 +58,7 @@ import './home-menu.css';
 import './visual-first.css';
 import './table-polish.css';
 import './table-play.css';
-import { bindBidControls } from './bid-controls.js';
+import { bindBidControls, disposeBidControls } from './bid-controls.js';
 import { FloatingLayers, containsEvent } from './floating-layers.js';
 import { renderUI, updateUIDraft } from './ui/root.tsx';
 import { GraphicsQualityHint } from './graphics-quality-hint.js';
@@ -301,13 +302,13 @@ function render() {
   }
   const scorePanel = $('#table-score-panel'), ledger = $('.score-ledger .history-scroll');
   const scoreScroll = { top: scorePanel?.scrollTop || 0, left: ledger?.scrollLeft || 0, row: ledger?.scrollTop || 0 };
+  disposeBidControls();
   if (!state) {
     if (!domestic && automaticName) { nickname = ''; automaticName = false; persistName(); }
     const invitedRoom = parseRoomCode(roomFromURL)?.backendId === backendId() ? parseRoomCode(roomFromURL).room : roomFromURL;
     const returnSession = readRoomSession(sessionStore,invitedRoom);
     const recoveryHandles=readRoomRecoveries(localStore,invitedRoom);
     const returnRooms=returnSession && returnSession.role !== 'practice' ? [{...returnSession,token},...recoveryHandles.filter(r=>r.room!==returnSession.room || r.token!==token)] : recoveryHandles;
-    $('.bid-options')?._disposeBidControls?.();
     renderUI(uiModel(returnRooms));
     bindCommon();handMotion.attach(null,previousHand,null);
     $('#create').onclick = () => launch(true);
@@ -825,17 +826,14 @@ function bindContinuationModal() {
 }
 function roomControl(type, extra = {}) {
   if (!practice) { if (!networkReady) return notify('连接恢复中，请稍候。'); return transport?.send({type,...extra}); }
-  if (type === 'pause') {
-    syncPracticeCollection();
-    if (practiceCollection) practiceCollection.remainingMs = Math.max(0, practiceCollection.at - Date.now());
-    practicePaused = true; practiceRemaining = Number.isFinite(game.turnDeadline) ? Math.max(0,game.turnDeadline-Date.now()) : null;
+  const now = Date.now();
+  if (type === 'pause' && !practicePaused) {
+    practiceCollection = pausePracticeCollection(syncPracticeCollection(game, practiceCollection, false, now), now);
+    practicePaused = true; practiceRemaining = Number.isFinite(game.turnDeadline) ? Math.max(0,game.turnDeadline-now) : null;
     clearTimeout(botTimer); clearTimeout(turnTimer); broadcast();
-  } else if (type === 'resume') {
-    if (practiceCollection && Number.isFinite(practiceCollection.remainingMs)) {
-      practiceCollection.at = Date.now() + practiceCollection.remainingMs;
-      practiceCollection.remainingMs = null;
-    }
-    practicePaused = false; if (Number.isFinite(practiceRemaining) && game.phase === 'play') game.turnDeadline = Date.now() + practiceRemaining; broadcast();
+  } else if (type === 'resume' && practicePaused) {
+    practiceCollection = resumePracticeCollection(practiceCollection, now);
+    practicePaused = false; if (Number.isFinite(practiceRemaining) && game.phase === 'play') game.turnDeadline = now + practiceRemaining; broadcast();
   }
 }
 function submitSettlement(type) {
@@ -978,22 +976,14 @@ for (const event of ['click','keydown']) document.addEventListener(event, input 
   if (input.isTrusted && turnSound && (practice || state && !spectating) && turnAudio?.state !== 'running') void resumeTurnAudio();
 }, true);
 
-function syncPracticeCollection() {
-  if (!['trickEnd','roundEnd','finished'].includes(game.phase)) { practiceCollection = null; return; }
-  const scope = `${game.round}:${game.completedTricks}`;
-  if (practiceCollection?.scope === scope && Number.isFinite(practiceCollection.at)) return;
-  const event = game.events?.findLast(event => event.type === 'trickEnd' && event.round === game.round && event.completedTricks === game.completedTricks);
-  practiceCollection = Number.isFinite(event?.time) ? {scope, at:event.time + TRICK_REVIEW_MS, remainingMs:null} : null;
-  if (practicePaused && practiceCollection) practiceCollection.remainingMs = Math.max(0,practiceCollection.at - Date.now());
-}
 function broadcast(socialOnly = false) {
   serverClockOffset = 0;
-  syncPracticeCollection();
+  const now = Date.now();
+  practiceCollection = syncPracticeCollection(game, practiceCollection, practicePaused, now);
   state = viewFor(game, me);
   state.spectatorCount = 0;
   state.lifecycle = {paused:practicePaused,pauseReason:'房主主动暂停',remainingMs:practiceRemaining,retentionMs:PRACTICE_KEEP_MS,
-    collectionAt:practicePaused ? null : practiceCollection?.at ?? null,
-    collectionRemainingMs:practiceCollection ? practicePaused ? practiceCollection.remainingMs : Math.max(0,practiceCollection.at-Date.now()) : null};
+    ...practiceCollectionLifecycle(game.phase, practiceCollection, practicePaused, now)};
   updateEventEffects();
   persistRoom();
   render();
@@ -1174,6 +1164,8 @@ function restoreRoom(saved) {
   } else launch(saved.role === 'host', saved);
 }
 window.addEventListener('pagehide', () => {
+  disposeBidControls();
+  renderedTableKey = null;
   if (!lobbyNavigationPending) {
     if (practice && game) persistPracticeDeparture();
     else persistRoom();

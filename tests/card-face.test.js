@@ -26,7 +26,7 @@ test('yellow keeps a consistent color without printing color words on the face',
   for (let rank = 1; rank <= 13; rank++) {
     const mark = cardMark({ kind: 'number', suit: 'yellow', rank });
     assert.equal(mark.name, '黄');
-    assert.equal(mark.color, '#f3cf66');
+    assert.equal(mark.color, '#ecc66c');
     assert.doesNotMatch(cardMarksHTML({ kind: 'number', suit: 'yellow', rank }), /黄|黄色/);
   }
 });

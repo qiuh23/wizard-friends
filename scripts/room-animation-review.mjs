@@ -1,6 +1,5 @@
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { relativeSeat } from '../src/hand-model.js';
 import { shortSeatName } from '../src/table-layout.js';
 import { SUIT_NAMES, winner } from '../src/game.js';
 import { COMPACT_LEADING_CARD_SCALE } from '../src/table-motion.js';
@@ -206,16 +205,14 @@ try {
     const during = await inspect(page);
     const record = await saved(page), visible = record.state;
     const play = visible.trick[0], owner = visible.players[play.player];
-    const self = visible.players.findIndex(player => player.id === record.me);
-    const seat = relativeSeat(play.player, self, visible.players.length);
     const cardLabel = play.card.kind === 'wizard' ? '巫师 W' : play.card.kind === 'jester' ? '小丑 J'
       : `${SUIT_NAMES[play.card.suit].split(' · ')[0]} ${play.card.rank}`;
     const leading = winner(visible.trick, visible.trump, visible.options.deckMode) === play.player;
     const done = ['trickEnd','roundEnd','finished'].includes(visible.phase);
     expect(during.cards[0].id).toBe(id);
     expect(during.cards[0].enterMs).toBeGreaterThanOrEqual(before.cards[0].enterMs);
-    expect(during.cards[0].label).toBe(shortSeatName(owner.name, seat, owner.id === record.me));
-    expect(during.cards[0].ariaLabel).toBe(`${owner.name}：${cardLabel}${leading ? done ? '，赢墩' : '，当前最大' : ''}`);
+    expect(during.cards[0].label).toBe(shortSeatName(owner.name, play.player, owner.id === record.me));
+    expect(during.cards[0].ariaLabel).toBe(`${owner.name}：${cardLabel}${leading ? done ? '，赢墩' : '，当前领先' : ''}`);
     expect(during.overflow).toBe(false);
   }
   await home.waitForTimeout(450);

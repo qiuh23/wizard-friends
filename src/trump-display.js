@@ -1,7 +1,7 @@
 import { dialogCloseButton, restoreDialogFocus, showWizardDialog } from './dialog.js';
 import { cardImage } from './card-art.js';
 import { cardMark, cardMarksHTML } from './card-face.js';
-import { SUIT_NAMES } from './game.js';
+import { leadSuit, SUIT_NAMES } from './game.js';
 import { trumpStyle } from './trump-style.js';
 import { icon } from './ui-icons.js';
 
@@ -72,6 +72,14 @@ export function renderTrumpDisplay(table, state) {
     };
   }
   root.append(label);
+  const currentLead = leadSuit(state.trick ?? [], state.options?.deckMode);
+  if (currentLead) {
+    const lead = document.createElement('span');
+    lead.className = 'table-lead-suit';
+    lead.style.setProperty('--lead-suit-color', `var(--suit-${currentLead})`);
+    lead.innerHTML = `<span>跟：</span><span class="trump-suit-icon" aria-hidden="true">${icon(currentLead)}</span><span>${SUIT_NAMES[currentLead].split(' · ')[0]}</span>`;
+    root.append(lead);
+  }
   table.append(root);
 }
 

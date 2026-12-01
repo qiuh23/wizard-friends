@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { restorePracticeClock, savePractice, readPractice } from '../src/practice-save.js';
-import { TURN_MS, TURN_ENTRY_MS } from '../src/game.js';
+import { restorePracticeClock, savePractice, readPractice, syncPracticeCollection, pausePracticeCollection,
+  resumePracticeCollection, practiceCollectionLifecycle } from '../src/practice-save.js';
+import { TRICK_REVIEW_MS, TURN_MS, TURN_ENTRY_MS } from '../src/game.js';
 
 test('practice restore preserves old 30s budgets and expired zero remainders', () => {
   for (const remainingMs of [30000, 12000, 0]) {
@@ -26,4 +27,43 @@ test('practice pause survives local save and refresh without starting a running 
   const restored = readPractice(storage,150000);
   assert.equal(restorePracticeClock(restored,150000),6500);
   assert.equal(restored.game.turnDeadline,null);
+});
+
+test('practice trick review emits a deadline, freezes across restore and resumes the same countdown', () => {
+  const game = { phase: 'trickEnd', round: 2, completedTricks: 1, events: [
+    { type: 'trickEnd', round: 2, completedTricks: 1, time: 1000 },
+    { type: 'trickEnd', round: 2, completedTricks: 1, time: null },
+  ] };
+  const now = 1650, at = 1000 + TRICK_REVIEW_MS, remaining = at - now;
+  const collection = syncPracticeCollection(game, null, false, now);
+  assert.deepEqual(practiceCollectionLifecycle(game.phase, collection, false, now), {
+    collectionAt: at, collectionRemainingMs: remaining, nextTrickAt: at, reviewRemainingMs: remaining,
+  });
+  const paused = pausePracticeCollection(collection, now);
+  const recovered = syncPracticeCollection(game, JSON.parse(JSON.stringify(paused)), true, 20000);
+  assert.deepEqual(practiceCollectionLifecycle(game.phase, recovered, true, 20000), {
+    collectionAt: null, collectionRemainingMs: remaining, nextTrickAt: null, reviewRemainingMs: remaining,
+  });
+  const resumed = resumePracticeCollection(recovered, 21000);
+  const lifecycle = practiceCollectionLifecycle(game.phase, resumed, false, 21200);
+  assert.equal(lifecycle.nextTrickAt, 21000 + remaining);
+  assert.equal(lifecycle.reviewRemainingMs, remaining - 200);
+  assert.equal(Math.ceil((lifecycle.nextTrickAt - 21200) / 1000), 3);
+  assert.equal(practiceCollectionLifecycle(game.phase, resumed, false, 30000).reviewRemainingMs, 0);
+});
+
+test('practice old trick saves without a timed event receive a fresh review window', () => {
+  const game = { phase: 'trickEnd', round: 2, completedTricks: 1, events: [
+    { type: 'trickEnd', round: 2, completedTricks: 0, time: 900 },
+    { type: 'trickEnd', round: 2, completedTricks: 1, time: null },
+  ] };
+  for (const paused of [false, true]) {
+    const collection = syncPracticeCollection(game, null, paused, 1000);
+    const lifecycle = practiceCollectionLifecycle(game.phase, collection, paused, 1000);
+    assert.equal(lifecycle.nextTrickAt, paused ? null : 1000 + TRICK_REVIEW_MS);
+    assert.equal(lifecycle.reviewRemainingMs, TRICK_REVIEW_MS);
+    const round = practiceCollectionLifecycle('roundEnd', collection, paused, 1000);
+    assert.equal(round.nextTrickAt, null);
+    assert.equal(round.reviewRemainingMs, null);
+  }
 });

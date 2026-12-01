@@ -49,7 +49,7 @@ const read = (file, selector, property) => {
     });
     return result;
 };
-test('stage4 preserves stage3 artwork except the explicit stage5 felt and fallback glow changes', () => {
+test('preserves artwork with the approved felt, fallback glow and table HUD updates', () => {
     assert.equal(art.length, 179);
     for (const row of art) {
         const update = stage5.find(u => ['file', 'context', 'property', 'nth'].every(k => u[k] === row[k]));
@@ -59,7 +59,15 @@ test('stage4 preserves stage3 artwork except the explicit stage5 felt and fallba
 });
 test('semantic UI roles have one canonical definition, independent of raw color count', () => {
     for (const [name, value] of Object.entries({
-        '--ui-text': '#f7f4ec', '--ui-text-muted': '#b9c4bb', '--gold': '#e6c486', '--gold-ink': '#221b10', '--ui-focus': '#fff4b8', '--table-panel': 'var(--ui-surface)', '--table-brass': 'var(--gold)', '--table-parchment': '#f3ead6'
+        '--ui-text': '#f5efe2', '--ui-text-muted': '#a8b2aa',
+        '--ui-surface': 'rgba(14, 20, 18, .90)', '--ui-control': 'rgba(23, 34, 30, .88)',
+        '--ui-control-hover': '#22332d', '--ui-control-active': '#2b4038',
+        '--ui-border': 'rgba(216, 186, 128, .24)', '--ui-control-border': 'rgba(216, 186, 128, .34)',
+        '--gold': '#e6c486', '--gold-bright': '#f5dfaf', '--gold-ink': '#221b10', '--gold-edge': '#8a6d3b',
+        '--accent': '#c8aef0', '--table-selection': '#a9d6ce', '--score-plus': '#7ccba0', '--score-minus': '#e08272',
+        '--ui-hud-surface': 'rgba(12, 18, 16, .78)', '--ui-hud-chip': 'rgba(12, 18, 16, .84)',
+        '--ui-toolbar-idle': 'rgba(14, 20, 18, .44)', '--ui-toolbar-idle-border': 'rgba(216, 186, 128, .18)',
+        '--ui-focus': '#fff4b8', '--table-panel': 'var(--ui-surface)', '--table-brass': 'var(--gold)', '--table-parchment': '#f3ead6'
     }))
         assert.equal(tokens.get(name), value);
     for (const [file, ast] of roots)
@@ -117,6 +125,13 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
     const markdown = Object.fromEntries([...tokenTable.matchAll(/^\| `(--[^`]+)` \| `([^`]+)` \|$/gm)].map(([,name,value])=>[name,value]));
     assert.deepEqual(markdown, Object.fromEntries(tokens));
     assert.deepEqual(design.extensions.tokens, Object.fromEntries(tokens));
+    const frontmatter = designDoc.match(/\ncolors:\n([\s\S]*?)\ntypography:/)[1];
+    const palette = Object.fromEntries([...frontmatter.matchAll(/^  (\w+): '([^']+)'$/gm)].map(([, name, value]) => [name, value]));
+    assert.deepEqual(palette, design.extensions.frontmatter.colors);
+    const colors = designDoc.split('## Colors')[1].split('## Typography')[0];
+    const colorRows = [...colors.matchAll(/^\| [^|]+ \| `(--[^`]+)` \| `([^`]+)` \|$/gm)];
+    assert.deepEqual(colorRows.map(([, , value]) => value), Object.values(palette));
+    for (const [, name, value] of colorRows) assert.equal(tokens.get(name), value);
     assert.equal(tokens.get('--effect-home-title'), '0 4px 24px #0006');
     assert.equal(read('src/home-dock.css', ':root', '--effect-home-title'), undefined);
     assert.equal(tokens.get('--radius-pill'), '999px');
@@ -135,7 +150,9 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
                 assert.equal(d.value, outlineOffset);
             if (d.prop === 'border-radius') assert.notEqual(d.value, '999px');
         });
-    assert.equal(read('src/table-play.css', 'body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .card', 'outline'), '2px solid #8eeeff');
+    const winner = 'body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .card';
+    assert.equal(read('src/table-play.css', winner, 'outline'), '2px solid var(--gold)');
+    assert.equal(read('src/table-play.css', winner, 'box-shadow'), 'var(--effect-played-winner-gold)');
 });
 test('touch controls and hand CSS have 44px floors, choice glyphs keep their original size', () => {
     assert.equal(tokens.get('--ui-touch-size'), '44px');

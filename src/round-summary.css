@@ -31,7 +31,6 @@ body[data-screen="game"] .played.collect-winner .card { animation:trick-review 5
 .match-result h2 { margin:10px 0;font-size:var(--font-size-32);color:var(--ui-text);overflow-wrap:anywhere; }
 .match-result p { font-size:var(--font-size-18);color:var(--ui-text);margin:8px 0; }
 .match-result small { color:var(--ui-text-muted);font-size:var(--font-size-13);line-height:1.7; }
-body[data-phase="finished"] .played-cards { opacity:.35; }
 body[data-screen="game"] .game-layout aside { width:min(1080px,calc(100vw - 36px)); }
 .scoreboard .score-row > span:nth-child(2) { min-width:0;overflow-wrap:anywhere; }
 .scoreboard .score-row small { display:block;font-size:var(--font-size-12);color:var(--ui-text-muted);line-height:1.6;margin:3px 0 0; }

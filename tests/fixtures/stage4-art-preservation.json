@@ -1012,7 +1012,7 @@
     "context": "body[data-screen=\"game\"] .table .player .avatar,body[data-screen=\"game\"] .own-status .avatar",
     "property": "border",
     "nth": 0,
-    "value": "1.5px solid var(--avatar-color)",
+    "value": "1.5px solid color-mix(in srgb, var(--gold) 68%, var(--avatar-color))",
     "reason": "card/prop/scene/game-color"
   },
   {
@@ -1020,7 +1020,7 @@
     "context": "body[data-screen=\"game\"] .table .player .avatar,body[data-screen=\"game\"] .own-status .avatar",
     "property": "background",
     "nth": 0,
-    "value": "radial-gradient(circle at 35% 25%,#365248,#10251f)",
+    "value": "radial-gradient(circle at 32% 24%, #2a3a33, #0f1815)",
     "reason": "gradient/image"
   },
   {
@@ -1076,7 +1076,7 @@
     "context": "body[data-screen=\"game\"][data-table-layout] .table .played-cards .played.winner .card",
     "property": "outline",
     "nth": 0,
-    "value": "2px solid #8eeeff",
+    "value": "2px solid var(--gold)",
     "reason": "card/prop/scene/game-color"
   },
   {
@@ -1228,7 +1228,7 @@
     "context": "body[data-screen=\"game\"] .hand .card.selected",
     "property": "box-shadow",
     "nth": 0,
-    "value": "0 0 0 3px #8ce1ed,0 0 16px #85deee77",
+    "value": "0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 45%, transparent)",
     "reason": "card/prop/scene/game-color"
   },
   {
@@ -1244,7 +1244,7 @@
     "context": ".selected-preview .card",
     "property": "box-shadow",
     "nth": 0,
-    "value": "0 0 0 2px #98e4ed,0 8px 30px #0008",
+    "value": "0 0 0 2px var(--table-selection), 0 8px 30px rgba(0, 0, 0, .53)",
     "reason": "card/prop/scene/game-color"
   },
   {
@@ -1300,7 +1300,7 @@
     "context": "body[data-screen=\"game\"] .hand .card.selected",
     "property": "box-shadow",
     "nth": 1,
-    "value": "0 0 0 3px var(--table-selection),0 0 16px #85deee55",
+    "value": "0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 35%, transparent)",
     "reason": "card/prop/scene/game-color"
   },
   {
@@ -1316,7 +1316,7 @@
     "context": "@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.selected",
     "property": "box-shadow",
     "nth": 0,
-    "value": "0 0 0 3px var(--table-selection),0 0 18px #8ce1ed55",
+    "value": "0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)",
     "reason": "card/prop/scene/game-color"
   },
   {
