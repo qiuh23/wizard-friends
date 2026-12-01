@@ -74,3 +74,30 @@ test('visible blue highlight stays in front of opaque heart and inside glass as 
   glow.update({visible:true,reducedMotion:true,time:9000});assert.equal(glow.heart.material.emissiveIntensity,.7);
   glow.dispose();
 });
+
+test('crystal injects one PBR nebula with a 22 percent trump tint and static low/reduced modes', () => {
+  const { glow } = setup();
+  assert.equal(glow.shell.opacity, .40);
+  assert.equal(glow.shell.clearcoat, 1);
+  assert.equal(glow.shell.envMapIntensity, 1.5);
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  const shader = { uniforms: {}, vertexShader, fragmentShader };
+  glow.heart.material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /orbLocal = position \* orbScale/);
+  assert.match(shader.fragmentShader, /orbNoise\(p \* vec3/);
+  assert.match(shader.fragmentShader, /dot\(normal, normalize\(vViewPosition\)\)/);
+  assert.equal(shader.uniforms.nebulaBlue.value.getHexString(), '2d7fc1');
+  assert.equal(shader.uniforms.nebulaLight.value.getHexString(), 'a8e8ff');
+  const trumpColor = '#ff6668', red = new THREE.Color(trumpColor);
+  glow.update({ visible: true, time: 2000, trumpColor });
+  assert.ok(shader.uniforms.nebulaBlue.value.equals(new THREE.Color('#2d7fc1').lerp(red, .22)));
+  assert.ok(glow.core.material.color.equals(new THREE.Color('#a8e8ff').lerp(red, .22)));
+  glow.update({ visible: true, paused: true, time: 8000, trumpColor });
+  assert.equal(shader.uniforms.orbTime.value, 2);
+  glow.update({ visible: true, reducedMotion: true, small: true });
+  assert.equal(shader.uniforms.orbTime.value, 0);
+  assert.equal(shader.uniforms.orbDetail.value, 0);
+  assert.equal(shader.uniforms.nebulaBlue.value.getHexString(), '2d7fc1');
+  assert.equal(glow.heart.material.emissiveIntensity, .7);
+  glow.dispose();
+});

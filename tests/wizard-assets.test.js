@@ -38,7 +38,7 @@ function fakeTable() {
     (i < 4 ? scene : candles[i - 4]).add(light); return light;
   });
   const table = { scene, candles, legacyLights, tableSurface: [group(), group()], tableInlay: group(),
-    book: group(), orbStand: group(), trumpRingMaterial: new THREE.MeshBasicMaterial(),
+    book: group(), orbStand: group(), deck: group(), trumpRingMaterial: new THREE.MeshBasicMaterial(),
     renderer: { toneMappingExposure: 1.4, shadowMap: { enabled: false } },
     resize() { this.resizeCount = (this.resizeCount || 0) + 1; }, requestDraw() {} };
   return table;
@@ -50,7 +50,7 @@ const clonedLoader = () => ({ loadAsync: async url => {
 
 test('all 16 packaged GLBs match delivered bytes and parse with real Three', async () => {
   const checksums = JSON.parse(await fs.readFile(new URL('checksums.json', directory)));
-  assert.equal(manifest.assets.length, 16); assert.equal(TABLE_ASSETS.length, 11);
+  assert.equal(manifest.assets.length, 16); assert.equal(TABLE_ASSETS.length, 15);
   for (const asset of manifest.assets) {
     const { bytes, scene } = parsed.get(asset.name);
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), checksums[asset.file]);
@@ -74,10 +74,14 @@ test('one pending load per URL; rejected requests can retry', async () => {
 });
 
 test('atomic install retains wrappers, card-height clearance, eight exact old lights and trump material', async () => {
-  const table = fakeTable(), oldBook = table.book, oldOrb = table.orbStand, oldCandles = [...table.candles];
+  const table = fakeTable(), oldBook = table.book, oldOrb = table.orbStand, oldDeck = table.deck, oldCandles = [...table.candles];
   const assets = new WizardTableAssets(table, { loader: clonedLoader() });
   assert.equal(await assets.load(), true); assert.equal(assets.status, 'ready');
   assert.equal(table.book, oldBook); assert.equal(table.orbStand, oldOrb); assert.deepEqual(table.candles, oldCandles);
+  assert.equal(table.deck, oldDeck);
+  assert.equal(oldDeck.children.length, 1);
+  assert.equal(oldDeck.children[0].name, 'WizardCardCasket');
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(oldDeck).min.y - .36) < 1e-8);
   assert.equal(table.tableSurface.length, 2); assert.equal(table.legacyLights.every(light => !light.visible), true);
   assert.equal(table.scene.children.filter(object => object.name === 'WizardLightingV4').length, 1);
   assert.equal(table.orb.name, 'Orb');
@@ -85,14 +89,25 @@ test('atomic install retains wrappers, card-height clearance, eight exact old li
     const companion = table.scene.getObjectByName(`WizardCompanionCandle_${i}`);
     assert.ok(companion); assert.equal(companion.parent, assets.candles[i].visualRoot);
     assert.equal(companion.scale.x, .6);
+    assert.equal(companion.getObjectByName('wizard_candle_070_Flame').material.name, 'WizardCandleFlame');
   }
   const felt = new THREE.Box3().setFromObject(table.tableSurface[1]);
   assert.ok(felt.max.y < .382); assert.ok(Math.abs(felt.max.y - .35) < .001);
-  table.tableInlay.traverse(mesh => { if (mesh.isMesh) assert.equal(mesh.material, table.trumpRingMaterial); });
+  table.tableInlay.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    assert.notEqual(mesh.material, table.trumpRingMaterial);
+    assert.equal(mesh.material.isMeshStandardMaterial, true);
+    assert.equal(mesh.material.color.getHexString(), 'a98a4a');
+    assert.equal(mesh.material.metalness, .78);
+    assert.equal(mesh.material.roughness, .34);
+    assert.equal(mesh.material.envMapIntensity, 1.4);
+    assert.ok(mesh.material.emissive.equals(table.trumpRingMaterial.color));
+  });
   const state = assets.update({ mode: 'game', width: 1440, height: 900, reducedMotion: true });
   assert.equal(state.pointLights, 6); assert.equal(state.shadowPointLights, 0);
   assert.equal(assets.corners.visible, true);
   for (const [i, candle] of assets.candles.entries()) {
+    assert.equal(candle.flame.material.name, 'WizardCandleFlame');
     assert.ok(Math.abs(candle.visualRoot.getWorldPosition(new THREE.Vector3()).y - .36) < 1e-8);
     assert.ok(candle.flame.getWorldPosition(new THREE.Vector3()).distanceTo(table.assetLighting.points[i].getWorldPosition(new THREE.Vector3())) < 1e-8);
   }
@@ -124,8 +139,8 @@ test('404 preserves fallback and one explicit retry installs without duplicate l
     return source.loadAsync(url);
   } } });
   assert.equal(await assets.load(), false); assert.equal(table.legacyLights.every(light => light.visible), true);
-  assert.equal(calls, 11); fail = false;
-  assert.equal(await assets.load(), true); assert.equal(calls, 12);
+  assert.equal(calls, 15); fail = false;
+  assert.equal(await assets.load(), true); assert.equal(calls, 16);
   assert.equal(table.scene.children.filter(object => object.name === 'WizardLightingV4').length, 1);
   assets.dispose();
 });
@@ -201,7 +216,7 @@ test('actual GLB flames remain in mobile portrait/landscape viewport with player
   t.after(()=>{if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;if(originalStyle)globalThis.getComputedStyle=originalStyle;else delete globalThis.getComputedStyle;});
   const {TableScene}=await import('../src/table-scene.js');
   const table=fakeTable();table.mode='game';
-  table.coins=new THREE.Group();table.deck=new THREE.Group();
+  table.coins=new THREE.Group();
   table.tableProps=[table.book,table.orbStand,table.coins,table.deck,...table.candles]
     .map(group=>({group,position:group.position.clone(),scale:group.scale.clone()}));
   const assets=new WizardTableAssets(table,{loader:clonedLoader()});table.assets=assets;await assets.load();

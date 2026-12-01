@@ -5,7 +5,7 @@ export function homePropBounds(root, camera, width, height) {
   const bounds = {left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity,worldBottom:Infinity};
   root.updateWorldMatrix(true,true);
   root.traverseVisible(mesh => {
-    if (!mesh.isMesh || mesh.isSprite) return;
+    if (!mesh.isMesh || mesh.isSprite || mesh.userData.isContactShadow) return;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const box=mesh.geometry.boundingBox;
     for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]) {
@@ -42,7 +42,8 @@ export function layoutHomeTableProps(table, width, height) {
       if(!Number.isFinite(b.left)) continue;
       // The lighting adapter grounds imported candles/lanterns. Other props
       // (and the procedural fallback) must not shrink through the felt.
-      if(!table.assetLighting || !table.candles.includes(group)) {
+      const importedCasket = table.assets?.casket?.parent === group;
+      if(!importedCasket && (!table.assetLighting || !table.candles.includes(group))) {
         group.position.y+=.36-b.worldBottom;
         b=homePropBounds(group,camera,width,height);
       }
