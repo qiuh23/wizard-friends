@@ -132,7 +132,7 @@ export class RoomSocial {
     this.positionNotices();
     if (items.length) this.noticeTimer = setTimeout(() => this.renderNotices(), Math.max(16, Math.min(...items.map(n => n.expiresAt + (n.leaving ? CHAT_NOTICE_EXIT_MS : 0) - now))));
   }
-  update(state, me, controls, { connected = true, room = '', spectating = false } = {}) {
+  update(state, me, controls, { connected = true, room = '', spectating = false, chatHost } = {}) {
     if (this.disabled) return;
     this.connected = connected;
     this.root.hidden = !state;
@@ -180,11 +180,9 @@ export class RoomSocial {
       if (open) { this.nameInput.focus({preventScroll:true}); this.nameInput.select(); }
       this.refreshButton();
     };
-    if (!this.renameButton.isConnected) controls.prepend(this.renameButton);
-    const previousButton = this.dock.querySelector('#chat-toggle');
-    if (previousButton && previousButton !== this.chatButton) previousButton.replaceWith(this.chatButton);
-    else if (!previousButton) this.dock.append(this.chatButton);
-    if (document.body.dataset.screen === 'game') controls.prepend(this.chatButton);
+    if (!spectating && !this.renameButton.isConnected) controls.prepend(this.renameButton);
+    const target = chatHost || (document.body.dataset.screen === 'game' ? controls : this.dock);
+    if (this.chatButton.parentElement !== target) target.prepend(this.chatButton);
     if (!this.chat.hidden) this.seen = state.chatSeq || 0;
     const key = JSON.stringify(this.messages);
     if (key !== this.key) {

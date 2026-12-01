@@ -1,4 +1,5 @@
 import { desktopFan, shouldUseDesktopFan } from './hand-model.js';
+import { lerp, tableLayoutProfile } from './table-layout.js';
 
 export function captureHand(hand) {
   if (!hand) return null;
@@ -9,11 +10,23 @@ export function captureHand(hand) {
 // Keep card nodes keyed by their actual card IDs, including identical special
 // faces. Rendering a new permission-filtered view never changes card identity.
 export class HandMotion {
-  constructor(onInspect, {retainNodes = true} = {}) { this.retainNodes=retainNodes;this.onInspect=onInspect;this.animations=new Map();this.hovered=null; }
+  constructor(onInspect, {retainNodes = true, bindEvents = true} = {}) { this.retainNodes=retainNodes;this.bindEvents=bindEvents;this.onInspect=onInspect;this.animations=new Map();this.hovered=null; }
   attach(hand, previous, selected) {
-    this.observer?.disconnect();for(const animation of this.animations.values())animation.cancel();this.animations.clear();
-    this.hand?.removeEventListener('scroll', this.updateScroll);
-    this.hand=hand;this.selected=selected;if(!hand){this.nodes=[];this.hovered=null;return;}
+    const newHand = hand !== this.hand;
+    if (newHand) {
+      this.observer?.disconnect();
+      if (this.bindEvents) this.hand?.removeEventListener('scroll', this.updateScroll);
+    }
+    for (const animation of this.animations.values()) animation.cancel();
+    this.animations.clear();
+    this.hand = hand;
+    this.selected = selected;
+    if (!hand) {
+      this.nodes = [];
+      this.observer = this.updateScroll = this.hovered = null;
+      this.canHover = this.fan = false;
+      return;
+    }
     const next=[...hand.querySelectorAll('[data-card]')];
     // React owns element identity; in that mode previous supplies FLIP rectangles only.
     for(const placeholder of this.retainNodes ? next : []) {
@@ -23,12 +36,14 @@ export class HandMotion {
       old.innerHTML=placeholder.innerHTML;placeholder.replaceWith(old);
     }
     this.nodes=[...hand.querySelectorAll('[data-card]')];
-    this.updateScroll = () => {
-      const strip = !this.fan && !hand.classList.contains('hand-grid');
-      hand.dataset.scrollBefore = String(strip && hand.scrollLeft > 1);
-      hand.dataset.scrollAfter = String(strip && hand.scrollLeft + hand.clientWidth < hand.scrollWidth - 1);
-    };
-    hand.addEventListener('scroll', this.updateScroll, {passive:true});
+    if (newHand) {
+      this.updateScroll = () => {
+        const strip = !this.fan && !hand.classList.contains('hand-grid');
+        hand.dataset.scrollBefore = String(strip && hand.scrollLeft > 1);
+        hand.dataset.scrollAfter = String(strip && hand.scrollLeft + hand.clientWidth < hand.scrollWidth - 1);
+      };
+      if (this.bindEvents) hand.addEventListener('scroll', this.updateScroll, {passive:true});
+    }
     if(!this.nodes.some(node=>node.dataset.card===this.hovered))this.hovered=null;
     this.layout();
     const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -47,16 +62,23 @@ export class HandMotion {
         }
       }
     }
-    for(const node of this.nodes) {
-      node.onpointerenter=event=>{if(this.canHover && event.pointerType==='mouse')this.inspect(node.dataset.card);};
-      node.onpointerleave=null;
-      node.onfocus=()=>{if(this.canHover)this.inspect(node.dataset.card);};
-      node.onblur=()=>{if(this.canHover)this.inspect(null);};
+    if (this.bindEvents) {
+      for(const node of this.nodes) {
+        node.onpointerenter=event=>{if(this.canHover && event.pointerType==='mouse')this.inspect(node.dataset.card);};
+        node.onpointerleave=null;
+        node.onfocus=()=>{if(this.canHover)this.inspect(node.dataset.card);};
+        node.onblur=()=>{if(this.canHover)this.inspect(null);};
+      }
+      hand.onpointerleave=event=>{if(this.canHover && event.pointerType==='mouse')this.inspect(null);};
     }
-    hand.onpointerleave=event=>{if(this.canHover && event.pointerType==='mouse')this.inspect(null);};
     this.onInspect(this.canHover && !this.fan ? this.hovered : null);
-    this.observer=new ResizeObserver(()=>this.layout());this.observer.observe(hand);
-    if(previous?.focus) this.nodes.find(node=>node.dataset.card===previous.focus)?.focus({preventScroll:true});
+    if (newHand) {
+      this.observer = new ResizeObserver(() => this.layout());
+      this.observer.observe(hand);
+    }
+    if (previous?.focus && document.activeElement?.dataset.card !== previous.focus) {
+      this.nodes.find(node=>node.dataset.card===previous.focus)?.focus({preventScroll:true});
+    }
   }
   inspect(id) { this.hovered=id;this.layout();this.onInspect(this.fan ? null : id); }
   layout() {
@@ -64,10 +86,11 @@ export class HandMotion {
     const hand = this.hand;
     const desktop = matchMedia('(min-width:851px) and (min-height:541px)').matches;
     this.landscape = document.body.dataset.tableLayout === 'strip';
+    const fanLandscape = tableLayoutProfile(window.innerWidth, window.innerHeight).landscape;
     const finePointer = matchMedia('(pointer:fine)').matches;
     this.canHover = finePointer && matchMedia('(hover:hover)').matches && (desktop || this.landscape);
     const fanEnabled = shouldUseDesktopFan({count:this.nodes.length, width:hand.clientWidth, desktop,
-      landscape:this.landscape, finePointer, expanded:hand.classList.contains('hand-grid')});
+      landscape:this.landscape, fanLandscape, finePointer, expanded:hand.classList.contains('hand-grid')});
     if (this.fan && !fanEnabled) {
       for (const node of this.nodes) {
         node.style.zIndex = '';
@@ -83,14 +106,14 @@ export class HandMotion {
     if (!this.fan) return;
     const inspected=this.nodes.findIndex(node=>node.dataset.card===this.hovered);
     const selected=this.nodes.findIndex(node=>node.dataset.card===this.selected);
-    const fan=desktopFan(this.nodes.length,this.hand.clientWidth,inspected,selected,this.landscape);
+    const fan=desktopFan(this.nodes.length,this.hand.clientWidth,inspected,selected,fanLandscape);
     const set = (node,name,value) => { if(node.style.getPropertyValue(name)!==value)node.style.setProperty(name,value); };
     set(this.hand,'--fan-card-width',`${fan.cardWidth}px`);
     this.nodes.forEach((node,i)=>{
       const pose=fan.poses[i];
       set(node,'--fan-x',`${pose.x}px`);set(node,'--fan-y',`${pose.y}px`);
       set(node,'--hand-angle',`${pose.angle}deg`);set(node,'--hand-push',`${pose.push}px`);
-      const lift = pose.lift || (node.classList.contains('playable') ? (this.landscape ? -4 : -6) : 0);
+      const lift = pose.lift || (node.classList.contains('playable') ? lerp(-6, -4, fanLandscape) : 0);
       set(node,'--hand-lift',`${lift}px`);if(node.style.zIndex!==String(pose.z))node.style.zIndex=String(pose.z);
       node.classList.toggle('hovered',node.dataset.card===this.hovered);
     });

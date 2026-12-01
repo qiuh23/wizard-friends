@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { mountUI, homeModel } from './ui-dom.js';
 import { buildSync } from 'esbuild';
 import postcss from 'postcss';
 import { createElement } from 'react';
@@ -170,11 +171,11 @@ test('salon panels expose seat fill, synchronized rule chips and the wide two-co
   }
   const screen = 'body[data-game-theme="wizard"][data-screen="lobby"]';
   const media = '(min-width: 1025px)';
-  const lobbyCSS = selector => declarations('src/lobby.css', `${screen} ${selector}`, media);
+  const lobbyCSS = selector => declarations('src/styles/entry-lobby.css', `${screen} ${selector}`, media);
   assert.equal(lobbyCSS('.lobby-content')['grid-template-columns'], 'minmax(340px, 440px) minmax(420px, 560px)');
   assert.equal(lobbyCSS('.lobby-panel[hidden]').display, 'flex');
   assert.equal(lobbyCSS('.room-tabs').display, 'none');
-  const radio = declarations('src/variants.css', `${screen} .rules-setup .rule-choices input[type="radio"]`);
+  const radio = declarations('src/styles/entry-lobby.css', `${screen} .rules-setup .rule-choices input[type="radio"]`);
   assert.deepEqual([radio.position, radio.opacity, radio.width, radio.height], ['absolute', '0', '1px', '1px']);
 });
 
@@ -184,12 +185,12 @@ test('quick fill uses the current difficulty and returns a small-screen host to 
   const tab = { focus(options) { assert.equal(options.preventScroll, true); calls.push('focus'); } };
   const ctx = {
     state, isHost: true, practice: false, networkReady: true, lobbyPanel: 'rules',
-    preferredBotDifficulty: 'smart', matchMedia: () => ({ matches: true }),
-    $: selector => ({ '#bot-difficulty': { value: 'simple' }, '#room-players-tab': tab })[selector],
+    preferredBotDifficulty: 'simple', matchMedia: () => ({ matches: true }),
+    $: selector => ({ '#room-players-tab': tab })[selector],
     roomControl(type, data) { calls.push([type, data.difficulty]); return true; },
     render() { calls.push('render'); },
   };
-  runInNewContext(between('function addBotToLobby(', 'function bindSettlementPeek('), ctx);
+  runInNewContext(between('function addBotToLobby(', 'function toggleSettlementPeek('), ctx);
   ctx.addBotToLobby({ showPlayers: true });
   assert.equal(ctx.lobbyPanel, 'players');
   assert.deepEqual(calls, [['addbot', 'simple'], 'render', 'focus']);
@@ -222,43 +223,32 @@ test('home returns are explicit and only the overseas join dialog offers an inli
 });
 
 test('join stays locked between ready and the first state, then enters with the inline nickname', () => {
-  const form = {};
-  const roomInput = { value: ' c-abcd 2345 ' };
-  const joinNickname = { value: '星河' };
-  const homeNickname = { value: '' };
   const requests = [];
-  const dialog = { open: true, contains: node => node === joinNickname };
-  const nodes = {
-    '#close-join': { closest: () => dialog }, '#join-form': form,
-    '#room-input': roomInput, '#join-nickname': joinNickname, '#nickname': homeNickname,
-  };
   const ctx = {
-    $: selector => nodes[selector], document: { activeElement: joinNickname },
     busy: false, domestic: false, joinOpen: true, joinNeedsNickname: true, joinDraft: '', nickname: '', automaticName: true,
     state: undefined, game: undefined, me: '', room: '', roomEpoch: 0, transport: null,
     isHost: false, practice: false, spectating: false, networkReady: false, token: 'fixture-token',
     seenEventSeq: null, selectedCard: null, pendingPlay: null, pendingSettlement: null, serverClockOffset: 0,
     parseRoomCode, backendId: () => 'cloudflare',
-    persistName() {},
+    persistName() {}, updateUIDraft: patch => Object.assign(ctx, patch),
     saveName() { return ctx.nickname === '星河'; },
     resetRoomEffects() {}, stopRoomTransport() {}, notify() {}, updateEventEffects() {}, persistRoom() {},
     render() { if (ctx.state) ctx.joinOpen = ctx.joinNeedsNickname = false; },
     createRoomTransport(request) { requests.push(request); return { ready() {} }; },
   };
-  runInNewContext(between('function bindJoinModal()', 'function bindRulesModal()') +
+  runInNewContext(between('function changeNickname(', 'function setRulesOpen(') +
     between('function launch(host,', 'function returnFromChatToTable()'), ctx);
-  ctx.bindJoinModal();
-  form.onsubmit({ preventDefault() {} });
+  ctx.submitJoin(' c-abcd 2345 ', '星河');
   assert.equal(ctx.busy, true);
   assert.equal(requests.length, 1);
   const [request] = requests;
   request.onStatus('connected');
   assert.equal(ctx.joinOpen, true);
   assert.equal(ctx.busy, true);
-  form.onsubmit({ preventDefault() {} });
+  ctx.submitJoin(' C-ABCD2345 ', '其他');
   assert.equal(requests.length, 1);
   assert.deepEqual([request.host, request.room, request.name], [false, 'ABCD2345', '星河']);
-  assert.equal(homeNickname.value, '星河');
+  assert.equal(ctx.nickname, '星河');
   assert.equal(ctx.automaticName, false);
   const state = gameView([0, 0, 0]);
   request.onData({ type: 'state', me: 'p1', state });
@@ -278,7 +268,6 @@ test('avatar click scrolls the committed ledger precisely and highlights both sc
   assert(html.includes(`<td data-player-col="${encoded}" class="ledger-focus">`));
   assert(html.includes(`class="score-row score-row-focus" data-player-row="${encoded}"`));
   assert.match(html, /class="ledger-self"|score-row-self/);
-  const avatar = { dataset: { playerDetails: playerId } };
   const targetTh = { dataset: { playerCol: playerId }, offsetLeft: 410 };
   const scroller = {
     scrollLeft: 0, scrollWidth: 1000, clientWidth: 300,
@@ -291,7 +280,6 @@ test('avatar click scrolls the committed ledger precisely and highlights both sc
   buttons['.close-scores'].focus = () => events.push('focus');
   const ctx = {
     $: selector => buttons[selector] || (selector === '#table-score-panel' ? panel : undefined),
-    document: { querySelectorAll: () => [avatar] },
     floatingLayers: { closeOthers() {} },
     scoresOpen: false, menuOpen: false, scoreSource: null, lastTrickOpen: false,
     updateUIDraft(patch) { if (patch.scoresOpen) events.push('commit'); },
@@ -301,9 +289,8 @@ test('avatar click scrolls the committed ledger precisely and highlights both sc
       events.push('scroll');
     },
   };
-  runInNewContext(between('function setupGameHUD()', 'function saveName('), ctx);
-  ctx.setupGameHUD();
-  avatar.onclick();
+  runInNewContext(between('function toggleTableMenu()', 'function saveName('), ctx);
+  ctx.showPlayerDetails(playerId);
   assert.deepEqual(events, ['commit', 'scroll', 'focus']);
   assert.equal(scroller.scrollLeft, 318);
   assert.equal(panel.scrollTop, 0);
@@ -319,68 +306,49 @@ test('avatar click scrolls the committed ledger precisely and highlights both sc
   assert.equal(scroller.scrollLeft, 0);
 });
 
-test('authority redraw restores ledger scroll and whichever score control had focus', () => {
-  const selectors = ['.close-scores', '.score-ledger .history-scroll', '.journal-details > summary'];
-  const scrollerSelector = selectors[1];
-  const capture = between("  const scorePanel = $('#table-score-panel')", '  if (!state) {');
-  const restore = between('  if (scoreScroll && scoresOpen) {', "  handMotion.attach($('.hand')");
-  for (const focusSelector of [...selectors, null]) {
-    const document = {};
-    const oldControls = Object.fromEntries(selectors.map(selector => [selector, {}]));
-    const newControls = Object.fromEntries(selectors.map(selector => [selector, {
-      focus(options) {
-        assert.equal(options.preventScroll, true);
-        assert.deepEqual([panel.scrollTop, ledger.scrollLeft, ledger.scrollTop], [175, 320, 85]);
-        document.activeElement = this;
-      },
-    }]));
-    let controls = oldControls;
-    let panel = { scrollTop: 175, hidden: false, querySelector: selector => controls[selector] };
-    let ledger = Object.assign(oldControls[scrollerSelector], { scrollLeft: 320, scrollTop: 85 });
-    const outside = {};
-    document.activeElement = oldControls[focusSelector] || outside;
-    const ctx = {
-      document, scoresOpen: true, $: selector => selector === '#table-score-panel' ? panel : ledger,
-      renderUI() {
-        controls = newControls;
-        panel = { ...panel, scrollTop: 0 };
-        ledger = Object.assign(newControls[scrollerSelector], { scrollLeft: 0, scrollTop: 0 });
-        document.activeElement = outside;
-      },
-    };
-    runInNewContext(capture + '\nrenderUI();\n' + restore, ctx);
+test('authority updates preserve ledger scroll and focus for each score control', () => {
+  const { renderUI, find, document } = mountUI();
+  const state = gameView([0, 0, 0], {phase:'play', trick:[], legal:[]});
+  const model = {...homeModel, ...roomModel(state), practice:true, spectating:true};
+  renderUI(model);
+  const panel = find('#table-score-panel'), ledger = find('.history-scroll');
+  for (const focus of [find('.close-scores'), ledger, find('.journal-details').find('summary'), find('#table-scores')]) {
+    focus.focus();
+    Object.assign(panel, {scrollTop:175});
+    Object.assign(ledger, {scrollLeft:320, scrollTop:85});
+    renderUI({...model, state:{...state, log:['牌桌已更新']}});
+    assert.equal(find('#table-score-panel'), panel);
+    assert.equal(find('.history-scroll'), ledger);
     assert.deepEqual([panel.scrollTop, ledger.scrollLeft, ledger.scrollTop], [175, 320, 85]);
-    assert.equal(document.activeElement, newControls[focusSelector] || outside);
+    assert.equal(document.activeElement, focus);
   }
 });
 
 test('finished results toggle between a scrollable strip card and an accessible board peek', () => {
   const state = gameView([30, 30, 20, 10, 0, -10], { phase: 'finished' });
   const model = roomModel(state);
-  const toggle = {};
   const ctx = {
-    $: () => toggle, settlementBoardPeek: false, layoutSchedule: { request() {} },
+    settlementBoardPeek: false, layoutSchedule: { request() {} },
     tableMotion: new TableMotion(), htmlFrame: { request() {} }, tableScene: undefined,
     updateUIDraft(patch) { Object.assign(model, patch); },
   };
-  runInNewContext(between('function bindSettlementPeek()', 'function bindCommon()'), ctx);
-  ctx.bindSettlementPeek();
+  runInNewContext(between('function toggleSettlementPeek()', 'function toggleGraphics()'), ctx);
   assert.match(render(Settlement, model), /aria-pressed="false">查看终局牌面/);
-  toggle.onclick();
+  ctx.toggleSettlementPeek();
   const peek = render(Settlement, model);
   assert.match(peek, /data-board-peek="true"/);
   assert.match(peek, /class="final-results" hidden=""/);
   assert.match(peek, /aria-pressed="true">展开终局榜单/);
-  toggle.onclick();
+  ctx.toggleSettlementPeek();
   const expanded = render(Settlement, model);
   assert.doesNotMatch(expanded, /data-board-peek|class="final-results" hidden/);
   assert.match(expanded, /class="settlement-footer"/);
   assert.equal((expanded.match(/final-row-first/g) || []).length, 2);
   const finished = 'body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"]';
-  const strip = declarations('src/settlement.css',
+  const strip = declarations('src/styles/hand-actions.css',
     `${finished}[data-table-layout="strip"] .action-panel.settlement-panel:not([data-board-peek="true"])`);
   assert.equal(strip['max-height'], 'calc(100dvh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom))');
-  const results = declarations('src/settlement.css', `${finished} .settlement-panel .final-results`);
+  const results = declarations('src/styles/hand-actions.css', `${finished} .settlement-panel .final-results`);
   assert.deepEqual([results['max-height'], results['min-height'], results.overflow], ['none', '0', 'auto']);
 });
 
@@ -402,21 +370,20 @@ test('finished peek restores already collected cards and labels in both renderer
   assert.equal(collected.poses.get('winner').opacity, 0);
   assert.equal(collected.labelOpacity, 0);
 
-  const toggle = {}, card = { style: {} }, label = { style: {} };
+  const card = { style: {} }, label = { style: {} };
   let htmlDraws = 0, sceneDraws = 0;
   const ctx = {
-    state, tableMotion, $: () => toggle, settlementBoardPeek: false, updateUIDraft() {},
+    state, tableMotion, settlementBoardPeek: false, updateUIDraft() {},
     layoutSchedule: { request() {} }, htmlFrame: { request() { htmlDraws++; } },
     tableScene: { requestDraw() { sceneDraws++; } },
     htmlCards: [{ id: 'winner', card, label, node: { style: { getPropertyValue: () => '', setProperty() {} } } }],
     htmlLinks: null, document: { hidden: false, body: { classList: { contains: () => false } } },
   };
-  runInNewContext(between('function bindSettlementPeek()', 'function bindCommon()') +
+  runInNewContext(between('function toggleSettlementPeek()', 'function toggleGraphics()') +
     between('function drawHTMLCards(', 'function updateLayoutMetrics('), ctx);
-  ctx.bindSettlementPeek();
   ctx.drawHTMLCards(collected);
   assert.equal(card.style.opacity, '0');
-  toggle.onclick();
+  ctx.toggleSettlementPeek();
   const peek = tableMotion.snapshot(now);
   assert.notEqual(peek, collected);
   assert.deepEqual(peek.poses.get('winner'), { enter: 1, collect: 0, lift: 0, opacity: 1, scale: LEADING_CARD_SCALE });
@@ -447,11 +414,11 @@ test('finished peek restores already collected cards and labels in both renderer
   assert.equal(group.visible, true);
   assert.equal(group.userData.face.material.opacity, 1);
   assert.deepEqual(group.position.toArray(), group.userData.target.toArray());
-  toggle.onclick();
+  ctx.toggleSettlementPeek();
   assert.deepEqual(tableMotion.snapshot(now).poses.get('winner'), collected.poses.get('winner'));
   assert.equal(tableMotion.collectAt, collectAt);
   assert.deepEqual([htmlDraws, sceneDraws], [2, 2]);
-  toggle.onclick();
+  ctx.toggleSettlementPeek();
   tableMotion.sync({ ...state, phase: 'roundEnd' }, { serverNow: now });
   assert.equal(tableMotion.snapshot(now).finalTrickPeek, false);
   assert.equal(tableMotion.snapshot(now).poses.get('winner').opacity, 0);
@@ -464,8 +431,8 @@ function chatDOM(t) {
     style: { setProperty() {} }, classList: { add() {} },
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; },
-    append(...children) { this.children.push(...children); },
-    prepend(node) { node.isConnected = true; this.children.unshift(node); },
+    append(...children) { this.children.push(...children); for (const node of children) node.parentElement = this; },
+    prepend(node) { node.isConnected = true; node.parentElement = this; this.children.unshift(node); },
     replaceChildren() { this.children = []; },
     querySelector(selector) {
       if (this.className === 'chat-dock') return this.children.find(node => '#' + node.id === selector);
@@ -496,8 +463,8 @@ function chatDOM(t) {
 }
 
 test('narrow game chat uses viewport bounds at every orientation, with a separate strip clearance', () => {
-  const narrow = declarations('src/table-dock.css', 'body[data-screen="game"] #room-chat', '(max-width:850px)');
-  const strip = declarations('src/table-dock.css', 'body[data-screen="game"][data-table-layout="strip"] #room-chat');
+  const narrow = declarations('src/styles/overlays.css', 'body[data-screen="game"] #room-chat', '(max-width:850px)');
+  const strip = declarations('src/styles/overlays.css', 'body[data-screen="game"][data-table-layout="strip"] #room-chat');
   for (const [width, height, mode] of [[800, 600, 'ring'], [390, 844, 'ring'], [844, 390, 'strip']]) {
     assert.equal(tableLayoutMode(width, height), mode);
     const style = mode === 'strip' ? { ...narrow, ...strip } : narrow;
@@ -514,7 +481,7 @@ test('narrow game chat uses viewport bounds at every orientation, with a separat
   assert.equal(strip.width, 'min(260px, 42vw)');
   assert.equal(strip.height, 'min(220px, calc(100dvh - 120px))');
   assert.match(strip['max-block-size'], /--chat-strip-clearance/);
-  const compact = declarations('src/table-dock.css', '#room-social[data-chat-viewport="compact"] #room-chat.social-panel');
+  const compact = declarations('src/styles/overlays.css', '#room-social[data-chat-viewport="compact"] #room-chat.social-panel');
   assert.equal(compact.position, 'fixed');
   assert.match(compact.bottom, /--chat-keyboard-offset/);
 });
@@ -591,10 +558,16 @@ test('global chat alerts on each actionable phase and closes before returning fo
     assert.equal(social.chat.dataset.turnUrgent, 'false');
   }
   const hand = 'body[data-screen="game"][data-chat-open="true"] .hand-section';
-  assert.equal(declarations('src/table-dock.css', hand, '(max-width:850px)').visibility, 'visible');
-  assert.doesNotMatch(read('src/round-summary.css'), /data-chat-open[^\n]*(?:--hand-height|\.hand-section)/);
-  assert.equal(declarations('src/social.css', '#room-chat .chat-turn-alert:not([hidden])').position, 'sticky');
-  assert.equal(declarations('src/social.css', '.social-panel')['backdrop-filter'], undefined);
+  assert.equal(declarations('src/styles/hand-actions.css', hand, '(max-width:850px)').visibility, 'visible');
+  postcss.parse(read('src/styles/hand-actions.css')).walkRules(/data-chat-open/, rule => {
+    rule.walkDecls('--hand-height', () => assert.fail('Opening chat must preserve the hand reserve'));
+    if (rule.selector.includes('.hand-section')) {
+      assert.deepEqual(rule.nodes.filter(node => node.type === 'decl').map(node => [node.prop, node.value]),
+        [['visibility', 'visible']]);
+    }
+  });
+  assert.equal(declarations('src/styles/overlays.css', '#room-chat .chat-turn-alert:not([hidden])').position, 'sticky');
+  assert.equal(declarations('src/styles/overlays.css', '.social-panel')['backdrop-filter'], undefined);
 
   const origin = 'https://wizard.example';
   await loadRuntimeConfig({

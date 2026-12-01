@@ -14,19 +14,20 @@ export function IconButton({name, label, children, ...props}: ButtonHTMLAttribut
     <Icon name={name}/>{children && <span className="control-label">{children}</span>}
   </button>;
 }
-export function RoomCodeChip({code}: {code: string}) {
+export function RoomCodeChip({code, onCopy}: {code: string; onCopy?: (trigger: HTMLButtonElement) => void}) {
   if (!code) return null;
-  return <button type="button" id="room-code-chip" className="room-code-chip" aria-description={code} aria-label="复制房间码" title="复制房间码">{code}<Icon name="copy"/></button>;
+  return <button type="button" id="room-code-chip" className="room-code-chip" aria-description={code} aria-label="复制房间码" title="复制房间码" onClick={event => onCopy?.(event.currentTarget)}>{code}<Icon name="copy"/></button>;
 }
 export function cardLabel(card: CardView) {
   return card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit!].split(' · ')[0]} ${card.rank}`;
 }
-export function Card({card, inspectable = false, legal = false, selected = false, suitBreak = false}: {card: CardView; inspectable?: boolean; legal?: boolean; selected?: boolean; suitBreak?: boolean}) {
+type CardButtonProps = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'style' | 'onPointerEnter' | 'onFocus' | 'onBlur'>;
+export function Card({card, inspectable = false, legal = false, selected = false, suitBreak = false, style, ...handlers}: CardButtonProps & {card: CardView; inspectable?: boolean; legal?: boolean; selected?: boolean; suitBreak?: boolean}) {
   const mark = cardMark(card);
   useEffect(() => { void loadCardImage(card).catch(() => {}); }, [card.kind, card.suit, card.rank]);
   const identity = inspectable ? {'data-card': card.id, 'aria-pressed': selected} : {'data-visible-card': card.id};
-  return <button type="button" {...identity} data-suit-break={suitBreak ? 'true' : undefined} className={`card ${card.suit || card.kind} ${legal ? 'playable' : ''} ${selected ? 'selected' : ''}`}
-    style={{'--card-color': mark.color, backgroundImage: `url('${cardImage(card)}')`} as CSSProperties}
+  return <button type="button" {...identity} {...handlers} data-suit-break={suitBreak ? 'true' : undefined} className={`card ${card.suit || card.kind} ${legal ? 'playable' : ''} ${selected ? 'selected' : ''}`}
+    style={{'--card-color': mark.color, backgroundImage: `url('${cardImage(card)}')`, ...style} as CSSProperties}
     disabled={!inspectable} tabIndex={inspectable ? undefined : -1}
     aria-label={`${cardLabel(card)}${legal ? '，合法牌' : ''}${selected ? '，已选中' : ''}`} title={`${mark.name} ${mark.value}`}>
     <span className="corner"><span className="card-value">{mark.value}</span><small>{mark.symbol}</small></span>

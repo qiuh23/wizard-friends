@@ -1,15 +1,16 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { avatarCharacter } from '../graphemes.js';
 import { estimatedRoundsInfo, RULE_LABELS, RULE_SETUP_CHOICES, ruleChipReason, ruleSetupLockReason, ruleSummary } from '../rule-ui.js';
-import type { UIModel, RoomModel } from './types';
+import type { UIModel, RoomModel, LobbyPanel, RuleOptions } from './types';
 import { Card, Icon, RoomCodeChip } from './primitives';
-import { ModalFrame } from './modal';
+import { closeModal, ModalFrame } from './modal';
 
 /** The existing home composition, with imperative directory/presence islands. */
 export function HomeScreen({ model }: { model: UIModel }) {
-  const { domestic, busy, nickname, joinOpen, returnRooms, practiceSaved } = model;
+  const { domestic, busy, nickname, joinOpen, returnRooms, practiceSaved, actions } = model;
   return <main className="home-screen">
     <section className="hero home-scene" aria-label="烛光牌桌">
+      <div id="scene-host" className="scene-host" aria-hidden="true" />
       <div className="hero-cards">
         <Card card={{ kind: 'number', suit: 'blue', rank: 13 }} />
         <Card card={{ kind: 'wizard' }} />
@@ -21,22 +22,22 @@ export function HomeScreen({ model }: { model: UIModel }) {
         <label htmlFor="nickname">昵称</label>
         {domestic ? <>
           <output id="nickname">{nickname}</output>
-          <button type="button" id="random-nickname" className="visual-icon-button" aria-label="随机换一个昵称" title="随机换一个昵称" disabled={busy}><Icon name="reconnect" /></button>
-        </> : <input id="nickname" maxLength={16} placeholder="请输入昵称" required autoComplete="nickname" defaultValue={nickname} />}
+          <button type="button" id="random-nickname" onClick={actions?.randomNickname} className="visual-icon-button" aria-label="随机换一个昵称" title="随机换一个昵称" disabled={busy}><Icon name="reconnect" /></button>
+        </> : <input id="nickname" maxLength={16} placeholder="请输入昵称" required autoComplete="nickname" value={nickname} onChange={event => actions?.changeNickname(event.currentTarget.value)} />}
       </div>
       <nav className="menu-options" aria-label="开始游戏">
-        <button id="create" className="menu-tile menu-primary" disabled={busy}><Icon name="cards" /><span>创建房间</span></button>
-        <button id="join-menu" className="menu-tile" aria-haspopup="dialog" aria-expanded={joinOpen} aria-controls={joinOpen ? 'join-title' : undefined} disabled={busy}><Icon name="enter" /><span>加入房间</span></button>
-        <button id="practice" className="menu-tile" disabled={busy}><Icon name="target" /><span>单人练习</span></button>
+        <button id="create" onClick={actions?.createRoom} className="menu-tile menu-primary" disabled={busy}><Icon name="cards" /><span>创建房间</span></button>
+        <button id="join-menu" onClick={actions?.openJoin} className="menu-tile" aria-haspopup="dialog" aria-expanded={joinOpen} aria-controls={joinOpen ? 'join-title' : undefined} disabled={busy}><Icon name="enter" /><span>加入房间</span></button>
+        <button id="practice" onClick={actions?.startPractice} className="menu-tile" disabled={busy}><Icon name="target" /><span>单人练习</span></button>
       </nav>
-      {busy && !joinOpen && <button id="cancel-connect" className="text-button">取消连接</button>}
+      {busy && !joinOpen && <button id="cancel-connect" onClick={actions?.cancelConnect} className="text-button">取消连接</button>}
       {(returnRooms.length > 0 || practiceSaved) && <nav className="home-recovery" aria-label="恢复牌局">
         <span className="home-recovery-eyebrow"><span className="ritual-star" aria-hidden="true">◆</span>继续上次牌局</span>
         <div className="home-recovery-list">
-          {returnRooms.map((recovery, index) => <button type="button" key={`${recovery.room}:${index}`} id={index === 0 ? 'resume-room' : undefined} data-return-room={index} className="home-recovery-item" disabled={busy}>
+          {returnRooms.map((recovery, index) => <button type="button" key={`${recovery.room}:${index}`} id={index === 0 ? 'resume-room' : undefined} data-return-room={index} onClick={() => actions?.returnToRoom(index)} className="home-recovery-item" disabled={busy}>
             <b>{recovery.room}</b><small>{recovery.role === 'host' ? '房主' : recovery.role === 'spectator' ? '观战' : '玩家'}</small><span>继续 →</span>
           </button>)}
-          {practiceSaved && <button type="button" id="resume-practice" className="home-recovery-item" disabled={busy}><b>单人练习</b><span>恢复 →</span></button>}
+          {practiceSaved && <button type="button" id="resume-practice" onClick={actions?.resumePractice} className="home-recovery-item" disabled={busy}><b>单人练习</b><span>恢复 →</span></button>}
         </div>
       </nav>}
       <details className="home-directory">
@@ -49,40 +50,53 @@ export function HomeScreen({ model }: { model: UIModel }) {
 
 /** Standalone entry dialog; protocol and draft ownership remain in the controller. */
 export function JoinRoomModal({ model }: { model: UIModel }) {
-  return <ModalFrame titleId="join-title">
-    <button type="button" id="close-join" className="close" aria-label="关闭加入房间">×</button>
+  const { actions } = model;
+  return <ModalFrame titleId="join-title" onClose={actions?.closeJoin}>
+    <button type="button" id="close-join" onClick={closeModal} className="close" aria-label="关闭加入房间">×</button>
     <h2 id="join-title">加入房间</h2>
-    <form id="join-form" className="join-room-form" noValidate>
+    <form id="join-form" className="join-room-form" noValidate onSubmit={event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const code = form.querySelector<HTMLInputElement>('#room-input')?.value;
+      const nickname = form.querySelector<HTMLInputElement>('#join-nickname')?.value;
+      actions?.submitJoin(code ?? model.joinDraft ?? model.roomInput, nickname);
+    }}>
       {!model.domestic && (model.joinNeedsNickname || !model.nickname.trim()) && <div className="join-nickname-field">
         <label htmlFor="join-nickname">你的昵称 <small>必填</small></label>
-        <input id="join-nickname" maxLength={16} placeholder="请输入昵称" required autoComplete="nickname" defaultValue={model.nickname} disabled={model.busy} aria-describedby="join-status" />
+        <input id="join-nickname" maxLength={16} placeholder="请输入昵称" required autoComplete="nickname" value={model.nickname} onChange={event => actions?.changeNickname(event.currentTarget.value)} onInvalid={actions?.invalidNickname} disabled={model.busy} aria-describedby="join-status" />
       </div>}
       <label htmlFor="room-input">房间码</label>
-      <input id="room-input" data-modal-initial="" placeholder="输入房间码" autoComplete="off" autoCapitalize="characters" spellCheck={false} defaultValue={model.joinDraft ?? model.roomInput} disabled={model.busy} />
+      <input id="room-input" data-modal-initial="" placeholder="输入房间码" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={model.joinDraft ?? model.roomInput} onChange={event => actions?.changeRoomCode(event.currentTarget.value)} disabled={model.busy} />
       <p id="join-status" role="status" aria-live="polite">{model.status}</p>
       <button id="join" type="submit" className="primary" disabled={model.busy}>{model.busy ? '正在连接…' : '加入房间'}</button>
-      {model.busy && <button id="cancel-connect" type="button" className="text-button">取消连接</button>}
+      {model.busy && <button id="cancel-connect" onClick={actions?.cancelConnect} type="button" className="text-button">取消连接</button>}
     </form>
   </ModalFrame>;
 }
 
 /** Waiting-room heading; persistent room controls are supplied by the shell. */
 export function RoomHeading({ model, children }: { model: RoomModel; children?: ReactNode }) {
-  const { state, practice, spectating, publicCode, lobbyPanel } = model;
+  const { state, practice, spectating, publicCode, lobbyPanel, actions } = model;
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, current: LobbyPanel) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const panel = event.key === 'Home' ? 'players' : event.key === 'End' ? 'rules' : current === 'players' ? 'rules' : 'players';
+    actions?.selectLobbyPanel(panel);
+  }
   return <div className="room-heading">
     <div className="room-identity">
       <span>{practice ? '练习牌桌' : spectating ? '观战房间' : '房间'}</span>
-      {!practice && <RoomCodeChip code={publicCode}/>}
+      {!practice && <RoomCodeChip code={publicCode} onCopy={actions?.copyRoomCode}/>}
       <span className="seat-count">{state.players.length} / 6{!practice && ` · ${state.spectatorCount || 0} 人观战`}</span>
     </div>
     <div className="room-buttons">
-      {!practice && <button type="button" id="invite" aria-label="邀请朋友" title="邀请朋友"><Icon name="invite" />邀请朋友</button>}
+      {!practice && <button type="button" id="invite" onClick={event => actions?.invite(event.currentTarget)} aria-label="邀请朋友" title="邀请朋友"><Icon name="invite" />邀请朋友</button>}
     </div>
     <nav className="room-tabs" role="tablist" aria-label="房间设置">
-      <button type="button" id="room-players-tab" role="tab" data-lobby-panel="players" aria-controls="room-players-panel" aria-selected={lobbyPanel === 'players'} tabIndex={lobbyPanel === 'players' ? 0 : -1}>玩家入座 <span>{state.players.length} / 6</span></button>
-      <button type="button" id="room-rules-tab" role="tab" data-lobby-panel="rules" aria-controls="room-rules-panel" aria-selected={lobbyPanel === 'rules'} tabIndex={lobbyPanel === 'rules' ? 0 : -1}>整局玩法</button>
+      <button type="button" id="room-players-tab" role="tab" data-lobby-panel="players" onClick={() => actions?.selectLobbyPanel('players')} onKeyDown={event => handleTabKey(event, 'players')} aria-controls="room-players-panel" aria-selected={lobbyPanel === 'players'} tabIndex={lobbyPanel === 'players' ? 0 : -1}>玩家入座 <span>{state.players.length} / 6</span></button>
+      <button type="button" id="room-rules-tab" role="tab" data-lobby-panel="rules" onClick={() => actions?.selectLobbyPanel('rules')} onKeyDown={event => handleTabKey(event, 'rules')} aria-controls="room-rules-panel" aria-selected={lobbyPanel === 'rules'} tabIndex={lobbyPanel === 'rules' ? 0 : -1}>整局玩法</button>
     </nav>
-    <p className="lobby-current" role="status"><Icon name="cards" />{ruleSummary(state.options)}</p>
+    <p className="lobby-current" role="status"><Icon name="cards" />{ruleSummary(model.ruleDraft ?? state.options)}</p>
     {children}
   </div>;
 }
@@ -91,25 +105,25 @@ const ruleMarks = { deckMode: 'cards', predictionMode: 'target', strict: 'sort',
 type RuleKey = keyof typeof RULE_LABELS;
 
 export function RuleSetup({ model }: { model: RoomModel }) {
-  const { state, isHost } = model;
-  const estimate = estimatedRoundsInfo(state.options, state.players.length);
+  const { state, isHost, actions } = model;
+  const options = model.ruleDraft ?? state.options;
+  const estimate = estimatedRoundsInfo(options, state.players.length);
   const lockReason = ruleSetupLockReason(state, isHost, model);
   return <section className="rules-setup" aria-label={`整局玩法${isHost ? '，房主选择' : '，由房主选择'}`}>
     <header className="salon-card-header rules-card-header"><h2 className="salon-card-title"><span className="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span className="salon-round-estimate" data-invalid={estimate.invalid ? 'true' : undefined} role="status">{estimate.label}</span></header>
     {lockReason && <p className="rules-lock-note" role="note">{lockReason}</p>}
-    <form id="rules-form"><div className="rule-groups">
+    <form id="rules-form" onSubmit={event => { event.preventDefault(); if (!lockReason) actions?.startGame(); }}><div className="rule-groups">
       {Object.entries(RULE_SETUP_CHOICES).map(([key, values]) => {
         const ruleKey = key as RuleKey;
         const labels = RULE_LABELS[ruleKey];
         const valueLabels: Record<string, string> = labels.values;
-        // Reconcile the acknowledged option without retaining a rejected draft.
-        return <fieldset key={`${key}:${String(state.options[ruleKey])}`} data-rule={key}>
+        return <fieldset key={key} data-rule={key}>
           <legend><Icon name={ruleMarks[ruleKey]} />{labels.title}</legend>
           <div className="rule-choices">{values.map(value => {
-            const checked = state.options[ruleKey] === value;
-            const reason = ruleChipReason(ruleKey, value, state);
+            const checked = options[ruleKey] === value;
+            const reason = ruleChipReason(ruleKey, value, { ...state, options });
             return <label key={String(value)} className={`rule-chip${checked ? ' is-selected' : ''}${reason ? ' is-unavailable' : ''}${lockReason ? ' is-readonly' : ''}`}>
-              <input type="radio" name={key} value={String(value)} defaultChecked={checked} disabled={!!(lockReason || reason)} />
+              <input type="radio" name={key} value={String(value)} checked={checked} onChange={() => actions?.configureRules(ruleKey, value as RuleOptions[RuleKey])} disabled={!!(lockReason || reason)} />
               <span>{valueLabels[String(value)]}</span>
               {reason && <small className="rule-chip-reason">{reason}</small>}
             </label>;
@@ -122,9 +136,14 @@ export function RuleSetup({ model }: { model: RoomModel }) {
 }
 
 export function LobbyScreen({ model }: { model: RoomModel }) {
-  const { state, me, domestic, isHost, lobbyPanel, preferredBotDifficulty } = model;
-  return <main className="lobby-table has-rule-setup" data-active-panel={lobbyPanel}>
-    <div className="hero lobby-scene" aria-hidden="true"><div className="lobby-felt" /></div>
+  const { state, me, domestic, isHost, lobbyPanel, preferredBotDifficulty, actions } = model;
+  const table = useRef<HTMLElement>(null);
+  const scroll = useRef<Record<string, number>>({});
+  useLayoutEffect(() => { scroll.current = {}; }, [model.roomEpoch]);
+  useLayoutEffect(() => { table.current!.scrollTop = scroll.current[lobbyPanel] ?? 0; }, [lobbyPanel, model.roomEpoch]);
+  const locked = !!ruleSetupLockReason(state, isHost, model);
+  return <main ref={table} className="lobby-table has-rule-setup" data-active-panel={lobbyPanel} onScroll={event => { scroll.current[lobbyPanel] = event.currentTarget.scrollTop; }}>
+    <div className="hero lobby-scene" aria-hidden="true"><div id="scene-host" className="scene-host" aria-hidden="true" /><div className="lobby-felt" /></div>
     <div className="lobby-content">
       <section id="room-players-panel" className="lobby-panel" role="tabpanel" tabIndex={0} aria-labelledby="room-players-tab" hidden={lobbyPanel !== 'players'}>
         <header className="salon-card-header"><h2 className="salon-card-title"><span className="ritual-star" aria-hidden="true">◆</span>围桌席位</h2><span className="salon-card-meta">{state.players.length} / 6 席</span></header>
@@ -134,16 +153,16 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
             <div className="seat-name"><b title={player.name}>{player.name}</b><small>
               {index === 0 ? '房主' : player.bot ? `${domestic ? '电脑' : '机器人'} · ${player.botDifficulty === 'simple' ? '简单' : '策略'}` : player.online ? '真人' : '真人 · 离线'}{player.id === me ? ' · 你' : ''}
             </small></div>
-            {isHost && index > 0 && <button data-remove={player.id} className="text-button" aria-label={`移除${player.bot ? '机器人' : '玩家'} ${player.name}`} title={`移除${player.bot ? '机器人' : '玩家'}`}>×</button>}
+            {isHost && index > 0 && <button data-remove={player.id} disabled={locked} onClick={() => actions?.removePlayer(player.id)} className="text-button" aria-label={`移除${player.bot ? '机器人' : '玩家'} ${player.name}`} title={`移除${player.bot ? '机器人' : '玩家'}`}>×</button>}
           </div>)}
           {Array.from({ length: Math.max(0, 6 - state.players.length) }, (_, index) => isHost
-            ? <button type="button" key={`empty:${index}`} className="seat empty seat-add-bot" data-quick-add-bot="" aria-label="点击空位添加陪练机器人"><span className="avatar" aria-hidden="true">＋</span><span className="seat-name"><b>空位</b><small>点击添加陪练</small></span></button>
+            ? <button type="button" key={`empty:${index}`} className="seat empty seat-add-bot" data-quick-add-bot="" disabled={locked} onClick={() => actions?.addBot(false)} aria-label="点击空位添加陪练机器人"><span className="avatar" aria-hidden="true">＋</span><span className="seat-name"><b>空位</b><small>点击添加陪练</small></span></button>
             : <div key={`empty:${index}`} className="seat empty"><div className="avatar" aria-hidden="true">＋</div><div className="seat-name"><b>空位</b><small>等待入座</small></div></div>)}
         </div>
         {isHost && state.players.length < 6 && <div className="lobby-options bot-controls" role="group" aria-label="添加机器人">
           <label className="sr-only" htmlFor="bot-difficulty">机器人难度</label>
-          <select id="bot-difficulty" defaultValue={preferredBotDifficulty}><option value="smart">策略陪练</option><option value="simple">简单陪练</option></select>
-          <button id="addbot" type="button">＋ 添加机器人</button>
+          <select id="bot-difficulty" value={preferredBotDifficulty} onChange={event => actions?.changeBotDifficulty(event.currentTarget.value)}><option value="smart">策略陪练</option><option value="simple">简单陪练</option></select>
+          <button id="addbot" type="button" disabled={locked} onClick={() => actions?.addBot(false)}>＋ 添加机器人</button>
         </div>}
       </section>
       <section id="room-rules-panel" className="lobby-panel" role="tabpanel" tabIndex={0} aria-labelledby="room-rules-tab" hidden={lobbyPanel !== 'rules'}><RuleSetup model={model} /></section>
@@ -152,16 +171,18 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
 }
 
 export function LobbyStart({ model }: { model: RoomModel }) {
-  const { state, isHost, practice } = model;
-  const startHint = state.players.length < 3 ? `还差 ${3 - state.players.length} 人` : state.players.some(player => !player.online) ? '等待玩家重连' : state.options.deckMode === 'mono' && state.players.length > 4 ? '单色限 3–4 人，请选择标准牌库' : '';
+  const { state, isHost, practice, actions } = model;
+  const options = model.ruleDraft ?? state.options;
+  const locked = !!ruleSetupLockReason(state, isHost, model);
+  const startHint = state.players.length < 3 ? `还差 ${3 - state.players.length} 人` : state.players.some(player => !player.online) ? '等待玩家重连' : options.deckMode === 'mono' && state.players.length > 4 ? '单色限 3–4 人，请选择标准牌库' : '';
   return <div className="lobby-controls"><div className="lobby-start">
     {isHost ? <>
       {startHint && <span className="start-hint">{startHint}</span>}
       {state.players.length < 3 && <div className="start-quick-actions">
-        <button type="button" className="start-quick-btn" data-quick-fill-bot="">＋ 补机器人</button>
-        {!practice && <button type="button" className="start-quick-btn" data-quick-invite="">复制邀请</button>}
+        <button type="button" className="start-quick-btn" data-quick-fill-bot="" disabled={locked} onClick={() => actions?.addBot(true)}>＋ 补机器人</button>
+        {!practice && <button type="button" className="start-quick-btn" data-quick-invite="" onClick={event => actions?.invite(event.currentTarget)}>复制邀请</button>}
       </div>}
-      <button id="start" className="primary" disabled={!!startHint}>开始游戏</button>
+      <button id="start" className="primary" disabled={locked || !!startHint} onClick={actions?.startGame}>开始游戏</button>
     </> : <span className="start-hint">等待 {state.players[0]?.name} 开始游戏</span>}
   </div></div>;
 }

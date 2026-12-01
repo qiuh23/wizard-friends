@@ -1,0 +1,2797 @@
+/* Own status */
+
+#turn-countdown {
+  flex-shrink: 0;
+  color: var(--ui-text);
+  font-size: var(--font-size-20);
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  font-variant-numeric: tabular-nums;
+}
+#turn-countdown.urgent { color: var(--score-minus); background: var(--ui-negative-surface); }
+body[data-screen="game"] .own-status { position: fixed; z-index: 8; }
+.own-status > strong {
+  align-items: center;
+  gap: 10px;
+  color: var(--ui-text);
+  font-size: var(--font-size-18);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.own-status > strong small { font-size: var(--font-size-12); }
+.own-metrics > span {
+  display: flex;
+  flex-direction: column;
+  color: var(--ui-text);
+  font-size: var(--font-size-13);
+}
+.own-metrics b {
+  font-family: var(--ui-font);
+  font-size: var(--font-size-32);
+  line-height: 1.2;
+  color: var(--gold);
+}
+.own-metrics b small {
+  font-family: inherit;
+  font-size: var(--font-size-11);
+  margin-left: 2px;
+}
+body[data-screen="game"] .own-status { color: var(--ui-text); }
+.own-status:before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid #c4a66e44;
+  border-radius: var(--radius-sm) var(--radius-sm);
+  pointer-events: none;
+}
+#hand-collapse { display: none; }
+body[data-screen="game"] .own-status > strong { display: block; }
+.own-status > strong small { color: var(--ui-text-muted); margin-top: 3px; }
+body[data-screen="game"] .own-status > strong small,
+body[data-screen="game"] .own-metrics > span:nth-child(3) {
+  display: none;
+}
+body[data-screen="game"] .own-status:before { display: none; }
+body[data-screen="game"] .own-action #turn-countdown { flex-shrink: 0; white-space: nowrap; }
+body[data-screen="game"] #hand-expand {
+  border: 0;
+  background: none;
+  min-width: 44px;
+  font-size: var(--font-size-24);
+}
+body[data-screen="game"] .own-action > span:first-child { display: block; min-width: 0; }
+body[data-screen="game"] #turn-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  font-size: var(--font-size-14);
+  border-radius: var(--radius-sm);
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+#turn-countdown .ui-icon { width: 14px; height: 14px; }
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate):is([data-target-state="matched"], [data-target-state="success"]) {
+  border-color: color-mix(in srgb, var(--score-plus) 68%, var(--ui-border));
+  box-shadow: var(--effect-target-matched);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate)[data-target-state="over"] {
+  border-color: color-mix(in srgb, var(--score-minus) 72%, var(--ui-border));
+  box-shadow: var(--effect-target-over);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate):is([data-target-state="matched"], [data-target-state="success"]) :is(.own-metrics, .prediction) > span:first-child b {
+  color: var(--score-plus);
+}
+body[data-game-theme="wizard"][data-screen="game"] :is(.own-status, .table .player .seat-plate)[data-target-state="over"] :is(.own-metrics, .prediction) > span:first-child b {
+  color: var(--score-minus);
+}
+
+@media (max-width:850px) {
+  .own-metrics b { font-size: var(--font-size-24); }
+  #turn-countdown { font-size: var(--font-size-16); padding: 5px 7px; }
+  .own-action #turn-countdown {
+    font-size: var(--font-size-16);
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--ui-surface);
+    white-space: nowrap;
+  }
+  #hand-collapse { display: block; }
+  body[data-screen="game"] .own-status > strong small {
+    font-size: var(--font-size-11);
+    line-height: 1.5;
+  }
+}
+
+@media (max-width:380px) {
+  .own-metrics b { font-size: var(--font-size-20); }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  .own-metrics b { font-size: var(--font-size-20); }
+}
+
+@media (max-width:850px) {
+  .own-action b {
+    font-size: var(--font-size-14);
+    color: var(--ui-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .own-status > strong { font-size: var(--font-size-12); line-height: 1.1; }
+  body[data-screen="game"] .own-status > strong small { line-height: 1.1; margin-top: 1px; }
+  body[data-screen="game"] .own-metrics b { line-height: 1.1; }
+  body[data-screen="game"] .own-action #turn-countdown { font-size: var(--font-size-13); }
+  body[data-screen="game"] .own-status > strong { grid-row: 1; grid-column: 2; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .own-status > strong { font-size: var(--font-size-12); }
+  body[data-screen="game"] .own-action #turn-countdown {
+    font-size: var(--font-size-13);
+    padding: 2px 6px;
+    background: var(--ui-surface);
+  }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .own-action b {
+    font-size: var(--font-size-12);
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .own-metrics b { font-size: var(--font-size-18); }
+body[data-screen="game"] #turn-countdown.urgent {
+  color: var(--score-minus);
+  background: var(--ui-negative-surface);
+}
+body[data-screen="game"][data-table-layout="strip"] .own-action b {
+  font-size: var(--font-size-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: flex;
+  max-width: none;
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .own-action b { grid-column: 1; grid-row: 1; }
+  body[data-game-theme="wizard"][data-screen="game"] .own-action #turn-countdown {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* Hand dock and card interaction */
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"], [data-table-layout="portrait-grid"]).hand-expanded:is([data-phase="bid"], [data-phase="trump"]):not([data-foresight="true"]) {
+    --hand-height: min(28dvh, 224px);
+  }
+}
+
+@media (max-width:580px) {
+  .hand .corner { font-size: var(--font-size-16); }
+  .hand .corner small { font-size: var(--font-size-11); }
+  .hand .card { border-radius: var(--radius-sm); }
+  .hand .card:before { inset: 0; }
+}
+
+.hand { perspective: 1000px; }
+.hand .card { transform-origin: center 160%; z-index: calc(1 + var(--order,0)); }
+.hand .card.playable:hover { background-color: #262922; }
+.hand .card:disabled:hover { filter: none; transform: translateY(-16px) rotateZ(0deg) scale(1.08); }
+body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .hand-section .hand:has(> .muted) {
+  padding: 20px 10px;
+}
+body[data-screen="game"] .hand-section > .section-label { display: none; }
+body[data-screen="game"] .hand .card { pointer-events: auto; }
+body[data-screen="game"] .hand.large-hand { align-content: flex-start; }
+body[data-screen="game"] .hand:has(> .muted) { visibility: hidden; }
+body[data-screen="game"] .hand-section:has(.hand > .muted) { min-height: 0; height: 0; }
+body[data-screen="game"]:has(.hand > .muted) { --hand-height: 40px; }
+body[data-screen="game"] .hand .card:disabled,
+body[data-screen="game"] .hand .card:disabled:hover {
+  opacity: 1;
+  filter: none;
+}
+body[data-spectator="true"] .hand-section { display: none; }
+body[data-screen="game"] .hand .card:hover { background-color: #eee3c4; }
+body[data-screen="game"] .hand .card > .corner:not(.bottom) {
+  visibility: visible;
+  color: #fff0cb;
+  border-radius: 4px;
+  font-size: var(--font-size-20);
+  line-height: 1;
+}
+body[data-screen="game"] .hand .card > .corner small { font-size: var(--font-size-13); }
+#confirm-play {
+  min-width: 145px;
+  min-height: 48px;
+  font-size: var(--font-size-18);
+}
+#confirm-play:disabled {
+  background: var(--ui-control);
+  color: var(--ui-text-muted);
+  border-color: var(--gold);
+  opacity: 1;
+}
+.selected-preview > span,.selected-preview > small {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  font-size: var(--font-size-13);
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (max-width:850px) {
+  .own-metrics > span { white-space: nowrap; font-size: var(--font-size-12); }
+  body[data-screen="game"] .hand .card > .corner:not(.bottom) { font-size: var(--font-size-18); }
+  #confirm-play { min-width: 118px; font-size: var(--font-size-18); }
+  .selected-preview > span,
+  .selected-preview > small {
+    padding: 3px 5px;
+    font-size: var(--font-size-12);
+  }
+  body[data-screen="game"].hand-collapsed #hand-sort,body[data-screen="game"].hand-collapsed #hand-expand {
+    display: none;
+  }
+  body[data-screen="game"][data-chat-open="true"] .hand-section { visibility: visible; }
+}
+
+@media (max-width:600px) {
+  body[data-screen="game"] .hand.large-hand { align-content: flex-start; }
+}
+
+.selected-preview > small { color: var(--table-selection); }
+body[data-screen="game"].hand-expanded { --hand-height: min(46dvh,400px); }
+#confirm-play {
+  color: var(--gold-ink);
+  border: 1px solid var(--gold);
+  position: relative;
+  background: var(--gold);
+  border-color: var(--table-brass);
+  border-radius: var(--radius-sm) var(--radius-sm);
+}
+#confirm-play:after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid #fff1c466;
+  border-radius: var(--radius-sm) var(--radius-sm);
+  pointer-events: none;
+}
+body[data-screen="game"] .hand .card.selected {
+  translate: 0 -12px;
+  z-index: 2;
+  box-shadow: var(--effect-table-ui-hand-card-selected-55);
+}
+.hover-preview > span,.hover-preview > small {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--table-panel);
+  font-size: var(--font-size-13);
+  line-height: 1.4;
+  text-align: center;
+}
+.hover-preview > small { color: var(--ui-text-muted); }
+
+@media (max-width:850px) {
+  .own-action small {
+    font-size: var(--font-size-12);
+    color: var(--ui-text-muted);
+    white-space: nowrap;
+  }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  .own-action b,.own-action small { font-size: var(--font-size-12); }
+  body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .hand-section .hand:is(.hand-strip, .hand-grid) {
+    padding-top: 8px;
+  }
+  body[data-screen="game"] .hand .card > .corner:not(.bottom) { font-size: var(--font-size-14); }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"].hand-expanded { --hand-height: min(43dvh,350px); }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"].hand-expanded { --hand-height: 165px; }
+}
+
+@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) {
+  body[data-screen="game"] .hand.desktop-fan .card.hovered {
+    box-shadow: var(--effect-table-ui-desktop-fan-card-hovered-56);
+  }
+  body[data-screen="game"] .hand.desktop-fan .card.selected {
+    box-shadow: var(--effect-table-ui-desktop-fan-card-selected-57);
+  }
+}
+
+.play-confirm[data-submitting="true"] #confirm-play {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+body[data-screen="game"] .hand {
+  --hand-card-max: 74px;
+  --hand-card-width: clamp(40px, calc((var(--hand-height) - 15px) / 1.5), var(--hand-card-max));
+}
+body[data-screen="game"] .hand.desktop-fan {
+  --hand-card-width: clamp(40px, calc((var(--hand-height) - 15px) / 1.5), var(--fan-card-width, var(--hand-card-max)));
+}
+body[data-screen="game"] .hand.hand-grid .card { max-width: 100%; }
+body[data-screen="game"] .hand .card > .corner:not(.bottom) {
+  left: 2px;
+  top: 2px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+}
+body[data-screen="game"] #confirm-play { min-width: 120px; font-size: var(--font-size-16); }
+body[data-screen="game"]:has(.hand > .muted):not(.hand-expanded) { --hand-height: 0px; }
+body[data-screen="game"][data-table-layout] .hand-section > .play-confirm #confirm-play {
+  min-width: 120px;
+  min-height: 44px;
+  height: 44px;
+  padding: 6px 24px;
+  font-size: var(--font-size-16);
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded > .play-confirm {
+  top: auto;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand .card {
+  margin-left: -13px;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand .card:first-child {
+  margin-left: 0;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section .card > .corner {
+  font-size: var(--font-size-18);
+}
+body[data-screen="game"][data-table-layout="strip"] #confirm-play {
+  min-width: 120px;
+  min-height: 44px;
+  font-size: var(--font-size-14);
+  padding: 4px 7px;
+}
+body[data-screen="game"][data-table-layout="strip"]:has(.table[data-low-height="true"]) .hand-section:not(.expanded) {
+  height: 72px;
+}
+body[data-screen="game"] .hand-tools #hand-collapse,
+body[data-screen="game"].hand-collapsed .hand-tools #hand-sort,
+body[data-screen="game"].hand-collapsed .hand-tools #hand-expand {
+  display: inline-flex;
+}
+body[data-screen="game"].hand-collapsed { --hand-height: 44px; }
+body[data-screen="game"] .hand-tools > #hand-expand {
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-surface);
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded .hand-grid .card {
+  margin: 0;
+}
+body[data-screen="game"] :is(.hand-section, .action-panel, #hand-collapse)[data-your-turn="true"] {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+body[data-game-theme="wizard"][data-screen="game"] #confirm-play:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+body[data-game-theme="wizard"][data-screen="game"] #confirm-play:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--effect-confirm-play-pressed);
+}
+body[data-game-theme="wizard"][data-screen="game"] #confirm-play:disabled {
+  background: var(--ui-control);
+  color: var(--ui-text-muted);
+  border-color: var(--ui-control-border);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card.playable {
+  translate: 0 calc(var(--lift, 0px) - 6px);
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card.selected {
+  translate: 0 -16px;
+  z-index: 4;
+}
+body[data-screen="game"][data-quick-play="true"] .hand.hand-grid[data-swipe-ready="true"] .card.selected.playable {
+  touch-action: none;
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan)[data-scroll-after="true"] {
+  mask-image: linear-gradient(to right, var(--ui-text) calc(100% - 22px), transparent);
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan)[data-scroll-before="true"] {
+  mask-image: linear-gradient(to right, transparent, var(--ui-text) 22px);
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan)[data-scroll-before="true"][data-scroll-after="true"] {
+  mask-image: linear-gradient(to right, transparent, var(--ui-text) 22px, var(--ui-text) calc(100% - 22px), transparent);
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand.hand-strip:not(.desktop-fan) .card {
+  margin-left: -4px;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand.hand-strip:not(.desktop-fan) .card:first-child {
+  margin-left: 0;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand.hand-strip:not(.desktop-fan) .card[data-suit-break="true"] {
+  margin-left: 8px;
+}
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card[data-suit-break="true"]::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 18%;
+  bottom: 18%;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--gold) 52%, transparent);
+  pointer-events: none;
+}
+body[data-game-theme="wizard"][data-screen="game"] #confirm-play {
+  min-width: 128px;
+  padding: 6px 20px;
+  border: 1px solid var(--gold-bright);
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  color: var(--gold-ink);
+  font-size: var(--font-size-14);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border-radius: var(--ui-radius);
+  font-family: var(--ui-font);
+  font-weight: 700;
+  min-height: var(--ui-touch-size);
+  box-shadow: var(--shadow-1);
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .hand-section .hand.desktop-fan {
+    padding: 0;
+  }
+  body[data-screen="game"] .selected-preview > span { max-width: 145px; }
+}
+
+@media (max-width:1100px) {
+  body[data-screen="game"] .hand { --hand-card-max: 66px; }
+}
+
+@media (max-width:580px) {
+  body[data-screen="game"] .hand { --hand-card-max: 62px; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:not(.hand-expanded) {
+    --lower-dock: calc(var(--hand-height) + 62px + var(--own-status-height,85px) + var(--action-panel-height,0px) + 16px);
+  }
+  body[data-screen="game"] .hand.hand-strip .card.selected { translate: 0 -8px; }
+  body[data-screen="game"][data-table-layout] .hand-section.expanded > .play-confirm { top: -44px; }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .hand-section:not(.expanded) .hand {
+    height: 100%;
+    padding-top: 10px;
+  }
+  body[data-screen="game"]:has(.play-confirm) { --dock-gap: 60px; }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]).hand-expanded:not([data-foresight="true"]) {
+    --hand-height: min(36dvh,350px,calc(100dvh - 360px));
+  }
+  body[data-screen="game"]:has(.play-confirm) .own-action > span:first-child { display: block; }
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .own-action > span:first-child {
+    display: contents;
+  }
+}
+
+@media (min-width:851px) and (min-height:541px) {
+  body[data-screen="game"]:not(.hand-expanded):not(.hand-collapsed) {
+    --hand-height: var(--fan-height,216px);
+  }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]).hand-expanded {
+    --hand-height: min(43dvh,350px);
+  }
+}
+
+@media (max-width:599px) and (max-height:700px) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]):has(.play-confirm) {
+    --dock-gap: 50px;
+  }
+}
+
+body[data-screen="game"].hand-collapsed[data-table-layout] .hand-section.collapsed {
+  height: 44px;
+  min-height: 44px;
+}
+body[data-screen="game"][data-table-layout="strip"].hand-expanded {
+  --hand-height: min(43dvh,190px,calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  --hand-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout] {
+  --hand-height: 42px;
+  --hand-bottom: max(8px,env(safe-area-inset-bottom));
+}
+body[data-screen="game"][data-table-layout="strip"].hand-expanded:is([data-phase="bid"], [data-phase="trump"]) {
+  --hand-height: min(46dvh, 184px);
+  --strip-bid-dock: clamp(220px, 34vw, 312px);
+}
+
+/* Bid and trump controls */
+
+.action-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.bid-options,.trump-options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.action-panel { background: linear-gradient(90deg,#27251c88,#1b1d1b55); }
+.action-title h3 { font-size: var(--font-size-13); color: var(--ui-text); }
+.bid {
+  padding: 9px 14px;
+  background: var(--ui-control);
+  color: var(--ui-text);
+  border-color: var(--ui-control-border);
+  border-radius: var(--radius-sm);
+  min-width: 40px;
+}
+.bid:hover:not(:disabled) {
+  border-color: var(--ui-control-border);
+  background: var(--ui-control-hover);
+  box-shadow: var(--effect-cinematic-bid-10);
+}
+.hand .card.playable { filter: none; box-shadow: var(--effect-cinematic-hand-card-playable-12); }
+.hand .card:hover,
+.hand .card:focus-visible {
+  z-index: 100;
+  filter: brightness(1.2);
+  box-shadow: var(--effect-cinematic-card-hand-card-13);
+  background-size: 100% 100%;
+}
+.suit-chip {
+  font-size: var(--font-size-11);
+  padding: 10px;
+  background: var(--ui-control);
+  border-color: var(--ui-control-border);
+}
+.hand-section { background: radial-gradient(ellipse at bottom,#8166371c,transparent 70%); }
+.suit-chip.blue { color: #78c5fa; }
+.suit-chip.red { color: #f68d85; }
+.suit-chip.green { color: #82d7a0; }
+.suit-chip.yellow { color: #f2d071; }
+.hand-section .section-label {
+  margin-bottom: 12px;
+  padding: 0 6px;
+  color: var(--ui-text);
+}
+
+@media (max-width:580px) {
+  .hand-section .section-label { font-size: var(--font-size-11); margin-bottom: 2px; }
+  .action-title { gap: 8px; }
+  .action-title h3 { font-size: var(--font-size-11); }
+  .bid-options { gap: 6px; }
+}
+
+.own-metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1 / 3;
+}
+body[data-screen="game"] .action-panel { min-height: 0; }
+body[data-screen="game"] .hand-section { min-height: 0; }
+body[data-screen="game"] .action-title > span { display: none; }
+body[data-screen="game"] .action-panel .muted { margin: 0; font-size: var(--font-size-11); }
+body[data-screen="game"] .action-title h3 { line-height: 1.4; }
+body[data-screen="game"] .action-panel .primary {
+  min-height: 44px;
+  font-size: var(--font-size-18);
+  padding: 11px 22px;
+}
+body[data-screen="game"] .bid {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: var(--font-size-18);
+  font-weight: 600;
+}
+.trump-options .suit-chip { min-height: 44px; font-size: var(--font-size-16); }
+.selected-preview .card {
+  opacity: 1;
+  filter: none;
+  width: 108px;
+  height: 162px;
+  box-shadow: var(--effect-table-ui-selected-preview-card-52);
+}
+
+@media (max-width:850px) {
+  .selected-preview .card { width: 80px; height: 120px; }
+}
+
+.hover-preview .card {
+  opacity: 1;
+  filter: none;
+  width: 108px;
+  height: 162px;
+  box-shadow: var(--effect-table-ui-hover-preview-card-58);
+}
+body[data-screen="game"][data-spectator="true"] .action-panel {
+  bottom: calc(var(--spectator-log-height) + 52px + env(safe-area-inset-bottom));
+}
+body[data-screen="game"] .hand-section.expanded { left: 355px; right: 22px; }
+body[data-screen="game"] .action-panel {
+  margin: 0;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  position: fixed;
+  bottom: calc(var(--hand-height) + 72px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(95vw,920px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 8;
+}
+body[data-screen="game"] .action-title { display: block; min-width: 0; }
+body[data-screen="game"] .hand-section {
+  position: fixed;
+  bottom: var(--hand-bottom);
+  left: 355px;
+  right: 205px;
+  transform: none;
+  width: auto;
+  height: var(--hand-height);
+  padding: 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(#10291ff5,#071c17fc);
+  pointer-events: auto;
+  overflow: hidden;
+  z-index: 9;
+}
+body[data-screen="game"] .hand,body[data-screen="game"] .hand.large-hand {
+  height: calc(100% - 42px);
+  min-height: 0;
+  padding: 16px 12px 10px;
+  gap: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow: auto hidden;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-control-border) transparent;
+}
+body[data-screen="game"] .hand .card,
+body[data-screen="game"] .hand.large-hand .card {
+  display: flex;
+  flex: 0 0 auto;
+  margin: 0 0 0 -23px;
+  transform: none;
+  rotate: 0deg;
+  transition: translate .15s,box-shadow .15s;
+  opacity: 1;
+  filter: none;
+  cursor: pointer;
+  border: 2px solid #d7d0b5;
+  touch-action: pan-x;
+}
+body[data-screen="game"] .hand .card:first-child { margin-left: 0; }
+body[data-screen="game"] .play-confirm {
+  position: fixed;
+  z-index: 10;
+  bottom: max(8px,env(safe-area-inset-bottom));
+  right: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body[data-screen="game"] .hand.hand-grid,body[data-screen="game"] .hand.hand-grid.large-hand {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 10px;
+  padding: 10px;
+}
+body[data-screen="game"] .hand.hand-grid .card,
+body[data-screen="game"] .hand.hand-grid.large-hand .card {
+  margin: 0;
+}
+body[data-screen="game"].hand-expanded .selected-preview { display: none; }
+body[data-screen="game"] .hand .card {
+  aspect-ratio: 2 / 3;
+  opacity: 1;
+  filter: none;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .hand .card,
+  body[data-screen="game"] .hand.large-hand .card {
+    margin-left: -24px;
+  }
+  body[data-screen="game"] .hand.hand-grid,body[data-screen="game"] .hand.hand-grid.large-hand {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 8px;
+  }
+  body[data-screen="game"] .hand.hand-grid .card,
+  body[data-screen="game"] .hand.hand-grid.large-hand .card {
+    margin: 0;
+  }
+}
+
+@media (max-width:380px) {
+  body[data-screen="game"] .hand.hand-grid,body[data-screen="game"] .hand.hand-grid.large-hand {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .hand .card,
+  body[data-screen="game"] .hand.large-hand .card {
+    margin-left: -13px;
+  }
+}
+
+body[data-screen="game"] .hand.hand-grid,body[data-screen="game"] .hand.hand-grid.large-hand {
+  overflow: hidden auto;
+  touch-action: pan-y;
+  justify-items: center;
+  grid-auto-rows: max-content;
+  grid-template-rows: none;
+  align-content: start;
+  align-items: start;
+}
+body[data-screen="game"] .hand.hand-grid .card,
+body[data-screen="game"] .hand.hand-grid.large-hand .card {
+  touch-action: pan-y;
+  align-self: start;
+}
+body[data-screen="game"][data-table-layout] .hand-section.expanded { overflow: visible; }
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) .hand {
+  height: 100%;
+  padding: 7px 8px 4px;
+  justify-content: safe center;
+}
+
+@media (min-width:851px) and (min-height:541px) {
+  body[data-screen="game"] .hand-section:not(.expanded):not(.collapsed) {
+    left: 355px;
+    right: 205px;
+    transform: none;
+    margin-inline: auto;
+    width: min(calc(100vw - 560px),calc(132px + (var(--hand-count,1) - 1)*54px));
+  }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .hand-section:not(.expanded):not(.collapsed) {
+    left: 10px;
+    right: 10px;
+    transform: none;
+    margin-inline: auto;
+  }
+  body[data-screen="game"] .hand.hand-strip { justify-content: safe center; }
+  body[data-screen="game"] .hand.hand-strip .card {
+    transform: rotate(clamp(-5deg,var(--fan),5deg));
+    transform-origin: 50% 85%;
+    translate: 0 var(--lift);
+  }
+  body[data-screen="game"] .hand.hand-strip .card:first-child { margin-left: 0; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .hand-section:not(.expanded):not(.collapsed) {
+    left: 226px;
+    right: 8px;
+    transform: none;
+    margin-inline: auto;
+    width: min(calc(100vw - 234px),calc(84px + (var(--hand-count,1) - 1)*42px));
+  }
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel .action-title h3 {
+    font-size: var(--font-size-13);
+  }
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel .action-title small { display: none; }
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel .action-title .win-reason {
+    display: block;
+  }
+  body[data-screen="game"][data-phase="trickEnd"] .action-title h3 { font-size: var(--font-size-12); }
+}
+
+@media (max-width:580px) {
+  .bid { padding: 8px 11px; min-width: 34px; }
+}
+
+.selected-preview {
+  position: fixed;
+  right: 30px;
+  bottom: 140px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 145px;
+  gap: 6px;
+  pointer-events: none;
+}
+
+@media (max-width:850px) {
+  .own-metrics { grid-column: auto; gap: 6px; }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  .own-metrics { grid-column: 1 / 3; }
+  .selected-preview { display: none; }
+}
+
+@media (max-width:850px) {
+  .selected-preview {
+    right: calc(50% - 57px);
+    bottom: calc(var(--hand-height) + 185px);
+    width: 114px;
+    gap: 3px;
+  }
+}
+
+@media (max-width:380px) {
+  .own-metrics { gap: 5px; }
+}
+
+.play-confirm { gap: 8px; }
+.hover-preview {
+  position: fixed;
+  right: 30px;
+  bottom: 140px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 145px;
+  gap: 6px;
+  pointer-events: none;
+}
+
+@media (max-width:850px),(hover:none),(pointer:coarse) {
+  .hover-preview { display: none; }
+}
+
+@media (max-width:850px) {
+  .own-action {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 5px;
+    border-top: 1px solid var(--ui-border);
+    min-height: 30px;
+  }
+  body[data-screen="game"] .action-panel {
+    bottom: calc(var(--hand-height) + 62px);
+    left: 10px;
+    right: 10px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    min-height: 47px;
+    gap: 7px;
+    border-radius: var(--radius-sm);
+  }
+  body[data-screen="game"] .hand-section,body[data-screen="game"] .hand-section.expanded {
+    left: 10px;
+    right: 10px;
+  }
+  body[data-screen="game"] .action-title { flex: 1; }
+  body[data-screen="game"] .action-title h3 { line-height: 1.4; }
+  body[data-screen="game"] .action-panel .primary { font-size: var(--font-size-13); padding: 6px 10px; }
+  body[data-screen="game"] .hand,body[data-screen="game"] .hand.large-hand {
+    height: calc(100% - 44px);
+    padding: 13px 8px 9px;
+  }
+  body[data-screen="game"] .play-confirm {
+    right: 10px;
+    bottom: max(5px,env(safe-area-inset-bottom));
+    height: 49px;
+    gap: 6px;
+  }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .hand-section,body[data-screen="game"] .hand-section.expanded {
+    left: 246px;
+    right: 8px;
+  }
+  body[data-screen="game"] .selected-preview .card { width: 54px; height: 81px; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"].hand-collapsed .hand-section { height: 44px; min-height: 44px; }
+}
+
+body[data-screen="game"] .hand .card {
+  width: max(var(--ui-touch-size), var(--hand-card-width));
+  min-width: max(var(--ui-touch-size), var(--hand-card-width));
+  height: calc(max(var(--ui-touch-size), var(--hand-card-width)) * 1.5);
+  flex-basis: max(var(--ui-touch-size), var(--hand-card-width));
+}
+body[data-screen="game"] .action-title small {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--font-size-13);
+  color: var(--ui-text-muted);
+}
+body[data-screen="game"] .own-name small { margin-left: 6px; color: var(--ui-text-muted); }
+body[data-screen="game"] .action-panel { flex-wrap: wrap; }
+body[data-screen="game"] .action-title .win-reason {
+  max-width: 540px;
+  line-height: 1.6;
+  color: var(--ui-text);
+}
+body[data-screen="game"] .action-title h3 {
+  color: var(--ui-text);
+  margin: 0;
+  font-size: var(--font-size-16);
+}
+body[data-screen="game"] .action-panel:not(.your-action) .win-reason { display: none; }
+body[data-screen="game"] .hand-section:has(.hand > .muted) { display: none; }
+body[data-screen="game"] .action-panel:has(.bid-options) h3 {
+  flex-shrink: 0;
+  font-size: var(--font-size-13);
+}
+body[data-screen="game"] .bid-options .bid:hover {
+  background: var(--ui-control-hover);
+  color: var(--ui-text);
+}
+body[data-screen="game"][data-table-layout="strip"] .action-panel:has(.trump-options) button {
+  padding: 7px 10px;
+  min-height: 36px;
+}
+body[data-screen="game"] .bid-options::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+body[data-screen="game"] .bid-options[data-after="true"] {
+  mask-image: linear-gradient(to right,#000 calc(100% - 13px),transparent);
+}
+body[data-screen="game"] .bid-options[data-before="true"] {
+  mask-image: linear-gradient(to right,transparent,#000 13px);
+}
+body[data-screen="game"] .bid-options[data-before="true"][data-after="true"] {
+  mask-image: linear-gradient(to right,transparent,#000 13px,#000 calc(100% - 13px),transparent);
+}
+
+@keyframes your-turn-arrival {
+  0%, 100% { box-shadow: inset 0 0 0 1px var(--gold); }
+  35% {
+    box-shadow: inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent);
+  }
+}
+
+body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump)::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.bid-summary[data-tone="exact"] .bid-progress-fill { background: var(--gold); }
+.bid-summary[data-tone="over"] .bid-progress-fill { background: var(--score-minus); }
+.bid-summary[data-tone="secret"] .bid-progress-fill {
+  background: color-mix(in srgb, var(--gold) 65%, var(--ui-text-muted));
+}
+body[data-screen="game"] .bid-options .bid[data-bid-forbidden="true"]::after {
+  content: '';
+  position: absolute;
+  width: 72%;
+  height: 1.5px;
+  background: color-mix(in srgb, var(--score-minus) 65%, var(--gold-edge));
+  transform: rotate(-38deg);
+  pointer-events: none;
+}
+.bid-strip-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+body[data-screen="game"] .trump-options .suit-chip.blue { --chip-suit: var(--suit-blue); }
+body[data-screen="game"] .trump-options .suit-chip.red { --chip-suit: var(--suit-red); }
+body[data-screen="game"] .trump-options .suit-chip.green { --chip-suit: var(--suit-green); }
+body[data-screen="game"] .trump-options .suit-chip.yellow { --chip-suit: var(--suit-yellow); }
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .action-panel {
+    left: 246px;
+    right: 8px;
+    bottom: 173px;
+    min-height: 44px;
+  }
+  body[data-screen="game"] .play-confirm { left: 246px; right: 8px; }
+  body[data-screen="game"] .selected-preview {
+    right: auto;
+    left: 170px;
+    bottom: 165px;
+    width: 70px;
+    gap: 2px;
+  }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .hand { height: calc(100% - 48px); }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .hand { height: calc(100% - 44px); }
+}
+
+@media (max-width:850px) {
+  .own-action > span:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  .own-action > span:first-child { display: block; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .own-status,
+  body[data-screen="game"]:has(.own-action) .own-status,
+  body[data-screen="game"]:not(:has(.own-action)) .own-status {
+    min-height: 42px;
+  }
+  body[data-screen="game"] .own-action { min-height: 0; }
+  body[data-screen="game"] .hand-section,body[data-screen="game"] .hand-section.expanded {
+    left: 246px;
+    right: 8px;
+  }
+  body[data-screen="game"] .hand,body[data-screen="game"] .hand.large-hand { height: 100%; }
+  body[data-screen="game"] .selected-preview .card {
+    width: 44px;
+    height: 66px;
+    grid-row: 1/3;
+  }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .play-confirm { left: 80px; }
+  body[data-screen="game"] .action-title small { font-size: var(--font-size-12); }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .selected-preview > span,body[data-screen="game"] .selected-preview > small {
+    padding: 2px;
+    font-size: var(--font-size-12);
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .own-metrics > span { line-height: 1.1; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .own-action small {
+    font-size: var(--font-size-11);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .own-action b,
+  body[data-screen="game"] .own-action small {
+    display: block;
+    font-size: var(--font-size-11);
+    line-height: 1.4;
+  }
+}
+
+body[data-screen="game"] .own-metrics b { font-size: var(--font-size-20); }
+body[data-screen="game"] .own-action small { display: none; }
+body[data-screen="game"] .own-metrics > span {
+  display: flex;
+  flex-direction: row;
+  font-size: var(--font-size-11);
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+body[data-screen="game"] .own-metrics small { font-size: var(--font-size-11); }
+body[data-screen="game"] .own-action b {
+  font-size: var(--font-size-13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"]:has(.own-action) .action-panel { display: none; }
+  body[data-screen="game"].hand-collapsed .hand,body[data-screen="game"].hand-collapsed .selected-preview {
+    display: none;
+  }
+  body[data-screen="game"][data-chat-open="true"] .hover-preview,
+  body[data-screen="game"][data-chat-open="true"] .selected-preview {
+    display: none;
+  }
+  body[data-screen="game"] .action-title .win-reason { font-size: var(--font-size-12); }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .action-panel,
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel {
+    overflow: auto;
+    padding: 6px 9px;
+  }
+  body[data-screen="game"] .selected-preview {
+    left: 8px;
+    right: auto;
+    bottom: 54px;
+    width: 230px;
+    height: 94px;
+    flex-direction: row;
+    padding: 7px;
+    justify-content: center;
+    flex-wrap: wrap;
+    background: var(--ui-surface);
+    border: 1px solid var(--table-selection);
+    border-radius: var(--radius-sm);
+  }
+}
+
+body[data-screen="game"] .own-status,
+body[data-screen="game"] .own-status.active {
+  width: 250px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+  animation: none;
+  text-shadow: 0 1px 3px var(--ui-text-shadow-color),0 0 6px var(--ui-text-shadow-color);
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .own-action { min-height: 26px; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .action-title .win-reason { display: block; }
+  body[data-screen="game"] .action-panel,
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel {
+    left: 226px;
+    right: 8px;
+    bottom: 160px;
+    width: auto;
+    max-width: none;
+    max-height: 110px;
+  }
+  body[data-screen="game"] .play-confirm {
+    left: auto;
+    right: 8px;
+    width: max-content;
+    gap: 6px;
+  }
+  body[data-screen="game"][data-phase="trickEnd"] .action-panel {
+    left: 226px;
+    right: 8px;
+    bottom: 68px;
+    width: auto;
+    max-width: none;
+    max-height: 88px;
+    gap: 8px;
+  }
+}
+
+body[data-screen="game"] .action-panel,
+body[data-screen="game"] .action-panel.your-action {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 5px 10px;
+}
+body[data-screen="game"] .hand-section:not(.expanded) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+body[data-screen="game"] .own-status,body[data-screen="game"]:has(.own-action) .own-status,body[data-screen="game"]:not(:has(.own-action)) .own-status {
+  left: max(16px,env(safe-area-inset-left));
+  right: auto;
+  bottom: max(22px,env(safe-area-inset-bottom));
+  width: 220px;
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr);
+  align-items: center;
+  gap: 3px 12px;
+  background: var(--ui-hud-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  box-shadow: var(--effect-panel-highlight);
+}
+body[data-screen="game"] .own-name {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-12);
+  line-height: 16px;
+  color: var(--ui-text);
+}
+body[data-screen="game"] .own-metrics { gap: 12px; min-width: 0; }
+body[data-screen="game"] .own-action { gap: 8px; min-width: 0; }
+body[data-screen="game"] .own-metrics {
+  grid-column: 2;
+  grid-row: 2;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .selected-preview { display: none; }
+
+@media (orientation:landscape) and (max-height:540px) {
+  body[data-screen="game"] .play-confirm { right: max(8px,env(safe-area-inset-right)); }
+}
+
+body[data-screen="game"] .action-panel:has(.bid-options) {
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--hand-height) + var(--hand-bottom) + 10px);
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 6px;
+  width: min(650px,calc(100% - 28px));
+  max-width: calc(100% - 28px);
+  padding: 6px 0;
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .own-status {
+    left: max(10px,env(safe-area-inset-left));
+    right: max(10px,env(safe-area-inset-right));
+    bottom: calc(var(--hand-bottom) + var(--hand-height) + var(--dock-gap));
+    width: auto;
+    grid-template-columns: 44px minmax(100px,1fr) minmax(0,1fr);
+    column-gap: 8px;
+  }
+  body[data-screen="game"]:is([data-phase="bid"],[data-phase="trump"]) .own-status {
+    bottom: calc(var(--hand-bottom) + var(--hand-height) + var(--action-panel-height,80px) + 20px);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .own-action {
+    row-gap: 2px;
+  }
+}
+
+@media (max-width:599px) and (max-height:700px) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .own-status {
+    padding: 4px 8px;
+    gap: 2px 6px;
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .own-status {
+  left: max(8px,env(safe-area-inset-left));
+  right: auto;
+  bottom: max(10px,env(safe-area-inset-bottom));
+  width: 145px;
+  grid-template-columns: 32px minmax(0,1fr);
+  gap: 3px 8px;
+}
+body[data-screen="game"][data-table-layout="strip"] .own-metrics { gap: 8px; }
+body[data-screen="game"][data-table-layout="strip"] .own-action {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  gap: 5px;
+  min-height: 24px;
+}
+body[data-screen="game"] .bid-options { flex-wrap: nowrap; }
+body[data-screen="game"] .bid-options .bid { flex: 0 0 44px; }
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .action-title h3 { overflow-wrap: anywhere; line-height: 1.4; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-screen="game"] [data-your-turn="true"].turn-arrival {
+    animation: your-turn-arrival 1.2s ease-out var(--turn-arrival-delay, 0ms);
+  }
+}
+
+/* Trick, round and final results */
+
+body[data-screen="game"]:has(.own-action) .action-panel:not(.settlement-panel) { display: none; }
+body[data-screen="game"] .action-panel:has(.bid-options) .action-title {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+body[data-screen="game"][data-table-layout] .hand-section > .play-confirm {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  top: -52px;
+  bottom: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  height: 44px;
+  gap: 0;
+  visibility: visible;
+  pointer-events: auto;
+}
+body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]):has(.own-action) .own-action {
+  max-width: 220px;
+}
+
+@media (min-width:851px) and (min-height:541px) {
+  body[data-screen="game"][data-table-layout] .hand-section > .play-confirm { top: -54px; }
+}
+
+@media (hover:hover) and (pointer:fine) {
+  body[data-screen="game"]:has(.hand.desktop-fan) .hover-preview,body[data-screen="game"]:has(.hand.desktop-fan) .selected-preview {
+    display: none;
+  }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .hand-section:not(.expanded) {
+    bottom: var(--hand-bottom);
+    height: var(--hand-height);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .hand-section.expanded {
+    left: max(10px,env(safe-area-inset-left));
+    right: max(10px,env(safe-area-inset-right));
+    bottom: var(--hand-bottom);
+    height: var(--hand-height);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]):has(.settlement-panel) .own-status {
+    bottom: calc(var(--action-panel-height,80px) + max(12px,env(safe-area-inset-bottom)) + 12px);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .action-panel:not(.settlement-panel) {
+    bottom: calc(var(--hand-bottom) + var(--hand-height) + 10px);
+    min-height: 0;
+    max-width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .hand-section:not(.expanded) {
+  left: calc(164px + env(safe-area-inset-left));
+  right: calc(190px + env(safe-area-inset-right));
+  width: auto;
+  max-width: none;
+  height: 84px;
+  bottom: var(--hand-bottom);
+  margin: 0;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section > .play-confirm {
+  left: auto;
+  right: max(8px,env(safe-area-inset-right));
+  top: auto;
+  height: 44px;
+  width: max-content;
+  justify-content: flex-end;
+  gap: 4px;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded {
+  left: calc(164px + env(safe-area-inset-left));
+  bottom: calc(60px + env(safe-area-inset-bottom));
+  height: var(--hand-height);
+}
+body[data-screen="game"][data-table-layout="strip"] .action-panel:has(.bid-options) { bottom: 100px; }
+body[data-screen="game"] .bid-options .bid:first-child,body[data-screen="game"] .bid-options .bid:last-child {
+  margin: 0;
+}
+body[data-screen="game"] .action-panel.settlement-panel {
+  position: fixed;
+  left: 315px;
+  right: max(16px,env(safe-area-inset-right));
+  top: auto;
+  bottom: max(12px,env(safe-area-inset-bottom));
+  transform: none;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  min-height: 64px;
+  overflow: visible;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  box-shadow: var(--shadow-2);
+  z-index: 12;
+}
+body[data-screen="game"]:has(.settlement-panel) .hand-section,
+body[data-screen="game"]:has(.settlement-panel) .play-confirm,
+body[data-screen="game"]:has(.settlement-panel) .selected-preview {
+  display: none;
+}
+body[data-screen="game"] .settlement-summary {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+body[data-screen="game"] .settlement-summary .action-title { min-width: 0; }
+body[data-screen="game"] .settlement-summary .action-title h3 {
+  font-size: var(--font-size-16);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+body[data-screen="game"] .settlement-summary .action-title small {
+  display: block;
+  font-size: var(--font-size-12);
+  line-height: 1.4;
+  color: var(--ui-text-muted);
+  margin-top: 3px;
+}
+body[data-screen="game"] .settlement-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 8px;
+}
+.own-action b .ui-icon { width: 13px; height: 13px; }
+body[data-screen="game"] .suit-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+body[data-screen="game"] .own-action {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+body[data-screen="game"] .selected-preview { display: none; }
+body[data-screen="game"] .hand-tools {
+  position: fixed;
+  z-index: 10;
+  right: max(10px,env(safe-area-inset-right));
+  bottom: max(10px,env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+body[data-screen="game"] .settlement-actions .primary {
+  margin: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: var(--font-size-16);
+  line-height: 1.25;
+  white-space: normal;
+  max-width: 190px;
+}
+.settlement-wait { font-size: var(--font-size-12); color: var(--ui-text); }
+.settlement-details { min-width: 0; }
+.settlement-details > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  color: var(--ui-text);
+  font-size: var(--font-size-12);
+  white-space: nowrap;
+  list-style: none;
+}
+.settlement-details > summary::before { content: '＋'; margin-right: 4px; }
+.settlement-details[open] > summary::before { content: '−'; }
+.settlement-details-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-height: min(46dvh,340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--shadow-2);
+  font-size: var(--font-size-13);
+  line-height: 1.55;
+}
+.settlement-details-body p { margin: 0 0 10px; }
+.settlement-self { background: var(--ui-surface); }
+.final-results {
+  grid-column: 1 / -1;
+  max-height: min(38dvh,320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 8px;
+}
+.hand-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-text);
+  font: 600 var(--font-size-13)/20px var(--ui-font);
+  padding-inline: 4px;
+}
+.final-results h4 {
+  margin: 0 0 6px;
+  font-size: var(--font-size-16);
+  color: var(--gold);
+}
+.final-results table { font-size: var(--font-size-12); }
+.final-results th,.final-results td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: right;
+}
+.final-results thead { color: var(--ui-text); }
+.final-results .final-player {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.final-results .final-total { font-weight: 700; color: var(--gold); }
+.own-metrics .ui-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-text);
+}
+.hand-count .ui-icon { width: 16px; height: 16px; }
+body[data-screen="game"][data-table-layout="strip"] .settlement-summary .action-title small {
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"][data-table-layout="strip"] .settlement-details-body {
+  max-height: calc(100dvh - 118px);
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results h4 {
+  margin-bottom: 3px;
+  font-size: var(--font-size-13);
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results table {
+  min-width: 360px;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results th,
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results td {
+  padding: 4px 3px;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results .final-player {
+  white-space: nowrap;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-summary .action-title h3 {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body[data-screen="game"] .round-settlement .action-title h3 { white-space: nowrap; }
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-3);
+  z-index: var(--z-banner);
+  min-height: 0;
+  margin: 0;
+  background: color-mix(in srgb, var(--ui-surface) 96%, var(--night));
+  border: 1px solid var(--gold-edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--effect-salon-card);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border-radius: calc(var(--radius-lg) - 4px);
+  pointer-events: none;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 48px));
+  max-height: min(76dvh, 560px);
+  padding: var(--space-4) var(--space-6);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results .final-player {
+  white-space: normal;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-rank {
+  width: 52px;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first {
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-rank-first::before {
+  content: '✦';
+  margin-right: 3px;
+  font-size: var(--font-size-13);
+  color: var(--gold-bright);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first .final-total {
+  font-family: var(--font-card);
+  font-size: var(--font-size-24);
+  color: var(--gold-bright);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer .settlement-summary {
+  flex: 1 1 auto;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer .settlement-actions {
+  flex: 0 1 auto;
+  flex-flow: row wrap;
+  gap: var(--space-1);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-peek-toggle:hover {
+  border-color: var(--gold);
+  background: var(--ui-control-hover);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(640px, calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100dvh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+}
+body[data-screen="game"][data-table-layout="strip"].hand-expanded:is([data-phase="bid"], [data-phase="trump"]) .action-panel:is(.bid-phase-bid, .bid-phase-trump):not(.settlement-panel) {
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  transform: none;
+  width: var(--strip-bid-dock);
+  max-width: var(--strip-bid-dock);
+  max-height: calc(100dvh - 116px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-control-border) transparent;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .settlement-panel .final-row-first .final-total {
+  font-size: var(--font-size-20);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .settlement-panel .final-results :is(th, td) {
+  height: 32px;
+  padding: 4px 6px;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel[data-board-peek="true"] .final-results {
+  display: none;
+}
+body[data-screen="game"].hand-collapsed[data-table-layout] .hand-section.collapsed .hand {
+  display: none;
+}
+body[data-screen="game"] .action-panel:has(.bid-options) .action-title .win-reason:empty {
+  display: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"][data-strip-expanded="true"] .bid-strip-nav {
+  display: none;
+}
+body[data-screen="game"] .settlement-panel:has(.settlement-details[open]) { z-index: 70; }
+body[data-screen="game"]:not([data-phase="trickEnd"]):has(.table-result) { --hand-height: 0px; }
+
+@media (min-width: 851px) and (min-height: 541px) {
+  body[data-screen="game"].hand-expanded:is([data-phase="bid"], [data-phase="trump"]) {
+    --hand-height: min(34dvh, 280px);
+  }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"][data-phase="finished"] .settlement-actions { flex-wrap: wrap; }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .action-panel.settlement-panel {
+    left: max(8px,env(safe-area-inset-left));
+    right: max(8px,env(safe-area-inset-right));
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 4px 8px;
+    padding: 8px 10px;
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .settlement-summary {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .settlement-summary .action-title h3 {
+    font-size: var(--font-size-14);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .settlement-actions .primary {
+    max-width: 220px;
+    font-size: var(--font-size-14);
+  }
+  .final-results { max-height: min(16dvh,160px); }
+  .final-results table { font-size: var(--font-size-11); }
+  .final-results th,.final-results td { padding: 6px 3px; }
+  body[data-screen="game"][data-table-layout="strip"] .action-panel.settlement-panel.round-settlement {
+    left: calc(168px + env(safe-area-inset-left));
+    right: max(8px,env(safe-area-inset-right));
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .action-panel.settlement-panel {
+  left: calc(168px + env(safe-area-inset-left));
+  right: max(8px,env(safe-area-inset-right));
+  bottom: max(8px,env(safe-area-inset-bottom));
+  gap: 6px;
+  padding: 6px 9px;
+  min-height: 58px;
+  max-height: none;
+  overflow: visible;
+}
+body[data-screen="game"][data-table-layout="strip"] .settlement-summary { gap: 12px; }
+body[data-screen="game"][data-table-layout="strip"] .settlement-summary .action-title h3 {
+  font-size: var(--font-size-13);
+}
+body[data-screen="game"][data-table-layout="strip"] .settlement-actions .primary {
+  max-width: 170px;
+  font-size: var(--font-size-13);
+  padding: 7px 10px;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-panel {
+  grid-template-columns: minmax(0,1fr) minmax(0,.8fr) auto auto;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-summary {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-details {
+  grid-column: 3;
+  grid-row: 1;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-actions {
+  flex-wrap: nowrap;
+}
+body[data-screen="game"] .action-panel.settlement-panel.round-settlement {
+  left: auto;
+  right: max(16px,env(safe-area-inset-right));
+  width: max-content;
+  max-width: calc(100vw - 330px);
+  min-height: 0;
+  padding: 0;
+  gap: 12px 18px;
+  grid-template-columns: minmax(0,1fr) auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body[data-screen="game"] .round-settlement .settlement-summary {
+  grid-column: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 4px 12px;
+}
+body[data-screen="game"] .round-settlement .action-title { flex: 0 0 auto; }
+body[data-screen="game"] .table-result {
+  position: fixed;
+  z-index: 7;
+  left: 50%;
+  bottom: max(24px,env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 28px);
+  font-size: var(--font-size-13);
+  color: var(--ui-text);
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .own-status { column-gap: 8px; }
+}
+
+@media (max-width:359px) {
+  body[data-screen="game"] .hand-tools { gap: 2px; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .action-panel.settlement-panel.round-settlement {
+    left: max(12px,env(safe-area-inset-left));
+    right: max(12px,env(safe-area-inset-right));
+    width: auto;
+    max-width: none;
+    gap: 8px 12px;
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .hand-section > .play-confirm {
+  position: fixed;
+  transform: none;
+  bottom: calc(60px + env(safe-area-inset-bottom));
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded {
+  right: calc(152px + env(safe-area-inset-right));
+}
+body[data-screen="game"] .table-result:is(.result-hit,.result-miss) {
+  padding: 8px 12px;
+  border-left: 3px solid var(--score-plus);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--score-plus) 10%, transparent);
+}
+body[data-screen="game"] .table-result.result-miss {
+  border-left-color: var(--score-minus);
+  background: color-mix(in srgb, var(--score-minus) 10%, transparent);
+}
+.table-result.result-hit strong { color: var(--score-plus); }
+.table-result.result-miss strong { color: var(--score-minus); }
+.table-result strong { font: 600 var(--font-size-24)/1.2 var(--ui-font); color: var(--ui-text); }
+.table-result small { font-size: var(--font-size-12); color: var(--ui-text-muted); }
+.table-result .result-icon {
+  color: var(--ui-text);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+body[data-screen="game"] .final-results table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 400px;
+  border-collapse: collapse;
+}
+.final-col-rank { width: 36px; }
+.final-results tbody tr:nth-child(even) { background: var(--score-stripe); }
+.final-results .final-rank { color: var(--ui-text-muted); }
+.final-results .final-rank-first {
+  color: var(--gold);
+  font: 800 var(--font-size-24)/1 var(--font-display);
+}
+.bid-strip-expand[aria-expanded="true"] {
+  background: var(--ui-control-active);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.final-results .final-delta.positive { color: var(--score-plus); }
+.final-results .final-delta.negative { color: var(--score-minus); }
+.bid-summary[data-tone="under"] .bid-summary-delta {
+  color: var(--table-selection);
+  border-color: color-mix(in srgb, var(--table-selection) 45%, transparent);
+}
+.bid-summary[data-tone="exact"] .bid-summary-delta {
+  color: var(--gold-bright);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.bid-summary[data-tone="over"] .bid-summary-delta {
+  color: var(--score-minus);
+  border-color: color-mix(in srgb, var(--score-minus) 55%, transparent);
+}
+.bid-summary[data-tone="secret"] .bid-summary-delta { color: var(--ui-text-muted); }
+.bid-strip-nav:hover:not(:disabled),
+.bid-strip-expand:hover:not(:disabled) {
+  background: var(--ui-control-hover);
+  border-color: var(--gold);
+}
+.final-col-player { width: auto; }
+.final-col-bid { width: 92px; }
+.final-col-delta { width: 72px; }
+.final-col-total { width: 64px; }
+.bid-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.bid-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: var(--font-size-12);
+  line-height: 1.35;
+  color: var(--ui-text);
+}
+.bid-summary-count {
+  font-family: var(--font-card);
+  font-weight: 700;
+  font-size: var(--font-size-13);
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+.bid-summary-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-hud-chip);
+  font-size: var(--font-size-11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bid-progress-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ui-border) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 18%, transparent);
+  overflow: hidden;
+}
+.bid-progress-fill {
+  display: block;
+  height: 100%;
+  width: var(--bid-ratio, 0%);
+  border-radius: var(--radius-pill);
+  background: var(--table-selection);
+  transition: width var(--duration-2) var(--ui-easing), background-color var(--duration-2) var(--ui-easing);
+}
+.bid-forbidden-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--score-minus) 42%, transparent);
+  background: var(--ui-negative-surface);
+  color: var(--score-minus);
+  font-size: var(--font-size-12);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.bid-strip-controls { display: none; }
+.bid-strip-nav,
+.bid-strip-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: var(--ui-touch-size);
+  min-height: var(--ui-touch-size);
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control);
+  color: var(--gold-bright);
+  font-size: var(--font-size-12);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+}
+body[data-screen="game"] .final-results :is(th,td) {
+  height: 40px;
+  padding: 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+body[data-screen="game"] .final-results :is(th,td):nth-child(1) { text-align: center; }
+body[data-screen="game"] .final-results :is(th,td):nth-child(2) {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body[data-screen="game"] .final-results thead th {
+  white-space: nowrap;
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"] .final-results {
+  scrollbar-width: auto;
+  scrollbar-color: var(--ui-control-border) var(--ui-surface);
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout="strip"]:is([data-phase="bid"], [data-phase="trump"]) .action-panel:is(.bid-phase-bid, .bid-phase-trump):not(.settlement-panel) {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  top: var(--foresight-dock-top);
+  bottom: auto;
+  transform: none;
+  width: min(296px, 36vw);
+  max-width: min(296px, 36vw);
+  max-height: calc(100dvh - var(--foresight-dock-top) - 16px);
+  overflow-y: auto;
+}
+body[data-screen="game"][data-table-layout="strip"]:is([data-phase="bid"], [data-phase="trump"]) .action-panel.bid-phase-bid:not(.settlement-panel):has(.bid-workbench[data-strip-expanded="true"]) {
+  left: 50%;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 80px);
+  z-index: var(--z-menu);
+}
+body[data-screen="game"][data-phase="trickEnd"]:has(.table-result) {
+  --hand-height: var(--fan-height, 194px);
+}
+.table-result-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.round-delta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  max-width: min(680px, calc(100vw - 36px));
+}
+.round-delta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-hud-chip);
+  font-size: var(--font-size-11);
+  line-height: 1.3;
+  color: var(--ui-text);
+  white-space: nowrap;
+}
+.round-delta-chip.is-self { border-color: color-mix(in srgb, var(--gold) 58%, transparent); }
+.round-delta-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chip-color, var(--gold));
+  flex: none;
+}
+.round-delta-name {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ui-text);
+  font-weight: 500;
+}
+.round-delta-val {
+  font-family: var(--font-card);
+  font-weight: 700;
+  font-size: var(--font-size-12);
+  font-variant-numeric: tabular-nums;
+}
+.round-delta-val.positive { color: var(--score-plus); }
+.round-delta-val.negative { color: var(--score-minus); }
+body[data-game-theme="wizard"][data-screen="game"] :is(.table-result strong, .final-delta, .final-total) {
+  font-family: var(--font-card);
+  font-variant-numeric: tabular-nums;
+}
+body[data-game-theme="wizard"][data-screen="game"] .own-metrics small {
+  font: 500 var(--font-size-14)/20px var(--ui-font);
+}
+body[data-game-theme="wizard"][data-screen="game"] .own-metrics b {
+  font: 700 var(--font-size-20)/24px var(--font-card);
+  font-variant-numeric: tabular-nums;
+}
+body[data-game-theme="wizard"][data-screen="game"] .own-action b {
+  font: 600 var(--font-size-14)/20px var(--ui-font);
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .round-settlement .settlement-summary { grid-column: auto; }
+}
+
+@media (max-width:380px) {
+  body[data-screen="game"] .action-panel.settlement-panel.round-settlement { gap: 4px 8px; }
+  body[data-screen="game"] .round-settlement .settlement-summary { column-gap: 8px; }
+  body[data-screen="game"] .round-settlement .settlement-summary .action-title h3 {
+    font-size: var(--font-size-12);
+  }
+  body[data-screen="game"] .round-settlement .settlement-actions .primary {
+    padding: 8px 10px;
+    font-size: var(--font-size-13);
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+body[data-screen="game"] .own-action .follow-requirement:empty { display: none; }
+body[data-screen="game"] .own-action .play-block-reason[hidden] { display: none; }
+body[data-screen="game"]:not([data-phase="trickEnd"]):has(.table-result) .hand-section {
+  display: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-tools .hand-count { display: none; }
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer h3 {
+  display: -webkit-box;
+  white-space: normal;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+}
+body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump) .action-title h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-14);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--gold-bright);
+  letter-spacing: 0.02em;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-peek-toggle {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border-color: var(--ui-control-border);
+  background: var(--ui-control);
+  color: var(--gold-bright);
+  font-size: var(--font-size-13);
+  white-space: nowrap;
+}
+body[data-screen="game"][data-phase="finished"] .action-panel.settlement-panel {
+  border: 0;
+  background: var(--ui-surface);
+  box-shadow: none;
+}
+body[data-screen="game"] .bid-options .bid:focus-visible {
+  background: var(--ui-control-hover);
+  color: var(--ui-text);
+}
+body[data-screen="game"] .bid-options .bid:active { background: var(--gold); color: var(--gold-ink); }
+body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump).your-action {
+  border: 1px solid color-mix(in srgb, var(--gold) 68%, var(--ui-border));
+}
+body[data-screen="game"] .bid-options .bid[data-submitting="true"] {
+  background: var(--gold);
+  border-color: var(--gold-bright);
+  color: var(--gold-ink);
+  box-shadow: var(--effect-bid-medallion-pressed);
+}
+body[data-screen="game"] .bid-options .bid:disabled {
+  background: var(--ui-surface);
+  border: 1px dashed color-mix(in srgb, var(--ui-border) 80%, transparent);
+  color: var(--ui-text-muted);
+  box-shadow: none;
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+    width: min(440px, calc(100vw - 20px));
+    max-height: calc(100dvh - 120px);
+    padding: var(--space-3);
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results table {
+    min-width: 0;
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-bid {
+    width: 64px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-delta {
+    width: 60px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-total {
+    width: 48px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first .final-total {
+    font-size: var(--font-size-20);
+  }
+  body[data-screen="game"][data-phase="trickEnd"]:is([data-table-layout="ring"], [data-table-layout="portrait-grid"]):has(.table-result) {
+    --hand-height: 116px;
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel[data-board-peek="true"] {
+  left: 50%;
+  top: auto;
+  right: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"][data-strip-expanded="true"] .bid-strip-controls {
+  justify-content: flex-end;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel[data-board-peek="true"] .settlement-footer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+body[data-screen="game"][data-table-layout="strip"]:is([data-phase="bid"],[data-phase="trump"]) .action-panel:not(.settlement-panel) {
+  left: auto;
+  right: max(10px,env(safe-area-inset-right));
+  bottom: 100px;
+  transform: none;
+  width: 280px;
+  max-width: 34vw;
+  padding: 6px;
+  flex-direction: column;
+  gap: 6px;
+}
+body[data-screen="game"][data-table-layout="strip"] .action-panel:has(.trump-options) .trump-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout="strip"] .action-panel:not(.settlement-panel) {
+  top: var(--foresight-dock-top);
+  bottom: calc(var(--hand-bottom) + var(--hand-height) + 8px);
+  left: auto;
+  right: max(10px,env(safe-area-inset-right));
+  width: min(280px,34vw);
+  max-width: none;
+  max-height: none;
+  transform: none;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout="strip"] .action-panel .action-title {
+  flex: none;
+  max-width: 100%;
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout="strip"] .action-panel .trump-options {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  width: 100%;
+  flex: none;
+}
+body[data-screen="game"] .own-action:has(.play-block-reason:not([hidden])) :is(b,.follow-requirement) {
+  display: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .hand-section.expanded .hand-grid {
+  grid-template-columns: repeat(auto-fit,minmax(84px,1fr));
+}
+body[data-screen="game"] .bid-options .bid:hover:not(:disabled) {
+  background: radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--gold) 32%, var(--ui-control-hover)), var(--ui-control-active) 76%);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  box-shadow: var(--effect-bid-medallion-hover);
+  transform: translateY(-1px);
+}
+body[data-screen="game"] .bid-options .bid:active:not(:disabled) {
+  transform: translateY(1px);
+  background: var(--gold);
+  border-color: var(--gold-bright);
+  color: var(--gold-ink);
+  box-shadow: var(--effect-bid-medallion-pressed);
+}
+body[data-screen="game"] .trump-options .suit-chip:hover:not(:disabled) {
+  border-color: var(--chip-suit);
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--chip-suit) 30%, var(--ui-control-hover)), var(--ui-control-active) 80%);
+  box-shadow: var(--effect-bid-medallion-hover);
+  transform: translateY(-1px);
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"] .bid-strip-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"][data-strip-expanded="true"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-options .bid[hidden] { display: none; }
+body[data-screen="game"][data-phase="trickEnd"] .hand-section:has(.hand > .muted) { display: none; }
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .action-panel.settlement-panel {
+  grid-template-columns: minmax(120px,1fr) 100px auto;
+}
+body[data-screen="game"][data-table-layout="strip"]:is([data-phase="bid"], [data-phase="trump"]) .action-panel:is(.bid-phase-bid, .bid-phase-trump):not(.settlement-panel) {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(var(--hand-bottom) + var(--hand-height) + 8px);
+  transform: translateX(-50%);
+  width: fit-content;
+  min-width: 0;
+  max-width: calc(100vw - 176px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding: 6px 10px 8px;
+  gap: 5px;
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"]:not([data-strip-expanded="true"]) .bid-options {
+  width: max-content;
+  flex: none;
+}
+body[data-screen="game"][data-table-layout="strip"].hand-expanded:is([data-phase="bid"], [data-phase="trump"]) .hand-section.expanded {
+  left: calc(158px + env(safe-area-inset-left));
+  right: auto;
+  width: calc(100vw - 158px - var(--strip-bid-dock) - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  height: var(--hand-height);
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="trickEnd"]:has(.table-result) {
+  --hand-height: 84px;
+}
+
+@media (orientation:landscape) and (min-width:480px) and (max-height:540px) {
+  body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-panel {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 6px 10px;
+  }
+  body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results {
+    min-width: 0;
+  }
+}
+
+body[data-screen="game"] .hand-section.expanded .hand { height: 100%; }
+
+@media (orientation:landscape) and (min-width:480px) and (max-height:540px) {
+  body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-summary {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-details {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+}
+
+body[data-screen="game"] .action-panel:has(.bid-options) .action-title { gap: 0; }
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .final-results {
+  grid-column: 1;
+  grid-row: 1;
+  max-height: 70px;
+}
+body[data-screen="game"][data-table-layout="strip"] .action-panel:is(.bid-phase-bid,.bid-phase-trump) {
+  max-height: calc(100dvh - var(--hand-bottom) - var(--hand-height) - 18px);
+  flex-wrap: nowrap;
+  overflow-y: auto;
+}
+body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump) .action-title {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  width: 100%;
+  min-width: 0;
+}
+body[data-screen="game"].hand-collapsed[data-table-layout] .play-confirm { display: none; }
+body[data-screen="game"] .bid-options .bid[data-bid-forbidden="true"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--score-minus) 18%, var(--ui-surface)) 0 4px,
+    var(--ui-surface) 4px 8px
+  );
+  border: 1px solid color-mix(in srgb, var(--score-minus) 48%, var(--gold-edge));
+  color: color-mix(in srgb, var(--ui-text-muted) 72%, transparent);
+  text-decoration: line-through;
+  opacity: 0.82;
+  box-shadow: none;
+  overflow: hidden;
+}
+body[data-screen="game"] .trump-options .suit-chip .ui-icon {
+  color: var(--chip-suit);
+  width: 18px;
+  height: 18px;
+}
+body[data-screen="game"] .trump-options .suit-chip .suit-hand-count {
+  font-family: var(--font-card);
+  font-size: var(--font-size-12);
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+body[data-game-theme="wizard"][data-screen="game"] .own-action .follow-requirement {
+  font: 400 var(--font-size-14)/20px var(--ui-font);
+  color: var(--ui-text);
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-screen="game"] .hand-section:not(.expanded):not(.collapsed) {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+  }
+}
+
+body[data-screen="game"] .trump-options .suit-chip:active:not(:disabled),
+body[data-screen="game"] .trump-options .suit-chip[data-submitting="true"] {
+  transform: translateY(1px);
+  border-color: var(--gold-bright);
+  box-shadow: var(--effect-bid-medallion-pressed);
+}
+body[data-screen="game"] .trump-options .suit-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+body[data-screen="game"] .hand .card.playable {
+  border-top: 3px solid var(--gold-bright);
+  box-shadow: var(--effect-hand-card-legal);
+}
+body[data-screen="game"][data-phase="trickEnd"] .hand-section .card {
+  opacity: 1;
+  filter: none;
+  pointer-events: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .bid-workbench[data-strip-paged="true"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+body[data-game-theme="wizard"][data-screen="game"] .bid-options .bid {
+  min-width: var(--ui-touch-size);
+  min-height: var(--ui-touch-size);
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-summary {
+  grid-column: 2;
+  grid-row: 1;
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="finished"] .settlement-actions {
+  grid-column: 3;
+  grid-row: 1;
+}
+body[data-screen="game"][data-table-layout="strip"].hand-expanded .trump-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .own-action :is(.follow-requirement, .play-block-reason) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (orientation:landscape) and (min-width:480px) and (max-height:540px) {
+  body[data-screen="game"][data-table-layout="strip"] .settlement-details-body {
+    max-height: max(0px,min(340px,calc(var(--settlement-dock-top,180px) - max(8px,env(safe-area-inset-top)) - 8px)));
+    font-size: var(--font-size-13);
+  }
+}
+
+body[data-screen="game"] .own-action .follow-requirement {
+  display: block;
+  font-size: var(--font-size-11);
+  line-height: 15px;
+  white-space: normal;
+  color: var(--ui-text);
+}
+body[data-screen="game"] .own-action .play-block-reason {
+  display: block;
+  font-size: var(--font-size-12);
+  line-height: 17px;
+  color: var(--score-minus);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .own-action {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    max-width: none;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .own-action { flex-wrap: wrap; }
+body[data-screen="game"]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .hand-tools {
+  display: none;
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .table-result {
+    width: max-content;
+    bottom: 72px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+body[data-screen="game"] .bid-workbench {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+body[data-screen="game"] .bid-options {
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-padding: 5px;
+  overscroll-behavior-x: contain;
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(var(--bid-columns, 7), 44px);
+  grid-auto-rows: 44px;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 0 4px;
+  overflow: visible;
+  mask-image: none;
+  touch-action: manipulation;
+}
+body[data-screen="game"] .trump-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-screen="game"] .bid-options { gap: 5px; }
+  body[data-screen="game"] .trump-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+}
+
+@media (max-width: 359px) and (orientation: portrait) {
+  body[data-screen="game"] .bid-options { gap: 4px; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:has(.table-result) .own-status {
+    bottom: max(10px,env(safe-area-inset-bottom));
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .hand-tools {
+  bottom: max(8px,env(safe-area-inset-bottom));
+}
+body[data-screen="game"][data-table-layout="strip"] .table-result {
+  left: calc(164px + env(safe-area-inset-left));
+  right: 10px;
+  bottom: 16px;
+  transform: none;
+  justify-content: flex-end;
+}
+body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump) {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(var(--hand-bottom) + var(--hand-height) + 12px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: fit-content;
+  min-width: min(296px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-width: min(596px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  padding: 10px 14px 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--effect-panel-highlight);
+  overflow: visible;
+  z-index: var(--z-sticky);
+}
+body[data-screen="game"] .bid-options .bid {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: var(--ui-touch-size);
+  min-height: var(--ui-touch-size);
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--gold) 44%, var(--ui-border));
+  background: radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--gold) 18%, var(--ui-control-hover)), var(--ui-control) 74%);
+  color: var(--ui-text);
+  font-family: var(--font-card);
+  font-weight: 700;
+  font-size: var(--font-size-18);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--effect-bid-medallion);
+  cursor: pointer;
+  transition: transform var(--duration-1) var(--ui-easing), background-color var(--ui-duration) var(--ui-easing), border-color var(--ui-duration) var(--ui-easing), box-shadow var(--ui-duration) var(--ui-easing), color var(--ui-duration) var(--ui-easing);
+}
+body[data-screen="game"] .trump-options .suit-chip {
+  --chip-suit: var(--gold);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--ui-touch-size);
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--chip-suit) 50%, var(--ui-border));
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--chip-suit) 18%, var(--ui-control)), var(--ui-control) 78%);
+  color: var(--ui-text);
+  font-size: var(--font-size-13);
+  font-weight: 600;
+  box-shadow: var(--effect-bid-medallion);
+  white-space: nowrap;
+  cursor: pointer;
+}
+body[data-game-theme="wizard"][data-screen="game"] .own-name {
+  font: 600 var(--font-size-14)/20px var(--ui-font);
+}
+body[data-game-theme="wizard"][data-screen="game"] .hand-count {
+  font: 600 var(--font-size-14)/20px var(--ui-font);
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-screen="game"] .action-panel:is(.bid-phase-bid, .bid-phase-trump) {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: calc(var(--hand-bottom) + var(--hand-height) + 10px);
+    width: min(370px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+}
+
+body[data-screen="game"] .hand.desktop-fan,
+body[data-screen="game"] .hand.desktop-fan.large-hand {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: visible;
+  isolation: isolate;
+}
+body[data-screen="game"] .hand.desktop-fan .card,
+body[data-screen="game"] .hand.desktop-fan.large-hand .card {
+  position: absolute;
+  left: var(--fan-x);
+  top: var(--fan-y);
+  margin: 0;
+  transform: rotate(var(--hand-angle));
+  transform-origin: 50% 85%;
+  translate: var(--hand-push, 0px) var(--hand-lift, 0px);
+  transition: left var(--duration-3) var(--ui-easing), top var(--duration-3) var(--ui-easing), transform var(--duration-3) var(--ui-easing), translate var(--duration-2) var(--ui-easing), box-shadow var(--duration-2) var(--ui-easing);
+}
+body[data-screen="game"] .hand.hand-grid .card.playable { translate: 0 -6px; }
+body[data-screen="game"] .hand.hand-grid .card.selected { translate: 0 -10px; z-index: 4; }
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: safe center;
+  padding: 20px 14px 8px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-control-border) transparent;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+body[data-screen="game"][data-phase="trickEnd"] .hand-section {
+  display: block;
+  pointer-events: none;
+  transform: translateY(4px);
+}
+
+@media (min-width: 851px) and (min-height: 541px) {
+  body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card,
+  body[data-screen="game"] .hand.hand-strip.large-hand:not(.desktop-fan) .card {
+    margin-left: -16px;
+  }
+  body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card:first-child { margin-left: 0; }
+}
+
+body[data-screen="game"] .hand.hand-strip:not(.desktop-fan) .card[data-suit-break="true"] {
+  margin-left: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-screen="game"] .bid-options .bid,
+  body[data-screen="game"] .trump-options .suit-chip,
+  body[data-screen="game"] .hand.desktop-fan .card,
+  .bid-progress-fill {
+    transition: none;
+  }
+}
+
+body[data-screen="game"][data-phase="trickEnd"] .table-result {
+  bottom: calc(var(--hand-bottom) + var(--hand-height) + 12px);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-hud-surface);
+  box-shadow: var(--shadow-1);
+}
+body[data-screen="game"][data-table-layout="strip"][data-phase="trickEnd"] .table-result {
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--hand-bottom) + var(--hand-height) + 8px);
+  transform: translateX(-50%);
+  justify-content: center;
+}
+body[data-screen="game"] .table-result[data-has-deltas="true"] {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  box-shadow: var(--effect-panel-highlight);
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .own-action {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--ui-space-2);
+  }
+  body[data-screen="game"][data-phase="roundEnd"] .table-result {
+    bottom: calc(var(--own-status-height, 84px) + 18px);
+    max-width: calc(100vw - 20px);
+  }
+}
+
+@media (max-width: 480px) {
+  body[data-game-theme="wizard"][data-screen="game"] .final-results table { min-width: 0; }
+  body[data-game-theme="wizard"] .final-col-rank { width: 28px; }
+  body[data-game-theme="wizard"] .final-col-bid { width: 78px; }
+  body[data-game-theme="wizard"] .final-col-delta { width: 62px; }
+  body[data-game-theme="wizard"] .final-col-total { width: 54px; }
+}

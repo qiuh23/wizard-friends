@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { cardImage, loadedCardImage } from './card-art.js';
 import { trumpStyle } from './trump-style.js';
 import { cardFaceCanvas, loadCardFace, onCardFaceReady } from './card-face.js';
-import { playedCardRect, tableLayoutMode } from './table-layout.js';
+import { lerp, playedCardRect, tableLayoutMode, tableLayoutProfile } from './table-layout.js';
 import { winner } from './game.js';
 import { frameScheduler } from './frame-scheduler.js';
 import { readLowGraphics, saveLowGraphics, SlowFrameAdviser } from './graphics-quality.js';
 import { WizardTableAssets } from './rendering/wizard-assets.mjs';
 import { SpecialFigurines, SPECIAL_FIGURINE_SCALE } from './rendering/special-figurines.mjs';
 import { decorationViewport } from './rendering/decoration-viewport.mjs';
-import { frameTableCamera, tableFrameBounds } from './rendering/table-framing.mjs';
+import { frameTableCamera, projectedFeltBounds } from './rendering/table-framing.mjs';
 import { layoutHomeTableProps } from './rendering/home-table-props.mjs';
 import { isPhoneRenderTarget, updateDrawingBuffer, configureCardSampling } from './rendering/render-quality.mjs';
 import { createWizardEnvironment, setMaterialEnvironment } from './rendering/wizard-environment.mjs';
@@ -18,6 +18,19 @@ import { CARD_FACE_Y, createCardGeometry, createCardEdgeMaterial, createCardFoil
 import { createStudyBackdrop } from './rendering/wizard-backdrop.mjs';
 
 const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+function frameGameTable(camera, width, height) {
+  const { landscape } = tableLayoutProfile(width, height);
+  frameTableCamera(camera, width, height, { compact: landscape === 1 });
+  if (landscape > 0 && landscape < 1) {
+    const compact = new THREE.PerspectiveCamera();
+    frameTableCamera(compact, width, height, { compact: true });
+    camera.fov = lerp(camera.fov, compact.fov, landscape);
+    camera.position.lerp(compact.position, landscape);
+    camera.quaternion.slerp(compact.quaternion, landscape);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+}
 export const TABLE_CARD_Y = .382;
 export const TABLE_VIEW_ANGLE = 58;
 const heroCameraHeight = 7.3, heroCameraDepth = 10.2;
@@ -51,6 +64,7 @@ export class TableScene {
     this.renderer.toneMappingExposure = 1.4;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.textures = new Map(); this.cards = new Map(); this.flames = []; this.candles = [];
+    this.layoutSnapshot = null;
     this.refreshRenderCapabilities();
     this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = false;
     this.figurines = new SpecialFigurines({ onReady: () => {
@@ -465,11 +479,24 @@ export class TableScene {
       group.userData.figurine = next;
     }
   }
+  setLayoutSnapshot(snapshot) {
+    this.layoutSnapshot = snapshot;
+    this.snapshotForResize = snapshot;
+  }
+  frameGameTable(width, height) {
+    frameGameTable(this.camera, width, height);
+  }
   resize() {
     this.resizePending = false;
     if(!this.host)return;
-    const {width,height}=this.host.getBoundingClientRect();
+    const element = this.renderer?.domElement;
+    const snapshot = this.snapshotForResize;
+    this.snapshotForResize = null;
+    const supplied = snapshot?.host === this.host && snapshot.canvas === element ? snapshot.canvasRect : null;
+    const bounds = supplied ?? (this.mode === 'game' ? element?.getBoundingClientRect() : null) ?? this.host.getBoundingClientRect();
+    const {width,height} = bounds;
     if(!width||!height)return;
+    this.canvasLayout = this.mode === 'game' ? { element, bounds } : null;
     const compact = this.host.closest('.table')?.dataset.layoutMode === 'strip';
     // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
     // Only the props move inward; the original oblique hero camera is retained.
@@ -492,7 +519,8 @@ export class TableScene {
 
     if (this.mode === 'game') {
       const mobile = width <= 600;
-      frameTableCamera(this.camera,width,height,{compact});
+      if (this.frameGameTable) this.frameGameTable(width, height);
+      else frameTableCamera(this.camera, width, height, { compact });
       for (const surface of this.tableSurface) surface.scale.set(1,1,1);
       this.tableInlay.scale.set(1,1,1);
       // Actual game cards are positioned only from their persistent DOM slots
@@ -639,7 +667,14 @@ export class TableScene {
     return right > left && bottom > top ? { left,top,width:right-left,height:bottom-top } : null;
   }
   alignTrump() { this.trump.visible = false; }
-  feltScreenBounds(width=this.width,height=this.height,compact=false) { return tableFrameBounds(width,height,{compact}); }
+  feltScreenBounds(width=this.width,height=this.height,compact=false) {
+    if (this.feltBounds?.width === width && this.feltBounds.height === height) return this.feltBounds.rect;
+    const camera = new THREE.PerspectiveCamera(43, width / height, .1, 80);
+    frameGameTable(camera, width, height);
+    const rect = projectedFeltBounds(camera, width, height);
+    this.feltBounds = { width, height, rect };
+    return rect;
+  }
   layoutDecorations(width, height) {
     for (const { group, position, scale } of this.tableProps) { group.position.copy(position); group.scale.copy(scale); group.visible = true; }
     if (this.homePortrait) { layoutHomeTableProps(this,width,height);return; }
@@ -714,20 +749,40 @@ export class TableScene {
   // Intersect the screen anchor with the felt plane instead of changing game indices.
   alignCardSeats() {
     if (!this.state || !this.host) return;
-    const canvas = this.renderer.domElement.getBoundingClientRect();
+    const element = this.renderer.domElement;
     const table = this.host.closest('.table');
-    if (!canvas.width || !table) return;
+    if (!table) return;
+    const snapshot = this.layoutSnapshot;
+    const measured = this.canvasLayout?.element === element ? this.canvasLayout.bounds : null;
+    const bounds = snapshot?.canvasRect;
+    const matches = snapshot?.table === table && snapshot.host === this.host && snapshot.canvas === element && bounds?.width &&
+      (!measured || ['left', 'top', 'width', 'height'].every(edge => measured[edge] === bounds[edge])) &&
+      snapshot.viewer === this.viewer && snapshot.trickPlayers.size === this.cards.size &&
+      [...this.cards].every(([id, group]) => snapshot.trickPlayers.get(id) === this.state.players[group.userData.player]?.id);
+    const canvas = matches ? bounds : measured ?? element.getBoundingClientRect();
+    if (!canvas.width) return;
     const self = Math.max(0,this.state.players.findIndex(p=>p.id===this.viewer));
-    const anchors = [...this.cards.values()].map(group => {
+    const anchors = [...this.cards].map(([id, group]) => {
+      group.userData.layoutHidden = false;
+      if (matches) {
+        const anchor = snapshot.cards.get(id);
+        if (anchor) return { group, id, ...anchor };
+        group.visible = false;
+        if (group.userData.shadow) group.userData.shadow.visible = false;
+        group.userData.layoutHidden = true;
+        return null;
+      }
       const seat = (group.userData.player-self+this.state.players.length)%this.state.players.length;
       const node = table.querySelector(`.played[data-play-seat="${seat}"]`);
       if (!node?.querySelector('.card')) return null;
       const rect = playedCardRect(node);
       const offsets = ['--from-x','--from-y','--winner-dx','--winner-dy'].map(name => parseFloat(node.style.getPropertyValue(name)) || 0);
-      return { group, ...rect, offsets };
+      const owner = table.querySelector(`.played[data-player="${this.state.players[group.userData.player].id}"]`);
+      const angle = parseFloat(owner?.style.getPropertyValue('--table-angle')) || 0;
+      return { group, id, ...rect, angle, offsets };
     }).filter(Boolean);
     const key = [this.layoutKey,canvas.left,canvas.top,canvas.width,canvas.height,
-      ...anchors.flatMap(({x,y,width,offsets}) => [x,y,width,...offsets])].join(':');
+      ...anchors.flatMap(({id,x,y,width,angle,offsets}) => [id,x,y,width,angle,...offsets])].join(':');
     if (key === this.cardLayoutKey) return;
     this.cardLayoutKey = key;
     const plane = new THREE.Plane(new THREE.Vector3(0,1,0),-TABLE_CARD_Y);
@@ -736,15 +791,14 @@ export class TableScene {
       ray.setFromCamera(new THREE.Vector2((x-canvas.left)/canvas.width*2-1,-(y-canvas.top)/canvas.height*2+1),this.camera);
       return ray.ray.intersectPlane(plane,new THREE.Vector3());
     };
-    for (const { group, x, y, width: cardWidth, offsets } of anchors) {
+    for (const { group, x, y, width: cardWidth, angle, offsets } of anchors) {
       let target = pointAt(x,y); if(!target) continue;
       group.rotation.x=0;
       const edge = target.clone().add(new THREE.Vector3(1.1,0,0)).project(this.camera);
       let origin = target.clone().project(this.camera);
       const width = Math.abs(edge.x-origin.x)*canvas.width/2;
       let scale = Math.max(.1,cardWidth/Math.max(1,width));
-      const node = table.querySelector(`.played[data-player="${this.state.players[group.userData.player].id}"]`);
-      group.userData.rotation=THREE.MathUtils.degToRad(parseFloat(node?.style.getPropertyValue('--table-angle')) || 0);
+      group.userData.rotation=THREE.MathUtils.degToRad(angle);
       // At the side of a wide phone the near corners spread outward. Fit the
       // actual projected quadrilateral, not just the centerline, to its slot.
       // Uniform scaling and a felt-plane intersection keep a real flat card.
@@ -782,6 +836,10 @@ export class TableScene {
     const rippleColor = trump && trump.suit !== 'none' ? trump.color : '#f5d388';
     for (const [id, group] of this.cards) {
       const data = group.userData;
+      if (data.layoutHidden) {
+        if (data.shadow) data.shadow.visible = false;
+        continue;
+      }
       if (!data.from || !data.baseScale) continue;
       const sharedPose = sample.poses.get(id) || this.motion.pose(id, sample.time);
       const pose = motionMedia.matches && !sample.finalTrickPeek ? { enter:1,collect:0,lift:0,opacity:1,scale:this.motion.emphasisAt(id,sample.time) } : sharedPose;

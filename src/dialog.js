@@ -42,7 +42,7 @@ export function showWizardDialog(dialog, {initial, onClose} = {}) {
   dialog.addEventListener('close', () => {
     listeners.abort();
     onClose?.();
-  }, {once:true});
+  }, {...options, once:true});
   dialog.showModal();
   initial?.focus({preventScroll:true});
   return () => {

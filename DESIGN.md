@@ -97,7 +97,7 @@ components:
 ## Typography
 正文与控件使用 `--ui-font`。弹窗与结算标题使用 `--font-display`。卡面、轮次与墩数、预测与实赢、结算得分使用 `--font-card`，界面数字采用等宽数字排列。Noto Serif SC 的 600、800 字重由本地字体文件加载，采用 swap。
 
-字阶为 11、12、13、14、16、18、20、24、32px，对应同名 `--font-size-*`。字体栈不限定所有组件为同一字号或行高。`src/ui/theme.css` 中玩家姓名为 600 / 14px / 20px，预测说明为 500 / 14px / 18px，预测数字为 700 / 18px / 22px，自己的指标数字为 700 / 20px / 24px。菜单正文为 400 / 14px / 1.5。
+字阶为 11、12、13、14、16、18、20、24、32px，对应同名 `--font-size-*`。字体栈不限定所有组件为同一字号或行高。`src/styles/tokens.css` 中玩家姓名为 600 / 14px / 20px，预测说明为 500 / 14px / 18px，预测数字为 700 / 18px / 22px，自己的指标数字为 700 / 20px / 24px。菜单正文为 400 / 14px / 1.5。
 
 ## Layout
 首页由背景牌桌、顶部品牌与工具、昵称和三列入口、恢复入口及折叠房间目录组成；加入房间使用独立弹窗。房间及对局保持场景、状态、手牌和操作的分层。
@@ -131,7 +131,7 @@ components:
 `--radius-sm` 为 8px，`--radius-md` 为 12px，`--radius-lg` 为 14px，`--radius-pill` 为 999px。首页入口使用 md；`--ui-radius` 引用 lg，供通用弹窗、菜单和确认出牌按钮使用。卡片、扇形手牌、桌沿和场景道具保留专用几何。
 
 ## Tokens
-数值源为 `src/ui/theme.css`。下表完整记录根级默认 token，别名保留原始 `var()` 表达式；`.impeccable/design.json` 的 `extensions.tokens` 与此逐项镜像。frontmatter 的颜色分别对应 Colors 表中的角色；字体对应 `--ui-font`、`--font-display`、`--font-card`；control/panel/pill 对应 `--radius-md`/`--radius-lg`/`--radius-pill`；sm/md/lg 间距对应 `--space-2`/`--space-4`/`--space-6`；主按钮对应 `--gold`、`--gold-ink`、`--radius-md`。
+数值源为 `src/styles/tokens.css`。下表完整记录根级默认 token，别名保留原始 `var()` 表达式；`.impeccable/design.json` 的 `extensions.tokens` 与此逐项镜像。frontmatter 的颜色分别对应 Colors 表中的角色；字体对应 `--ui-font`、`--font-display`、`--font-card`；control/panel/pill 对应 `--radius-md`/`--radius-lg`/`--radius-pill`；sm/md/lg 间距对应 `--space-2`/`--space-4`/`--space-6`；主按钮对应 `--gold`、`--gold-ink`、`--radius-md`。
 
 | Token | 默认值 |
 | --- | --- |

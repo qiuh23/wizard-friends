@@ -83,9 +83,12 @@ async function openFixture(count, round, width, height, settle = false) {
     isMobile: width < 600, reducedMotion: 'reduce' });
   const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
   const record = fixture(count, round);
-  if (settle) while (record.game.phase === 'play') {
-    const id = record.game.players[record.game.turn].id;
-    act(record.game, id, { type: 'play', card: viewFor(record.game, id).legal[0] });
+  if (settle) {
+    while (record.game.phase === 'play') {
+      const id = record.game.players[record.game.turn].id;
+      act(record.game, id, { type: 'play', card: viewFor(record.game, id).legal[0] });
+    }
+    record.collection = { scope: `${record.game.round}:${record.game.completedTricks}`, at: Date.now() + 60000, remainingMs: null };
   }
   await context.addInitScript(saved => {
     sessionStorage.setItem('wizard-room-session', JSON.stringify(saved));
@@ -151,11 +154,10 @@ try {
     await page.locator('.hand').evaluate(el => { el.scrollLeft = 0; });
     await selectHandCard(page,page.locator('.hand .playable').first(),width<851);
     await expect(page.locator('.hand .selected')).toHaveCount(1);
+    await expect(page.locator('.selected-preview')).toBeHidden();
     if (width >= 851 && await page.locator('.hand').evaluate(node => node.classList.contains('desktop-fan'))) {
-      await expect(page.locator('.selected-preview')).toBeHidden();
       expect(await page.locator('.hand .selected').evaluate(node => parseFloat(node.style.getPropertyValue('--hand-lift')))).toBeLessThan(-20);
-    } else if(await page.locator('body').getAttribute('data-table-layout')==='strip') await expect(page.locator('.selected-preview')).toBeHidden();
-    else await expect(page.locator('.selected-preview')).toBeVisible();
+    }
     await expect(page.locator('#confirm-play')).toBeEnabled();
     await screenshotStable(page,{ path: `${out}/${prefix}-selected.png` });
     const selected = await page.locator('.hand .selected').getAttribute('data-card');
@@ -216,12 +218,14 @@ try {
     expect(overlap(layout.target,layout.action)).toBeLessThan(1);
     expect(overlap(layout.chat,layout.confirm)).toBeLessThan(1);
     for (let i=0;i<layout.played.length;i++) for (let j=i+1;j<layout.played.length;j++) expect(overlap(layout.played[i],layout.played[j])).toBeLessThan(1);
-    await screenshotStable(page,{ path:`${out}/six-card-trick-${width}.png` });
     await page.locator('#chat-toggle').click();
     await expect(page.locator('#room-chat')).toBeVisible();
-    const chatBounds = await page.locator('#room-chat').boundingBox(), next = await page.locator('#next').boundingBox();
+    const next = page.locator('#next');
+    const result = await next.count() ? next : page.locator('.table-result');
+    await expect(result).toBeVisible();
+    const chatBounds = await page.locator('#room-chat').boundingBox(), resultBounds = await result.boundingBox();
     await screenshotStable(page,{ path:`${out}/chat-dock-${width}.png` });
-    expect(overlap(chatBounds,next)).toBeLessThan(1);
+    expect(overlap(chatBounds,resultBounds)).toBeLessThan(1);
     await page.locator('#close-chat').click();
     await page.locator('#table-scores').click();
     await expect(page.locator('.score-ledger tbody tr')).toHaveCount(10);
@@ -231,15 +235,17 @@ try {
   if (process.env.LAYOUT_CASE !== 'full-trick'&&wantedViewport([390,844])) {
     const { context, page } = await openFixture(3,20,390,844);
     await selectHandCard(page,page.locator('.hand .playable').first(),true);
-    const selected=await page.locator('.hand .selected').getAttribute('data-card');
     await handControl(page, '#hand-collapse');
     await expect(page.locator('body')).toHaveClass(/hand-collapsed/);
     const collapsed=await page.locator('.hand-section').boundingBox();
     expect(collapsed.height).toBeLessThanOrEqual(60);
-    await expect(page.locator('#confirm-play')).toBeEnabled();
+    await expect(page.locator('#confirm-play')).toBeHidden();
+    await expect(page.locator('.hand .selected')).toHaveCount(0);
     await screenshotStable(page,{path:`${out}/mobile-390-collapsed.png`});
     await handControl(page, '#hand-collapse');
-    await expect(page.locator(`.hand [data-card="${selected}"]`)).toHaveClass(/selected/);
+    await selectHandCard(page,page.locator('.hand .playable').first(),true);
+    await expect(page.locator('.hand .selected')).toHaveCount(1);
+    const selected=await page.locator('.hand .selected').getAttribute('data-card');
     await page.setViewportSize({width:844,height:390});
     await expect(page.locator('.hand.hand-strip')).toBeVisible();
     await expect(page.locator('.hand')).not.toHaveClass(/desktop-fan/);

@@ -111,9 +111,46 @@ test('fine and coarse pointers switch to a strip before card corners get too nar
   assert.equal(shouldUseDesktopFan({...desktop,count:1,width:390,desktop:false}),false);
 });
 
+test('a one-card hand fan scales smoothly from 900×540 to 900×541', async t => {
+  const { HandMotion } = await import('../src/hand-motion.js');
+  const before = new Map();
+  const styles = () => ({
+    getPropertyValue: name => before.get(name),
+    setProperty: (name, value) => before.set(name, value),
+  });
+  const classList = { contains: () => false, toggle() {} };
+  const card = { dataset: { card: 'only-card' }, style: styles(), classList };
+  const hand = { clientWidth: 500, style: styles(), classList };
+  const motion = Object.assign(new HandMotion(() => {}), { hand, nodes: [card], updateScroll() {} });
+  const globals = {
+    window: { innerWidth: 900, innerHeight: 540 },
+    document: { body: { dataset: { tableLayout: 'strip' } } },
+    matchMedia: query => ({ matches: !query.includes('min-height') || window.innerHeight >= 541 }),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  motion.layout();
+  assert.equal(motion.fan, true);
+  const props = ['--fan-card-width', '--fan-x', '--fan-y'];
+  const initial = props.map(prop => parseFloat(before.get(prop)));
+  window.innerHeight = 541;
+  document.body.dataset.tableLayout = 'ring';
+  motion.layout();
+  assert.equal(motion.fan, true);
+  props.forEach((prop, index) => {
+    const change = Math.abs(parseFloat(before.get(prop)) - initial[index]);
+    assert.ok(change > 0 && change < 1, prop);
+  });
+});
+
 test('HandMotion remeasures the mounted hand, lifts only playable faces and maintains both scroll edges', async t => {
   const { HandMotion } = await import('../src/hand-motion.js');
   let resize;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  globalThis.window = { innerWidth: 900, innerHeight: 720 };
   globalThis.document = { body:{ dataset:{tableLayout:'ring'} } };
   globalThis.matchMedia = query => ({ matches: !query.includes('reduce') });
   globalThis.ResizeObserver = class {
@@ -121,7 +158,11 @@ test('HandMotion remeasures the mounted hand, lifts only playable faces and main
     observe() {}
     disconnect() {}
   };
-  t.after(()=>{ delete globalThis.document; delete globalThis.matchMedia; delete globalThis.ResizeObserver; });
+  t.after(()=>{
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    delete globalThis.document; delete globalThis.matchMedia; delete globalThis.ResizeObserver;
+  });
   const element = (...initial) => {
     const classes = new Set(initial), styles = new Map();
     return { dataset:{}, classList:{contains:k=>classes.has(k),remove:k=>classes.delete(k),
@@ -137,6 +178,7 @@ test('HandMotion remeasures the mounted hand, lifts only playable faces and main
   assert.ok(hand.classList.contains('desktop-fan'));
   assert.equal(nodes[0].style.getPropertyValue('--hand-lift'),'0px');
   assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-6px');
+  window.innerHeight = 390;
   document.body.dataset.tableLayout = 'strip'; resize();
   assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-4px');
   hand.clientWidth = 220; resize();

@@ -1,4 +1,5 @@
 import { leadSuit, SUIT_NAMES } from './game.js';
+import { lerp } from './table-layout.js';
 
 export function followSuitHint(state, me) {
   if (state.options?.deckMode === 'mono') return '单色牌库不跟花色，可出任意牌';
@@ -62,19 +63,19 @@ export function isSwipe(start, end, threshold = 10) { return Math.hypot(end.x - 
 
 // Vanilla adaptation of the shallow fan geometry in Card Dealer. A readable
 // corner stays exposed at 15–20 cards; small hands use larger faces and air.
-export function desktopFan(count, width, inspected = -1, selected = -1, compact = false) {
-  const cardWidth = compact ? count<=5 ? 48 : 44 : count <= 5 ? 92 : count <= 15 ? 82 : 74;
+export function desktopFan(count, width, inspected = -1, selected = -1, landscape = 0) {
+  const cardWidth = lerp(count <= 5 ? 92 : count <= 15 ? 82 : 74, count <= 5 ? 48 : 44, landscape);
   const cardHeight = cardWidth * 1.5, edge = 20;
   const room = Math.max(0,width - cardWidth - edge * 2);
   const step = count > 1 ? Math.min(count <= 5 ? 78 : 54,room/(count-1)) : 0;
   const active = inspected >= 0 ? inspected : selected;
-  const opening = compact ? 6 : 14;
+  const opening = lerp(14, 6, landscape);
   return {cardWidth,cardHeight,step,poses:Array.from({length:count},(_,i)=>{
     const offset=i-(count-1)/2,reach=count>1?offset/Math.max(1,(count-1)/2):0;
-    return {x:width/2-cardWidth/2+offset*step,y:(compact?4:26)+reach*reach*(compact?3:8),
-      angle:reach*Math.min(compact?6:12,Math.max(0,count-1)*1.2)*(active>=0 ? 1.06 : 1),
+    return {x:width/2-cardWidth/2+offset*step,y:lerp(26, 4, landscape)+reach*reach*lerp(8, 3, landscape),
+      angle:reach*Math.min(lerp(12, 6, landscape),Math.max(0,count-1)*1.2)*(active>=0 ? 1.06 : 1),
       push:active<0 || i===active ? 0 : Math.sign(i-active)*opening,
-      lift:i===selected ? (compact?-9:-26) : i===inspected ? (compact?-7:-18) : 0,
+      lift:i===selected ? lerp(-26, -9, landscape) : i===inspected ? lerp(-18, -7, landscape) : 0,
       z:i===inspected ? 300 : i===selected ? 250 : 100+i};
   })};
 }
@@ -92,10 +93,10 @@ export function isUpwardPlaySwipe(start, end) {
   return dy <= -48 && Math.abs(dy) > Math.abs(dx) * 1.4;
 }
 
-export function shouldUseDesktopFan({ count, width, desktop, landscape, finePointer, expanded }) {
+export function shouldUseDesktopFan({ count, width, desktop, landscape, finePointer, expanded, fanLandscape = landscape }) {
   if (expanded || (!desktop && !landscape)) return false;
   if (count <= 1) return true;
-  const fan = desktopFan(count, width, -1, -1, landscape);
+  const fan = desktopFan(count, width, -1, -1, fanLandscape);
   if (!finePointer) return landscape ? count <= 8 && fan.step >= 36 : count <= 10 && fan.step >= 44;
   return fan.step >= 36 && (!landscape || count <= 10);
 }

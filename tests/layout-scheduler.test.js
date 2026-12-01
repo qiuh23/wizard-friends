@@ -34,3 +34,22 @@ test('synchronous layout consumes pending work and disposed layouts stay inactiv
   assert.equal(layout.flush(), false);
   assert.equal(calls.length, 1);
 });
+
+test('zone invalidations during a pass coalesce on the next frame', () => {
+  const frames = scheduler(), calls = [];
+  const layout = createLayoutScheduler(options => {
+    calls.push(options);
+    if (calls.length === 1) {
+      layout.request();
+      layout.request({ force: true });
+      layout.request();
+    }
+  }, { scheduler: frames });
+  layout.request();
+  layout.request();
+  frames.frame();
+  assert.deepEqual(calls, [{ force: false }]);
+  frames.frame();
+  frames.frame();
+  assert.deepEqual(calls, [{ force: false }, { force: true }]);
+});

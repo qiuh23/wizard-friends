@@ -23,7 +23,7 @@ export function Scores({ model }: { model: RoomModel }) {
   const { state, me, scoresOpen, scoreSource } = model;
   const roundEnd = ['roundEnd', 'finished'].includes(state.phase);
   return <aside id="table-score-panel" aria-label="计分表与玩家信息" hidden={!scoresOpen}>
-    <button className="close-scores table-icon-button" aria-label="关闭计分表" title="关闭计分表"><Icon name="close" /><span className="control-label">关闭</span></button>
+    <button className="close-scores table-icon-button" onClick={model.actions?.closeScores} aria-label="关闭计分表" title="关闭计分表"><Icon name="close" /><span className="control-label">关闭</span></button>
     <ScoreHistory model={model} />
     <section className="panel scoreboard"><div className="section-label">预言排行榜 <span>总分</span></div>
       {rankPlayers(state.players).map(({ player, rank }) => {

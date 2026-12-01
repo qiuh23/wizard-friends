@@ -455,10 +455,16 @@ async function network() {
     await expect(host.locator('.score-ledger tbody tr:not(.in-progress)')).toHaveCount(1);
     await screenshot(host, 'network-scores');
     await blank(host);
-    // A real departure preserves the same player's permission view on return.
-    await guest.locator('#table-menu').click(); await guest.locator('#leave').click();
-    await expect(guest.locator('#resume-room')).toBeVisible();
+    // A real departure confirmation can be cancelled, and returning to home via
+    // local recovery preserves the same player's permission view on reconnect.
     const guestId = (await session(guest)).me;
+    await guest.locator('#table-menu').click(); await guest.locator('#leave').click();
+    await expect(guest.locator('#confirm-room-exit')).toBeVisible();
+    await guest.locator('#cancel-room-exit').click();
+    await expect(guest.locator('#confirm-room-exit')).toHaveCount(0);
+    await guest.evaluate(() => sessionStorage.clear());
+    await guest.goto(base.href, { waitUntil: 'domcontentloaded' });
+    await expect(guest.locator('#resume-room')).toBeVisible();
     await guest.locator('#resume-room').click(); await connected(guest);
     expect((await session(guest)).me).toBe(guestId);
     // Finish all five quick rounds through the actual clients. The room
@@ -487,9 +493,11 @@ async function network() {
     // an external production service; the URL must carry no room credentials.
     const lobby = domestic ? 'https://magical-athlete-online.cn/' : 'https://magical-athlete.qiuh23.workers.dev/lobby/';
     await guest.route(lobby, route => route.fulfill({ contentType: 'text/html', body: '<title>Lobby destination verified</title>' }));
-    await guest.locator('#quick-settings summary').click(); await guest.locator('[data-lobby-navigation]').last().click();
+    await guest.locator('[data-lobby-navigation]').last().click();
+    await guest.locator('#confirm-lobby-return').click();
     await expect.poll(() => guest.url()).toBe(lobby);
     await host.locator('#room-dissolve').click();
+    await host.locator('#confirm-dissolve-room').click();
     for (const page of [host, other, watch]) await page.locator('#create').waitFor();
     expect(apiOrigins.every(origin => origin === base.origin), 'Observed HTTP API requests remain same-origin').toBe(true);
     expect(sockets.some(url => /\/api\/rooms\/[^/]+\/ws$/.test(new URL(url).pathname))).toBe(true);

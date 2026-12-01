@@ -19,7 +19,7 @@ test('each seat exposes one native avatar-and-name button with retained metrics 
  assert.equal(buttons.length,6);assert.equal((html.match(/data-player-details=/g)||[]).length,6);
  for(const button of buttons){assert.match(button,/type="button"/);assert.match(button,/aria-controls="table-score-panel"/);assert.match(button,/aria-expanded="false"/);assert.match(button,/<span class="avatar"[^>]*style="--avatar-color:/);assert.match(button,/class="(?:seat-name|own-name)"/);assert.equal((button.match(/<button/g)||[]).length,1);}
  assert.equal((html.match(/class="prediction"/g)||[]).length,5);assert.match(html,/class="own-metrics"/);
- const css=readFileSync(new URL('../src/table-clarity.css',import.meta.url),'utf8');assert.match(css,/\.seat-details \{[\s\S]*?min-width:44px;min-height:44px/);assert.match(css,/data-low-height="true"[^\n]*width:26px/);const theme=readFileSync(new URL('../src/ui/theme.css',import.meta.url),'utf8');assert.match(theme,/^:focus-visible\s*\{\s*outline: 3px solid var\(--ui-focus\);\s*outline-offset: 3px;/m);
+ const css=readFileSync(new URL('../src/styles/table-stage.css',import.meta.url),'utf8');assert.match(css,/\.seat-details \{[\s\S]*?min-width:\s*44px;\s*min-height:\s*44px/);assert.match(css,/data-low-height="true"[^}]*width:\s*26px/);const theme=readFileSync(new URL('../src/styles/base.css',import.meta.url),'utf8');assert.match(theme,/^:focus-visible\s*\{\s*outline: 3px solid var\(--ui-focus\);\s*outline-offset: 3px;/m);
 });
 
 function tableGame() {

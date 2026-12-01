@@ -38,9 +38,98 @@ export function tableLayoutMode(width, height) {
 
 // The expanded hand is an explicit, temporary overlay. Its underlying card
 // lane must be recoverable even on a fresh mount or an orientation change.
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+export const lerp = (from, to, amount) => from + (to - from) * amount;
+function smoothstep(from, to, value) {
+  const t = clamp((value - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+export function tableLayoutProfile(width, height) {
+  const landscape = width >= 480 ? (1 - smoothstep(460, 660, height)) * smoothstep(0, 40, width - height) : 0;
+  const tallPortrait = smoothstep(650, 750, height);
+  const lowLandscape = smoothstep(320, 380, height);
+  const narrow = width < 600;
+  const headerReserve = lerp(narrow ? lerp(60, 74, tallPortrait) : 68, lerp(54, 62, lowLandscape), landscape);
+  const bottomReserve = lerp(narrow ? lerp(210, 260, tallPortrait) : 280, lerp(88, 104, lowLandscape), landscape);
+  return { landscape, tallPortrait, lowLandscape, headerReserve, bottomReserve };
+}
+
 export function tableOverlayReserve(width,height) {
-  const mode=tableLayoutMode(width,height);
-  return mode==='strip' ? height<=340 ? 88 : 104 : mode==='portrait-grid' ? 210 : width<600 ? 260 : 280;
+  return tableLayoutProfile(width, height).bottomReserve;
+}
+
+export function tableRect(left, top, right, bottom) {
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+export function visibleTableRect(rect) {
+  return rect && rect.right > rect.left && rect.bottom > rect.top;
+}
+
+export function computeTableZones({
+  left = 0, top = 0, width, height, safeArea = {}, visualViewport, phase, spectating = false,
+  handExpanded = false, handCollapsed = false, foresightActive = false, feltBounds, headerBottom = top,
+  actionRect: action, handRect: hand, ownStatusRect, spectatorBannerRect, spectatorActivityRect,
+  docks = [], obstacles = [],
+}) {
+  const profile = tableLayoutProfile(width, height);
+  const right = left + width, bottom = top + height;
+  const viewLeft = visualViewport?.offsetLeft ?? left, viewTop = visualViewport?.offsetTop ?? top;
+  const viewRight = viewLeft + (visualViewport?.width ?? width);
+  const viewBottom = viewTop + (visualViewport?.height ?? height);
+  const safeLeft = clamp(Math.max(left + (safeArea.left ?? 0), viewLeft), left, right);
+  const safeTop = clamp(Math.max(top + (safeArea.top ?? 0), viewTop), top, bottom);
+  const safeRight = clamp(Math.min(right - (safeArea.right ?? 0), viewRight), safeLeft, right);
+  const safeBottom = clamp(Math.min(bottom, viewBottom) - (safeArea.bottom ?? 0), safeTop, bottom);
+  const keyboardInset = Math.max(0, bottom - viewBottom);
+  const headerEnd = clamp(Math.max(headerBottom, safeTop + profile.headerReserve), safeTop, safeBottom);
+  const headerRect = tableRect(safeLeft, safeTop, safeRight, headerEnd);
+  const clipDock = rect => {
+    const x = clamp(rect.left, safeLeft, safeRight);
+    const y = clamp(rect.top, headerEnd, safeBottom);
+    return tableRect(x, y, clamp(rect.right, x, safeRight), clamp(rect.bottom, y, safeBottom));
+  };
+  const hasHand = !spectating && (visibleTableRect(hand) || handExpanded || handCollapsed || foresightActive);
+  const handReserve = handCollapsed || foresightActive ? Math.min(88, profile.bottomReserve) : profile.bottomReserve;
+  const handDock = hasHand && handExpanded && !handCollapsed
+    ? tableRect(safeLeft, safeBottom - handReserve, safeRight, safeBottom)
+    : hasHand && visibleTableRect(hand) ? hand : null;
+  const emptyDock = tableRect(safeLeft, safeBottom, safeRight, safeBottom);
+  // Reserve room for a wrapping prediction/choice panel while its legacy
+  // compact controls change presentation.
+  const decisionReserve = (phase === 'bid' || phase === 'trump') && !handExpanded && visibleTableRect(hand)
+    ? 160 * Math.min(1, profile.landscape * 3, (1 - profile.landscape) * 3) : 0;
+  const actionRect = visibleTableRect(action)
+    ? clipDock({ ...action, top: decisionReserve ? Math.min(action.top, hand.top - decisionReserve - 12) : action.top })
+    : { ...emptyDock };
+  const handRect = handDock ? clipDock(handDock) : { ...emptyDock };
+  if (intersects(actionRect, handRect, 0)) {
+    const upper = actionRect.top <= handRect.top ? actionRect : handRect;
+    const lower = upper === actionRect ? handRect : actionRect;
+    upper.bottom = lower.top;
+    upper.height = upper.bottom - upper.top;
+  }
+  const spectatorObstacles = [spectatorBannerRect, spectatorActivityRect].filter(visibleTableRect);
+  const resultPhase = phase === 'roundEnd' || phase === 'finished';
+  const expanded = hasHand && handExpanded && !handCollapsed;
+  const bottomDocks = [actionRect, handRect, ...spectatorObstacles];
+  const reservedBottom = spectating || resultPhase ? safeBottom : safeBottom - handReserve;
+  const stageLeft = clamp(Math.max(safeLeft, feltBounds?.left ?? safeLeft), safeLeft, safeRight);
+  const stageTop = clamp(feltBounds?.top ?? headerEnd, headerEnd, Math.min(actionRect.top, handRect.top, safeBottom));
+  const stageRight = clamp(Math.min(safeRight, feltBounds?.right ?? safeRight), stageLeft, safeRight);
+  const stageBottom = Math.min(reservedBottom, ...bottomDocks.map(rect => rect.top - 6), actionRect.top,
+    handRect.top, feltBounds?.bottom ?? safeBottom);
+  // A fully occluded stage is empty. Anchor it at the nearest usable edge.
+  const stageRect = tableRect(stageLeft, stageTop, stageRight, Math.max(stageTop, stageBottom));
+  const stageObstacles = [...new Set([...obstacles, ...docks, ownStatusRect, ...spectatorObstacles])].filter(visibleTableRect);
+  const protectedTop = Math.min(safeBottom, actionRect.top, handRect.top,
+    ...[ownStatusRect, ...spectatorObstacles].filter(visibleTableRect).map(rect => rect.top));
+  const overlayEdge = clamp(protectedTop - 22, headerEnd, safeBottom);
+  const handOverlayEdge = expanded ? Math.min(safeBottom, hand?.bottom ?? safeBottom) : overlayEdge;
+  return { headerRect, stageRect, actionRect, handRect, stageObstacles, overlayBottom: Math.max(12, bottom - overlayEdge),
+    maxOverlayHeight: Math.max(0, handOverlayEdge - headerEnd), mode: tableLayoutMode(width, height),
+    keyboardInset, ...profile };
 }
 
 export function compactCardSlots(area, seats, preferredWidth, emphasis = 1.22) {
@@ -90,20 +179,22 @@ export function tablePlaySlots(area, seats, preferredWidth, strip = false, obsta
   // edge. Leave air for that trapezoid, including the leading card's gold rim.
   const pitchX = strip ? 1.30 : 1.24;
   const gapX = strip ? area.right-area.left > 600 ? 16 : area.right-area.left > 440 ? 12 : 8 : 12;
-  const maxWidth = Math.min(preferredWidth, (area.right - area.left - gapX * xRange) / (1.14 + pitchX * xRange),
-    (area.bottom - area.top - 34 - 40 * yRange) / (1.5 + 1.62 * yRange));
   const center = { x:(area.left + area.right) / 2, y:(area.top + area.bottom) / 2 };
-  for (let width = Math.floor(maxWidth); width >= 28; width -= 2) {
-    const slotWidth = width * 1.14, height = width * 1.5 + 34;
-    for (const dy of [0, -12, 12, -24, 24]) {
+  for (let width = Math.floor(Math.min(preferredWidth, area.right - area.left, area.bottom - area.top)); width >= 28; width--) {
+    const { slotWidth, slotHeight } = playedCardFootprint(width);
+    const stepX = Math.max(width * pitchX, slotWidth) + gapX;
+    const stepY = slotHeight + 6;
+    if (slotWidth + stepX * xRange > area.right - area.left ||
+        slotHeight + stepY * yRange > area.bottom - area.top) continue;
+    for (const dy of [0, 12, -12, 24, -24, 36, -36, 48, -48, 64, -64, 80, -80, 96, -96, 112, -112]) {
       const slots = new Map(seats.map((seat, index) => {
         const [px, py] = positions[index];
-        const x = center.x + px * (width * pitchX + gapX), y = center.y + dy + py * (width * 1.62 + 40);
-        return [seat.id, { x, y, angle: [ -2, 3, -3, 2, -2, 3 ][index], rect: { left:x-slotWidth/2, right:x+slotWidth/2, top:y-height/2, bottom:y+height/2 } }];
+        const x = center.x + px * stepX, y = center.y + dy + py * stepY;
+        return [seat.id, { x, y, angle: [ -2, 3, -3, 2, -2, 3 ][index], rect: { left:x-slotWidth/2, right:x+slotWidth/2, top:y-slotHeight/2, bottom:y+slotHeight/2 } }];
       }));
       const boxes = [...slots.values()].map(slot => slot.rect);
       if (boxes.every((r, i) => r.left >= area.left && r.right <= area.right && r.top >= area.top && r.bottom <= area.bottom &&
-        !obstacles.some(o => intersects(r, o)) && !boxes.slice(i + 1).some(o => intersects(r, o)))) return { width, slots };
+        !obstacles.some(o => intersects(r, o)) && !boxes.slice(i + 1).some(o => intersects(r, o)))) return { width, slotWidth, slotHeight, slots };
     }
   }
   return null;
@@ -119,6 +210,10 @@ export function tableLayoutFits(layout, area, obstacles = []) {
 }
 
 export function availableTableRegions(area, obstacles = [], gap = 6) {
+  return tableRegions(area, obstacles, gap, 40, 70);
+}
+
+function tableRegions(area, obstacles, gap, minWidth, minHeight) {
   let regions = [area];
   for (const o of obstacles) {
     const next = [];
@@ -127,7 +222,7 @@ export function availableTableRegions(area, obstacles = [], gap = 6) {
       for (const candidate of [
         {...r,right:Math.min(r.right,o.left-gap)}, {...r,left:Math.max(r.left,o.right+gap)},
         {...r,bottom:Math.min(r.bottom,o.top-gap)}, {...r,top:Math.max(r.top,o.bottom+gap)},
-      ]) if (candidate.right-candidate.left >= 40 && candidate.bottom-candidate.top >= 70) next.push(candidate);
+      ]) if (candidate.right-candidate.left >= minWidth && candidate.bottom-candidate.top >= minHeight) next.push(candidate);
     }
     regions = next.filter((r,i) => !next.some((other,j) => j!==i &&
       other.left<=r.left && other.right>=r.right && other.top<=r.top && other.bottom>=r.bottom &&
@@ -152,21 +247,29 @@ export function playedCardFootprint(width) {
 }
 
 export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = Infinity) {
+  return fitTablePlaySlots(area, seats, obstacles, maximum, 28, playedCardFootprint, 6, 10);
+}
+
+function fitTablePlaySlots(area, seats, obstacles, maximum, minimum, footprint, gap, rowGap) {
   if (seats.length < 3 || seats.length > 6 || area.bottom <= area.top || area.right <= area.left) return null;
-  let best = null;
-  for (const region of availableTableRegions(area,obstacles)) {
+  let best = null, bestDistance = Infinity;
+  const stageCenter = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
+  const compact = minimum < 28;
+  for (const region of tableRegions(area, obstacles, 6, compact ? 16 : 40, compact ? 33 : 70)) {
     const availableWidth=region.right-region.left, availableHeight=region.bottom-region.top;
+    const regionCenter = { x: (region.left + region.right) / 2, y: (region.top + region.bottom) / 2 };
+    const regionDistance = (regionCenter.x - stageCenter.x) ** 2 + (regionCenter.y - stageCenter.y) ** 2;
     for (let columns=1; columns<=seats.length; columns++) {
-      const rows=Math.ceil(seats.length/columns), gap=6, rowGap=10;
+      const rows=Math.ceil(seats.length/columns);
       let low=0,high=Math.floor(Math.min(maximum,availableWidth,availableHeight));
       while(low<high) {
-        const mid=Math.ceil((low+high)/2),size=playedCardFootprint(mid);
+        const mid=Math.ceil((low+high)/2),size=footprint(mid);
         if(columns*size.slotWidth+gap*(columns-1)<=availableWidth && rows*size.slotHeight+rowGap*(rows-1)<=availableHeight)low=mid;
         else high=mid-1;
       }
       const width=low;
-      if (width<28 || (best && width<=best.width)) continue;
-      const {slotWidth,slotHeight}=playedCardFootprint(width);
+      if (width<minimum || (best && (width < best.width || (width === best.width && regionDistance >= bestDistance)))) continue;
+      const {slotWidth,slotHeight}=footprint(width);
       const positions=[];
       for (let row=0;row<rows;row++) {
         const rowCount=Math.min(columns,seats.length-row*columns);
@@ -181,10 +284,10 @@ export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = In
       const center={x:(region.left+region.right)/2,y:(region.top+region.bottom)/2};
       const slots=new Map(seats.map((seat,index)=>{
         const p=positions[index],x=center.x+p.x,y=center.y+p.y;
-        return [seat.id,{x,y,angle:[-2,3,-3,2,-2,3][index],rect:{left:x-slotWidth/2,right:x+slotWidth/2,top:y-slotHeight/2,bottom:y+slotHeight/2}}];
+        return [seat.id,{x,y,angle:compact ? 0 : [-2,3,-3,2,-2,3][index],rect:{left:x-slotWidth/2,right:x+slotWidth/2,top:y-slotHeight/2,bottom:y+slotHeight/2}}];
       }));
       const candidate={width,slotWidth,slotHeight,slots};
-      if(tableLayoutFits(candidate,area,obstacles))best=candidate;
+      if(tableLayoutFits(candidate,area,obstacles)){best=candidate;bestDistance=regionDistance;}
     }
   }
   return best;
@@ -195,6 +298,17 @@ export function adaptiveTablePlaySlots(area, seats, obstacles = [], maximum = In
 export function shortSeatName(name = '', index, self = false) {
   const short = isDomestic() ? name : /^牌友\d+$/.test(name) ? name : shortName(name);
   return `${index + 1} ${self ? '你' : short}`;
+}
+
+// Use the same fitting search below the normal readable size, retaining the
+// true stage bounds and obstacle clearance in very short or narrow lanes.
+export function fitCompactTablePlaySlots(area, seats, obstacles) {
+  const fit = (footprint, gap, rowGap) => fitTablePlaySlots(area, seats, obstacles, 27, 1, footprint, gap, rowGap);
+  const layout = fit(playedCardFootprint, 6, 10) ?? fit(width => {
+    const size = playedCardFootprint(width);
+    return { ...size, slotWidth: Math.min(size.slotWidth, Math.max(12, Math.ceil(1.2 * width) + 4)) };
+  }, 4, 6);
+  return layout && { ...layout, fallback: true };
 }
 
 // When docks consume all free felt, keep every public card in a distinct

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { mountUI, homeModel } from './ui-dom.js';
 import { buildSync } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -76,10 +77,9 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
  const events = [], controls = new Map(), session = new Map([['token','existing-token']]), local = new Map([['resume','existing-handle']]);
  const listeners = {};
  const select = selector => {
-  if (!controls.has(selector)) controls.set(selector, {id:selector.startsWith('#')?selector.slice(1):'',isConnected:true,closest:()=>dialog});
+  if (!controls.has(selector)) controls.set(selector, {id:selector.startsWith('#')?selector.slice(1):'',isConnected:true});
   return controls.get(selector);
  };
- const dialog = {close:()=>dialog.onclose()};
  const ctx = {
   $:select, document:{addEventListener:(event,fn)=>listeners[event]=fn}, window:{addEventListener:(event,fn)=>listeners[event]=fn},
   state, room:'ABCD2345', me:'p0', isHost:true, spectating:false, practice, busy, game:{phase:'play',turnDeadline:1000}, identities:{},
@@ -93,13 +93,13 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
   clearRoomSession:store=>{store.delete('session');events.push('clear-session');},
   removeRoomRecovery:store=>store.delete('resume'), readPractice:()=>null, token:'existing-token', PRACTICE_SAVE_KEY:'practice',
   gameLobbyURL:()=> 'https://lobby.test/', location:{assign:url=>events.push(url)}, history:{replaceState(){}},
-  presence:{stop(){}}, disposeBidControls:()=>events.push('dispose-bid-controls'), updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
-  roomControl:type=>events.push(type), notify(){}, render(){},
+  presence:{stop(){}}, updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
+  roomControl:type=>events.push(type), clearRuleDraft(){}, notify(){}, render(){},
  };
- runInNewContext(main.slice(main.indexOf('function persistRoom()'),main.indexOf('function bindContinuationModal()')),ctx);
+ runInNewContext(main.slice(main.indexOf('function persistRoom()'),main.indexOf('function setContinuationMinimized(')),ctx);
  runInNewContext(main.slice(main.indexOf("window.addEventListener('pagehide'"),main.indexOf("window.addEventListener('pageshow'")),ctx);
- const clickNavigation = () => listeners.click({target:{closest:()=>select('[data-lobby-navigation]')},preventDefault(){}});
- return {ctx, events, select, dialog, session, local, clickNavigation, hide:listeners.pagehide};
+ const clickNavigation = () => ctx.returnToLobby(select('[data-lobby-navigation]'));
+ return {ctx, events, select, session, local, clickNavigation, hide:listeners.pagehide};
 }
 
 test('safe lobby return sends zero leave frames and retains room recovery credentials', () => {
@@ -107,14 +107,14 @@ test('safe lobby return sends zero leave frames and retains room recovery creden
  f.clickNavigation();
  assert.equal(f.ctx.confirmation.id,'lobby-return');
  assert.match(f.ctx.confirmation.message,/座位.*首页继续.*原链接.*退出房间/);
- f.select('#cancel-lobby-return').onclick();
+ f.ctx.closeRoomConfirmation();
  assert.deepEqual(f.events, ['focus:lobby-link']);
  f.events.length=0;
  f.clickNavigation();
- f.select('#confirm-lobby-return').onclick();
- f.select('#confirm-lobby-return').onclick();
+ f.ctx.closeRoomConfirmation(true);
+ f.ctx.closeRoomConfirmation(true);
  f.hide();
- assert.deepEqual(f.events, ['focus:lobby-link', 'online-save','session-save','bot','turn','stop','https://lobby.test/','dispose-bid-controls']);
+ assert.deepEqual(f.events, ['focus:lobby-link', 'online-save','session-save','bot','turn','stop','https://lobby.test/']);
  assert.equal(f.session.get('token'),'existing-token');
  assert.equal(f.session.get('session').me,'p0');
  assert.equal(f.local.get('resume').token,'existing-token');
@@ -123,31 +123,31 @@ test('safe lobby return sends zero leave frames and retains room recovery creden
 test('practice lobby return saves one departure snapshot and stops local timers before navigation', () => {
  const f = departureFixture(true);
  f.clickNavigation();
- f.select('#confirm-lobby-return').onclick();
+ f.ctx.closeRoomConfirmation(true);
  f.hide();
  assert.equal(f.events.filter(event=>event==='practice-save').length,1);
  assert.ok(Number.isFinite(f.local.get('practice').leftAt));
  assert.equal(f.local.get('practice').leftAt, f.session.get('session').leftAt);
- assert.deepEqual(f.events.slice(-5),['bot','turn','stop','https://lobby.test/','dispose-bid-controls']);
+ assert.deepEqual(f.events.slice(-4),['bot','turn','stop','https://lobby.test/']);
  assert.equal(f.ctx.renderedTableKey,null);
 });
 
 test('explicit exit and dissolve send their protocol only after confirmation', () => {
  const f = departureFixture();
- f.ctx.requestLeave({currentTarget:f.select('#leave')});
- f.select('#close-room-exit').onclick();
+ f.ctx.requestLeave(f.select('#leave'));
+ f.ctx.closeRoomConfirmation();
  assert.equal(f.ctx.confirmation,null);
  assert(!f.events.includes('leave'));
- f.ctx.requestLeave({currentTarget:f.select('#leave')});
- f.select('#confirm-room-exit').onclick();
+ f.ctx.requestLeave(f.select('#leave'));
+ f.ctx.closeRoomConfirmation(true);
  assert.equal(f.events.filter(event=>event==='leave').length,1);
  assert(!f.local.has('resume'));
  const host=departureFixture();
- host.ctx.requestDissolve({currentTarget:host.select('#room-dissolve')});
- host.select('#cancel-dissolve-room').onclick();
+ host.ctx.requestDissolve(host.select('#room-dissolve'));
+ host.ctx.closeRoomConfirmation();
  assert(!host.events.includes('dissolve'));
- host.ctx.requestDissolve({currentTarget:host.select('#room-dissolve')});
- host.select('#confirm-dissolve-room').onclick();
+ host.ctx.requestDissolve(host.select('#room-dissolve'));
+ host.ctx.closeRoomConfirmation(true);
  assert.equal(host.events.filter(event=>event==='dissolve').length,1);
  assert.doesNotMatch(main,/\b(?:window\.)?confirm\(/);
 });
@@ -189,24 +189,28 @@ test('active vote can be minimized without refusing and retains the accepted sta
  assert.match(html,/closedby="any"/);assert.match(html,/暂收看盘面/);assert.match(html,/已同意，等待其他人/);
  assert.equal(render(ContinuationModal,{...value,continuationMinimized:true}),'');
  assert.match(render(GameToolbar,{...value,continuationMinimized:true}),/继续投票/);
- const calls = [], nodes = new Map();
- const dialog={close:()=>dialog.onclose()};
- const context = {
-  $:id=> {
-   if (!nodes.has(id)) nodes.set(id,{isConnected:true,closest:()=>dialog});
-   return nodes.get(id);
-  },
-  continuationMinimized:false, updateUIDraft(){}, updateCountdown(){},
-  restoreDialogFocus(){}, layoutSchedule:{request(){}}, roomControl:(type,vote)=>calls.push([type,vote.accept]),
+ const calls = [];
+ const ui = mountUI();
+ const state = {...value.state, phase:'lobby'};
+ let snapshot = {...homeModel, ...value, state};
+ const setMinimized = continuationMinimized => {
+  snapshot = {...snapshot, continuationMinimized};
+  ui.renderUI(snapshot);
  };
- runInNewContext(main.slice(main.indexOf('function bindContinuationModal()'),main.indexOf('function roomControl(')),context);
- context.bindContinuationModal();
- nodes.get('#continue-minimize').onclick();
- assert.equal(context.continuationMinimized,true);
+ snapshot.actions = {
+  minimizeContinuation: () => setMinimized(true),
+  resumeContinuation: () => setMinimized(false),
+  voteContinuation: accept => calls.push(['continuationVote', accept]),
+ };
+ ui.renderUI(snapshot);
+ ui.dispatch('click', ui.find('#continue-minimize'));
+ assert.equal(snapshot.continuationMinimized,true);
  assert.deepEqual(calls,[]);
- nodes.get('#continue-resume').onclick();
- assert.equal(context.continuationMinimized,false);
- nodes.get('#continue-no').onclick();
+ ui.dispatch('click', ui.find('#continue-resume'));
+ assert.equal(snapshot.continuationMinimized,false);
+ snapshot = {...snapshot, state:{...state, lifecycle:{continuationVote:{...vote, accepted:[]}}}};
+ ui.renderUI(snapshot);
+ ui.dispatch('click', ui.find('#continue-no'));
  assert.deepEqual(calls,[['continuationVote',false]]);
 });
 
@@ -245,48 +249,66 @@ test('join form is a standalone existing shell, with draft, status and only one 
 });
 
 function joinFixture(overrides={}) {
- const events=[],doc={activeElement:null};
- const node=id=>({id,isConnected:true,value:'C-ABCD2345',focus(){doc.activeElement=this;},closest:()=>panel});
- const close=node('close'),input=node('input'),submit=node('submit'),trigger=node('trigger'),cancel=node('cancel'),nickname=node('nickname'),form={},backdrop={};
- const panel={open:true,close:()=>panel.onclose(),contains:n=>[close,input,submit,cancel].includes(n)};
- const map={'#close-join':close,'#room-input':input,'#join-form':form,'#join-menu':trigger,'#cancel-connect':cancel,'#nickname':nickname};
- const joinNickname=node('join-nickname');
- const ctx={$:key=>map[key],document:doc,state:null,busy:false,domestic:false,nickname:'星河',automaticName:false,status:'',joinOpen:false,joinNeedsNickname:false,joinDraft:null,rulesOpen:true,settingsOpen:true,saveName:()=>true,persistName(){},notify(message){ctx.status=message;},
- floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},updateUIDraft:value=>{
-   events.push(value);
-   if (value.joinNeedsNickname) { map['#join-nickname']=joinNickname; joinNickname.value=value.nickname; }
- },
- launch:host=>events.push(['launch',host]),leaveRoom:()=>events.push('cancel'),restoreDialogFocus:value=>(typeof value==='string'?map[value]:value).focus(),...overrides};
- runInNewContext(main.slice(main.indexOf('function bindJoinModal()'),main.indexOf('function bindRulesModal()')),ctx);
- return {ctx,events,doc,close,input,submit,trigger,cancel,nickname,joinNickname,form,backdrop,panel};
+ const events = [], ui = mountUI();
+ const ctx = {
+  $:ui.find, state:null, busy:false, domestic:false, nickname:'星河', automaticName:false, status:'',
+  joinOpen:false, joinNeedsNickname:false, joinDraft:null, rulesOpen:false, settingsOpen:false,
+  saveName:()=>true, persistName(){}, notify(status){ctx.status=status;ctx.updateUIDraft({status});},
+  floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},
+  updateUIDraft:patch=>ui.updateUIDraft(patch),
+  launch:host=>events.push(['launch',host]), leaveRoom:()=>events.push('cancel'),
+  restoreDialogFocus:selector=>ui.find(selector)?.focus(), ...overrides,
+ };
+ runInNewContext(main.slice(main.indexOf('function changeNickname('),main.indexOf('function setRulesOpen(')),ctx);
+ const refresh = () => ui.renderUI({...homeModel, nickname:ctx.nickname, joinOpen:ctx.joinOpen, busy:ctx.busy,
+  joinDraft:ctx.joinDraft, roomInput:'C-ABCD2345',
+  actions:{openJoin:()=>ctx.setJoinOpen(true), closeJoin:()=>ctx.setJoinOpen(false), submitJoin:ctx.submitJoin,
+    changeNickname:ctx.changeNickname, changeRoomCode:ctx.changeRoomCode, cancelConnect:ctx.leaveRoom},
+ });
+ refresh();
+ return {...ui, ctx, events, refresh,
+  click:selector=>ui.dispatch('click', ui.find(selector)),
+  submit:()=>ui.dispatch('submit', ui.find('#join-form')),
+ };
 }
 test('join dialog returns focus and preserves the draft through native dismissals', () => {
  for(const dismissal of ['close','native']) {
-  const f=joinFixture();f.ctx.setJoinOpen(true);
-  assert.equal(f.ctx.joinOpen,true);assert.equal(f.ctx.rulesOpen,false);assert.equal(f.ctx.settingsOpen,false);assert.equal(f.doc.activeElement,f.input);
-  f.input.value=' a- abcd\t2345 ';f.input.oninput({target:f.input});
-  assert.equal(f.input.value,'A-ABCD2345');
-  if(dismissal==='close')f.close.onclick();else f.panel.close();
-  assert.equal(f.ctx.joinOpen,false);assert.equal(f.ctx.joinDraft,'A-ABCD2345');assert.equal(f.doc.activeElement,f.trigger);
-  f.ctx.setJoinOpen(true);assert.equal(f.ctx.joinDraft,'A-ABCD2345');assert.equal(f.doc.activeElement,f.input);
-  f.input.value=' a-            abcd            2345 ';
-  f.form.onsubmit({preventDefault(){}});assert.deepEqual(f.events.find(Array.isArray),['launch',false]);
-  assert.equal(f.input.value,'A-ABCD2345');assert.equal(f.ctx.joinDraft,'A-ABCD2345');
+  const f=joinFixture();f.click('#join-menu');
+  assert.equal(f.ctx.joinOpen,true);assert.equal(f.ctx.rulesOpen,false);assert.equal(f.ctx.settingsOpen,false);
+  const input = f.find('#room-input');
+  assert.equal(f.document.activeElement,input);
+  f.ctx.changeRoomCode(' a- abcd\t2345 ');
+  assert.equal(input.value,'A-ABCD2345');
+  assert.equal(f.document.activeElement,input);
+  if(dismissal==='close')f.click('#close-join');else f.find('dialog').close();
+  assert.equal(f.ctx.joinOpen,false);assert.equal(f.ctx.joinDraft,'A-ABCD2345');
+  assert.equal(f.document.activeElement,f.find('#join-menu'));
+  f.click('#join-menu'); assert.equal(f.find('#room-input').value,'A-ABCD2345');
+  assert.equal(f.document.activeElement,f.find('#room-input'));
+  f.find('#room-input').value=' a-            abcd            2345 ';
+  f.submit(); assert.deepEqual(f.events.find(Array.isArray),['launch',false]);
+  assert.equal(f.find('#room-input').value,'A-ABCD2345');
  }
 });
 test('busy join cannot submit twice and overseas nickname validation preserves the dialog and room draft', () => {
- const f=joinFixture();f.ctx.setJoinOpen(true);f.ctx.busy=true;f.ctx.bindJoinModal();f.form.onsubmit({preventDefault(){}});
- assert.equal(f.events.filter(Array.isArray).length,0);f.close.onclick();assert.equal(f.doc.activeElement,f.cancel);f.cancel.onclick();assert(f.events.includes('cancel'));
+ const f=joinFixture();f.click('#join-menu');f.ctx.busy=true;f.refresh();f.submit();
+ assert.equal(f.events.filter(Array.isArray).length,0);
+ f.click('#close-join');assert.equal(f.document.activeElement,f.find('#cancel-connect'));
+ f.click('#cancel-connect');assert(f.events.includes('cancel'));
  const missing=joinFixture({nickname:'',saveName(){
    if (missing.ctx.nickname.trim()) return true;
    missing.ctx.notify('请先填写昵称。');return false;
  }});
- missing.ctx.setJoinOpen(true);missing.form.onsubmit({preventDefault(){}});
- assert.equal(missing.ctx.joinOpen,true);assert.equal(missing.doc.activeElement,missing.joinNickname);
+ missing.click('#join-menu');missing.submit();
+ const name=missing.find('#join-nickname');
+ assert.equal(missing.ctx.joinOpen,true);assert.equal(missing.document.activeElement,name);
  assert.equal(missing.ctx.joinDraft,'C-ABCD2345');assert.equal(missing.ctx.status,'请先填写昵称。');
  assert.equal(missing.events.filter(Array.isArray).length,0);
- missing.joinNickname.value='星河';missing.joinNickname.oninput({target:missing.joinNickname});
- assert.equal(missing.nickname.value,'星河');missing.form.onsubmit({preventDefault(){}});
+ missing.ctx.changeNickname('星河');
+ assert.equal(missing.find('#nickname').value,'星河');
+ assert.equal(missing.find('#join-nickname'), name);
+ assert.equal(missing.document.activeElement, name);
+ missing.submit();
  assert.deepEqual(missing.events.filter(Array.isArray),[['launch',false]]);
 });
 
@@ -297,19 +319,19 @@ test('online summary reflects room count and retains current presence status', (
 });
 
 test('portrait source budget gives the scene the majority and keeps one three-tile row', () => {
- const css=postcss.parse(read('src/home-dock.css')); const declarations=(selector, media=null)=>{const r={};css.walkRules(rule=>{if(rule.selector===selector && (media ? rule.parent.type==='atrule' && rule.parent.params===media : rule.parent.type==='root'))rule.walkDecls(d=>r[d.prop]=d.value)});return r;};
+ const css=postcss.parse(read('src/styles/entry-lobby.css')); const declarations=(selector, media=null)=>{const r={};css.walkRules(rule=>{if(rule.selector===selector && (media ? rule.parent.type==='atrule' && rule.parent.params===media : rule.parent.type==='root'))rule.walkDecls(d=>r[d.prop]=d.value)});return r;};
  assert.equal(declarations('body[data-screen="home"] .home-screen')['min-height'],'100dvh');
  assert.equal(declarations('body[data-screen="home"] .home-tools').position,'absolute');
- assert.equal(declarations('.lobby-return-header')['z-index'],'12');
+ assert.match(read('src/styles/base.css'), /\.lobby-return-header\s*\{[^}]*z-index:\s*12;/);
  assert.equal(declarations('body[data-screen="home"] .home-directory .home-room-list').position,'absolute');
  assert.equal(declarations('body[data-game-theme="wizard"][data-screen="home"] .home-recovery')['border-left'],'3px solid var(--gold)');
  assert.equal(declarations('.home-recovery-list')['overflow-x'],'auto');
  assert.equal(declarations('body[data-screen="home"] .home-screen .home-scene','(max-width:640px) and (orientation:portrait)').height,'calc(100dvh - 200px)');
  assert.match(read('src/table-scene.js'), /max-width:640px/);
- const menuCSS=postcss.parse(read('src/home-menu.css')),menu={};
+ const menuCSS=postcss.parse(read('src/styles/entry-lobby.css')),menu={};
  menuCSS.walkRules(rule=>{if(rule.selector==='.menu-options')rule.walkDecls(d=>menu[d.prop]=d.value);});
  assert.equal(menu.display,'grid');assert.equal(menu['grid-template-columns'],'repeat(3, minmax(0, 1fr))');
- assert.doesNotMatch(read('src/home-menu.css'),/menu-choice|menu-join/);
+ assert.doesNotMatch(read('src/styles/entry-lobby.css'),/menu-choice|menu-join/);
  for(const height of [568,667,740,844,932])for(const safeTop of [0,44])for(const safeBottom of [0,34])for(const busy of [false,true]) {
   // Source budget only, not a browser pixel result: nickname, one action row,
   // recovery, online summary, safe bottom and optional cancel. Header overlays.
@@ -317,5 +339,5 @@ test('portrait source budget gives the scene the majority and keeps one three-ti
   assert(dock+Math.max(10,safeTop)+54<height);
   assert((height-200)/height>.5);
  }
- assert.doesNotMatch(read('src/home-dock.css'),/\.table\s*\{|\.opponents|\.hand-section|\.lobby-panel|\.lobby-table|\.seats/);
+ assert.doesNotMatch(read('src/styles/entry-lobby.css'),/\.table\s*\{|\.opponents|\.hand-section/);
 });

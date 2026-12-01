@@ -1,30 +1,23 @@
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/entry-lobby.css';
+import './styles/table-stage.css';
+import './styles/hand-actions.css';
+import './styles/overlays.css';
+
 import { nicknameFromId, randomNicknameId, migrateCNGame, enforceRequest, FOREIGN_INVITATION } from './site-policy.js';
 import { showSafetyNotice } from './safety-notice.js';
-import { createGame, addPlayer, viewFor, botAction, normalizeGame, TRICK_REVIEW_MS, SUIT_NAMES, winner } from './game.js';
-import './style.css';
-import './cinematic.css';
-import './fullscreen.css';
-import './lobby.css';
-import './social.css';
-import './clarity.css';
+import { createGame, addPlayer, viewFor, botAction, normalizeGame, TRICK_REVIEW_MS, leadSuit, winner } from './game.js';
 import { BackgroundMusic } from './music.js';
 import { RoomSocial } from './room-social.js';
-import { TrumpReveal, renderTrumpDisplay } from './trump-display.js';
+import { TrumpReveal, renderTrumpDisplay, trumpPresentation } from './trump-display.js';
 import { validateName } from './player-names.js';
-import './variants.css';
 import { createPresence } from './presence.js';
 import { createRoomTransport } from './room-transport.js';
 import { readRoomSession, saveRoomSession, clearRoomSession } from './room-session.js';
 import { RoomDirectory } from './room-directory.js';
 import { applyPublicAction } from './spectator-events.js';
-import './spectator.css';
-import './table-ui.css';
-import './round-summary.css';
-import './card-face.css';
-import './table-dock.css';
-import './table-clarity.css';
-import './settlement.css';
-import './trump-display.css';
+import { normalizeOptions, RULE_CHOICES } from './rules-options.js';
 import { preloadCardFaces } from './card-face.js';
 import { captureHand, HandMotion } from './hand-motion.js';
 import { CARD_ENTER_MS, LEADING_CARD_SCALE, COMPACT_LEADING_CARD_SCALE, TableMotion } from './table-motion.js';
@@ -33,38 +26,24 @@ import { frameScheduler } from './frame-scheduler.js';
 import { createLayoutScheduler } from './layout-scheduler.js';
 import { updateTableLayout } from './table-layout-dom.js';
 import { tableViewKey } from './ui-regions.js';
-import { playBlockedReason, isSwipe, isUpwardPlaySwipe, autoSelectedCard } from './hand-model.js';
+import { playBlockedReason, isSwipe, autoSelectedCard } from './hand-model.js';
 import { readRoomRecoveries, saveRoomRecovery, removeRoomRecovery } from './room-recovery.js';
 import { PRACTICE_SAVE_KEY, PRACTICE_KEEP_MS, readPractice, savePractice, restorePracticeClock,
   syncPracticeCollection, pausePracticeCollection, resumePracticeCollection, practiceCollectionLifecycle } from './practice-save.js';
 import { turnStatus } from './turn-status.js';
 import { uuidV4 } from './uuid.js';
 import { backendId, backendStorage, isDomestic, gameLobbyURL, invitationURL, parseRoomCode, publicRoomCode, readInvitation, runtimeConfig } from './backend-entry.js';
-import './game-navigation.css';
 import { copyShareValue } from './share-link.js';
 import { restoreDialogFocus } from './dialog.js';
 import { actionableTurn, nextTurnCue } from './turn-cue.js';
 import { scrollScorePanelToPlayer } from './table-summary.js';
 import { readNickname, saveNickname } from './nickname-preference.js';
 import { ScoreBubbles } from './score-bubbles.js';
-import './score-bubbles.css';
 import { ScreenDirection } from './screen-direction.js';
-import './screen-direction.css';
-import './room-experience.css';
-import './foresight.css';
-import { icon, setIconButton } from './ui-icons.js';
-import './immersive-table.css';
-// Homepage owns its full visual cascade after the shared table styles.
-import './home-menu.css';
-import './visual-first.css';
-import './table-polish.css';
-import './table-play.css';
-import './table-stage2.css';
-import { bindBidControls, disposeBidControls } from './bid-controls.js';
+import { icon } from './ui-icons.js';
 import { FloatingLayers, containsEvent } from './floating-layers.js';
 import { renderUI, updateUIDraft } from './ui/root.tsx';
 import { GraphicsQualityHint } from './graphics-quality-hint.js';
-import './graphics-quality-hint.css';
 
 new ScreenDirection();
 
@@ -84,6 +63,7 @@ function updateOnlineCount() {
 }
 
 let tableScene, scenePending = false, sceneFailed = false;
+let tableLayoutSnapshot = null;
 function syncHomeSceneOverlay() {
   tableScene?.setHomeOverlayOpen(!state && !!document.querySelector('dialog[open], #quick-settings[open], .home-directory[open]'));
 }
@@ -95,7 +75,7 @@ const layoutSchedule = createLayoutScheduler(({force}) => {
   qualityHint.refresh();
   if (refreshHandOnLayout) {
     refreshHandOnLayout = false;
-    handMotion.attach($('.hand'), null, selectedCard);
+    handMotion.layout();
   }
   htmlLinks = $('.played-links');
   htmlFrame.request();
@@ -168,7 +148,8 @@ let transport, game, state, isHost = false, practice = false, room = '', me = ''
 let spectating = false;
 let botTimer, status = '', busy = false, rulesOpen = false, networkReady = false;
 let preferredBotDifficulty = 'smart';
-let lobbyPanelRoom = '', lobbyPanel = 'players', lobbyPanelScroll = {players:0,rules:0};
+let lobbyPanelRoom = '', lobbyPanel = 'players', ruleDraft = null;
+const pendingRuleSync = [];
 let roomEpoch = 0;
 let scoresOpen = false, menuOpen = false;
 let scoreSource = null;
@@ -176,14 +157,14 @@ let settlementBoardPeek = false;
 let settingsOpen = false, turnTimer, serverClockOffset = 0;
 let joinOpen = new URLSearchParams(location.search).has('room');
 let joinDraft = null;
-let joinNeedsNickname = false;
+let joinNeedsNickname;
 let quickPlay = localStore.getItem('wizard-quick-play') !== 'false';
 let pendingBid = null, pendingTrump = null, lastTrickOpen = false, lastTrickRound = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
 let confirmation = null, continuationMinimized = false, lobbyNavigationPending = false;
 let rulesTrigger = null, turnAudio = null, pendingTurnArrival = false, turnArrivalAt = null;
 const modalIsOpen = () => !!document.querySelector('dialog[open], #share-link-dialog');
-const handMotion = new HandMotion(showHoveredCard, {retainNodes:false});
+const handMotion = new HandMotion(showHoveredCard, {retainNodes:false, bindEvents:false});
 const tableMotion = new TableMotion();
 const trumpReveal = new TrumpReveal();
 const scoreBubbles = new ScoreBubbles();
@@ -197,7 +178,7 @@ const qualityHint = new GraphicsQualityHint({
 });
 globalThis.addEventListener('blur', () => qualityHint.dismiss());
 document.addEventListener('visibilitychange', () => { if (document.hidden) qualityHint.dismiss(); });
-let renderEpoch = 0, hoveredCard = null;
+let hoveredCard = null;
 let selectedCard = null, handExpanded = false, handCollapsed = false, handSort = sessionStore.getItem('wizard-hand-sort') === 'rank' ? 'rank' : 'suit', handScroll = 0, gridScroll = 0, selectionContext = '';
 let selectionAuto = false;
 let foresightSort = ['suit', 'rank'].includes(sessionStore.getItem('wizard-foresight-sort')) ? sessionStore.getItem('wizard-foresight-sort') : null;
@@ -231,6 +212,7 @@ let selectedNicknameId = domestic ? localStore.getItem('wizard-cn-nickname-id') 
 if (domestic && !nicknameFromId(selectedNicknameId)) selectedNicknameId = randomNicknameId();
 let nickname = domestic ? nicknameFromId(selectedNicknameId) : readNickname(localStore, sessionStore);
 let automaticName = false;
+joinNeedsNickname = joinOpen && !domestic && !nickname.trim();
 persistName();
 const initialCode = readInvitation(location.search);
 const roomFromURL = initialCode ? publicRoomCode(initialCode.room, initialCode.backendId) : '';
@@ -244,12 +226,12 @@ const savedSession = initialCode && initialCode.backendId !== backendId() && cur
 const storedRoom = savedSession?.room || '';
 function notify(message) {
   clearTimeout(noticeTimer);
-  status = message; const el = $('#notice'); if (el) el.textContent = message;
-  const joinStatus = $('#join-status'); if (joinStatus) joinStatus.textContent = message;
+  status = message;
+  updateUIDraft({status});
   // Recoverability is shown by the permanent room controls; this acknowledgement
   // must not sit over a seat for the rest of a round.
   if (message && /^(已恢复|已回到|已加入|房间已准备|已复制邀请链接|已复制房间码)/.test(message)) noticeTimer=setTimeout(()=>{
-    if(status===message) { status='';const current=$('#notice');if(current)current.textContent=''; }
+    if (status === message) { status = ''; updateUIDraft({status}); }
   },3000);
 }
 function showHoveredCard(id) {
@@ -267,22 +249,97 @@ function persistName() {
     for (const storage of [localStore, sessionStore]) {storage.removeItem('wizard-name'); storage.removeItem('wizard-name-automatic');}
   } else saveNickname(localStore, sessionStore, nickname, automaticName);
 }
-function cardLabel(c) {
-  return c.kind === 'wizard' ? '巫师 W' : c.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[c.suit].split(' · ')[0]} ${c.rank}`;
-}
-function uiModel(returnRooms = []) {
+let returnRooms = [];
+const actions = {
+  changeNickname,
+  randomNickname() {
+    selectedNicknameId = randomNicknameId(); nickname = nicknameFromId(selectedNicknameId);
+    persistName(); updateUIDraft({nickname});
+  },
+  createRoom: () => launch(true),
+  openJoin: () => setJoinOpen(true),
+  closeJoin: () => setJoinOpen(false),
+  changeRoomCode,
+  submitJoin,
+  invalidNickname: () => notify('请先填写昵称。'),
+  cancelConnect: () => leaveRoom(),
+  startPractice,
+  resumePractice: () => restoreRoom(readPractice(localStore)),
+  returnToRoom(index) {
+    const recovery = returnRooms[index];
+    if (!recovery) return;
+    token = recovery.token; sessionStore.setItem(tokenKey, token); restoreRoom(recovery);
+  },
+  returnToLobby,
+  showSafetyNotice: trigger => showSafetyNotice(room, trigger),
+  selectLobbyPanel(panel) {
+    lobbyPanel = panel;
+    updateUIDraft({lobbyPanel});
+    $(`[data-lobby-panel="${panel}"]`)?.focus({preventScroll:true});
+  },
+  configureRules,
+  startGame,
+  changeBotDifficulty(value) {
+    preferredBotDifficulty = value; updateUIDraft({preferredBotDifficulty});
+  },
+  addBot: showPlayers => addBotToLobby({showPlayers}),
+  removePlayer,
+  async invite(trigger) {
+    if (await copyShareValue(invitationURL(room, spectating), {trigger, fallback:'#invite'})) notify('已复制邀请链接');
+  },
+  async copyRoomCode(trigger) {
+    if (await copyShareValue(publicRoomCode(room), {name:'房间码', trigger, fallback:'#room-code-chip'})) notify('已复制房间码');
+  },
+  leave: requestLeave,
+  dissolve: requestDissolve,
+  togglePause: () => roomControl(state.lifecycle?.paused ? 'resume' : 'pause'),
+  closeConfirmation: () => closeRoomConfirmation(),
+  confirmRoomAction: () => closeRoomConfirmation(true),
+  openRules: trigger => setRulesOpen(true, trigger),
+  closeRules: () => setRulesOpen(false),
+  minimizeContinuation: () => setContinuationMinimized(true),
+  resumeContinuation: () => setContinuationMinimized(false),
+  voteContinuation: accept => roomControl('continuationVote', {accept}),
+  toggleGraphics,
+  toggleTrumpMotion,
+  toggleQuickPlay,
+  toggleTurnSound() {
+    turnSound = !turnSound; localStore.setItem('wizard-turn-sound', String(turnSound)); updateUIDraft({turnSound});
+  },
+  changeSettings,
+  toggleTableMenu,
+  closeTableMenu: () => closeTableMenu(true),
+  toggleScores,
+  closeScores: () => closeScores(true),
+  showPlayerDetails,
+  toggleLastTrick,
+  closeLastTrick: () => closeLastTrick(true),
+  submitBid,
+  submitTrump,
+  selectHandCard,
+  submitPlay,
+  inspectHandCard(id) { if (handMotion.canHover) handMotion.inspect(id); },
+  scrollHand,
+  toggleHandExpanded() { handCollapsed = false; handExpanded = !handExpanded; refreshHand(); },
+  toggleHandCollapsed,
+  toggleHandSort,
+  toggleForesightSort,
+  toggleSettlementPeek,
+  submitSettlement,
+};
+function uiModel() {
   return {
     state, me, domestic, practice, spectating, isHost, networkReady, room,
     publicCode: room && !practice ? publicRoomCode(room) : '', invitation: !room || practice ? '' : invitationURL(room, spectating),
     lobbyURL: gameLobbyURL(), nickname, busy, joinOpen, joinNeedsNickname, joinDraft,
     roomInput: roomFromURL || storedRoom,
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
-    lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard,
+    lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard, selectionAuto,
     handExpanded, handCollapsed, handSort, foresightSort, pendingPlay: !!pendingPlay,
     pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
     pendingSettlement: !!pendingSettlement, settlementBoardPeek, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
     confirmation, continuationMinimized,
-    turnSound, renderEpoch: ++renderEpoch, cardTiming: id => tableMotion.timing(id),
+    turnSound, actions, roomEpoch, ruleDraft, cardTiming: id => tableMotion.timing(id),
   };
 }
 function render() {
@@ -292,23 +349,19 @@ function render() {
   if (state) joinOpen = joinNeedsNickname = false;
   if (state?.phase !== 'finished') settlementBoardPeek = false;
   qualityHint.refresh();
-  const previousForesight = $('.foresight-hands');
-  const foresightScroll = previousForesight?.scrollTop || 0;
-  const foresightFocus = previousForesight?.contains(document.activeElement) ? document.activeElement.id || 'foresight-hands' : null;
-  const previousLobby = $('.lobby-table');
-  const ruleFocus = previousLobby?.querySelector('#rules-form input:focus');
-  if (previousLobby) lobbyPanelScroll[previousLobby.dataset.activePanel] = previousLobby.scrollTop;
   if (lastTrickRound !== state?.round || (state?.completedTricks ?? 0) < 1) lastTrickOpen = false;
   lastTrickRound = state?.round;
   const tableKey = tableViewKey(state, [roomEpoch,me,isHost,practice,spectating,networkReady,!!pendingSettlement]);
   if (tableKey && tableKey === renderedTableKey && $('.table')) {
-    updateSocialRegions(); refreshSelection(); scoreBubbles.mount(app); htmlFrame.request(); showTurnArrival();
+    renderUI(uiModel());
+    syncSocial(); updateCountdown(); scoreBubbles.mount(app); htmlFrame.request(); showTurnArrival();
     return;
   }
   renderedTableKey = tableKey; hoveredCard = null;
   const container = $('.table')?.getBoundingClientRect();
   document.body.dataset.tableLayout = tableLayoutMode(container?.width || document.documentElement.clientWidth, container?.height || window.innerHeight);
-  const previousHand=captureHand($('.hand'));
+  const oldHand = $('.hand');
+  const previousHand = captureHand(oldHand);
   const activeCards = new Set(state?.trick.map(play=>play.card.id) || []);
   for (const id of handPlayOrigins.keys()) if (!activeCards.has(id)) handPlayOrigins.delete(id);
   for (const play of state?.trick || []) {
@@ -317,38 +370,22 @@ function render() {
       handPlayOrigins.set(play.card.id,{x:(previous.left+previous.width/2)/innerWidth,y:(previous.top+previous.height/2)/innerHeight});
     }
   }
-  const scorePanel = $('#table-score-panel'), ledger = $('.score-ledger .history-scroll');
-  const scoreScroll = scoresOpen && scorePanel && !scorePanel.hidden && ledger
-    ? {
-      top: scorePanel.scrollTop, left: ledger.scrollLeft, row: ledger.scrollTop,
-      focus: ['.close-scores', '.score-ledger .history-scroll', '.journal-details > summary']
-        .find(selector => scorePanel.querySelector(selector) === document.activeElement),
-    }
-    : null;
   if (!state) {
-    bindBidControls(null);
     if (!domestic && automaticName) { nickname = ''; automaticName = false; persistName(); }
+    if (joinOpen && !domestic && !nickname.trim()) joinNeedsNickname = true;
     const invitedRoom = parseRoomCode(roomFromURL)?.backendId === backendId() ? parseRoomCode(roomFromURL).room : roomFromURL;
     const returnSession = readRoomSession(sessionStore,invitedRoom);
-    const recoveryHandles=readRoomRecoveries(localStore,invitedRoom);
-    const returnRooms=returnSession && returnSession.role !== 'practice' ? [{...returnSession,token},...recoveryHandles.filter(r=>r.room!==returnSession.room || r.token!==token)] : recoveryHandles;
-    renderUI(uiModel(returnRooms));
-    bindCommon();handMotion.attach(null,previousHand,null);
-    $('#create').onclick = () => launch(true);
-    document.querySelectorAll('[data-return-room]').forEach(button=>button.addEventListener('click',()=>{
-      const recovery=returnRooms[Number(button.dataset.returnRoom)];if(!recovery)return;
-      token=recovery.token;sessionStore.setItem(tokenKey,token);restoreRoom(recovery);
-    }));
-    $('#join-menu').onclick = () => setJoinOpen(true);
-    if (joinOpen) bindJoinModal();
-    $('#practice').onclick = startPractice;
-    $('#resume-practice')?.addEventListener('click', () => restoreRoom(readPractice(localStore)));
-    if (!joinOpen) $('#cancel-connect')?.addEventListener('click', () => leaveRoom());
-    if (domestic) $('#random-nickname').onclick = () => { selectedNicknameId = randomNicknameId(); nickname = nicknameFromId(selectedNicknameId); persistName(); render(); };
-    else $('#nickname').oninput = e => { nickname = e.target.value; automaticName = false; persistName(); };
+    const recoveryHandles = readRoomRecoveries(localStore,invitedRoom);
+    returnRooms = returnSession && returnSession.role !== 'practice'
+      ? [{...returnSession,token}, ...recoveryHandles.filter(r => r.room !== returnSession.room || r.token !== token)]
+      : recoveryHandles;
+    renderUI(uiModel());
+    syncPresentation();
+    handMotion.attach(null, previousHand, null);
     if (voteEnded) restoreDialogFocus('#create', '[data-lobby-navigation]');
     return;
   }
+  returnRooms = [];
   const p = state.players.find(p => p.id === me);
   if (['lobby','roundEnd','finished'].includes(state.phase)) void preloadCardFaces();
   const settlementContext = `${room}:${state.round}:${state.completedTricks}:${state.phase}`;
@@ -367,116 +404,83 @@ function render() {
     selectedCard = null;
     selectionAuto = false;
   }
-  const oldHand = $('.hand'); if (oldHand && oldHand.offsetParent!==null) { if (oldHand.classList.contains('hand-grid')) gridScroll = oldHand.scrollTop; else handScroll = oldHand.scrollLeft; }
-  const invitation = practice ? '' : invitationURL(room, spectating);
   if (state.phase === 'lobby' && lobbyPanelRoom !== `${backendId()}:${room}:${me}`) {
     lobbyPanelRoom = `${backendId()}:${room}:${me}`;
     lobbyPanel = isHost ? 'rules' : 'players';
-    lobbyPanelScroll = {players:0,rules:0};
   }
-  const previousPeek = $('#last-trick-panel');
-  const peekScroll = previousPeek?.scrollTop || 0;
-  const peekFocus = previousPeek?.contains(document.activeElement) ? document.activeElement.id : '';
-  disposeBidControls();
   renderUI(uiModel());
-  bindCommon();
-  const nextPeek = lastTrickOpen && $('#last-trick-panel');
-  if (nextPeek) {
-    nextPeek.scrollTop = peekScroll;
-    const focused = peekFocus && document.getElementById(peekFocus);
-    if (focused && nextPeek.contains(focused)) focused.focus({ preventScroll:true });
-  }
-  if ($('.lobby-table')) $('.lobby-table').scrollTop = lobbyPanelScroll[lobbyPanel] || 0;
-  if (ruleFocus) {
-    [...document.querySelectorAll('#rules-form input:not(:disabled)')].find(input =>
-      input.name === ruleFocus.name && input.value === ruleFocus.value)?.focus({preventScroll:true});
-  }
-  document.querySelectorAll('[data-lobby-panel]').forEach(button => {
-    const activate = panel => { lobbyPanel = panel; render(); $(`[data-lobby-panel="${panel}"]`)?.focus({preventScroll:true}); };
-    button.addEventListener('click', () => activate(button.dataset.lobbyPanel));
-    button.addEventListener('keydown', event => {
-      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-      event.preventDefault();
-      activate(event.key === 'Home' ? 'players' : event.key === 'End' ? 'rules' : button.dataset.lobbyPanel === 'players' ? 'rules' : 'players');
-    });
-  });
-  if (scoreScroll && scoresOpen) {
-    const updatedPanel = $('#table-score-panel'), updatedLedger = $('.score-ledger .history-scroll');
-    if (updatedPanel) updatedPanel.scrollTop = scoreScroll.top;
-    if (updatedLedger) { updatedLedger.scrollLeft = scoreScroll.left; updatedLedger.scrollTop = scoreScroll.row; }
-    if (scoreScroll.focus) updatedPanel?.querySelector(scoreScroll.focus)?.focus({preventScroll:true});
-  }
-  handMotion.attach($('.hand'),previousHand,selectedCard);
-  document.querySelectorAll('#invite, [data-quick-invite]').forEach(button => button.addEventListener('click', async event => {
-    if (await copyShareValue(invitation, {trigger:event.currentTarget, fallback:'#invite'})) notify('已复制邀请链接');
-  }));
-  $('#room-code-chip')?.addEventListener('click', async event => {
-    if (await copyShareValue(publicRoomCode(room), {name:'房间码', trigger:event.currentTarget, fallback:'#room-code-chip'})) notify('已复制房间码');
-  });
-  $('#leave').onclick = requestLeave;
-  $('#room-pause')?.addEventListener('click', () => roomControl(state.lifecycle?.paused ? 'resume' : 'pause'));
-  $('#room-dissolve')?.addEventListener('click', requestDissolve);
-  $('#finished-dissolve')?.addEventListener('click', requestDissolve);
-  bindContinuationModal();
+  syncPresentation();
+  const hand = $('.hand');
+  if (hand && hand !== oldHand) restoreHandScroll(hand);
+  handMotion.attach(hand, previousHand, selectedCard);
   if (joinedFromDialog || voteEnded) restoreDialogFocus('#room-code-chip', '#table-menu', '[data-lobby-navigation]');
   showTurnArrival();
-  $('#confirm-results')?.addEventListener('click', () => submitSettlement('confirmResults'));
-  bindSettlementPeek();
-  bindHand();
-  refreshForesightSort();
-  if ($('.foresight-hands')) {
-    layoutSchedule.flush();
-    $('.foresight-hands').scrollTop = foresightScroll;
-    if (foresightFocus) document.getElementById(foresightFocus)?.focus({preventScroll:true});
+  if (state.foresightActive) layoutSchedule.flush();
+}
+function sameRuleOptions(a, b) {
+  return Object.keys(RULE_CHOICES).every(key => a[key] === b[key]);
+}
+function clearRuleDraft() {
+  pendingRuleSync.length = 0;
+  ruleDraft = null;
+}
+function syncRuleDraft() {
+  if (state?.phase !== 'lobby' || !isHost) {
+    clearRuleDraft();
+    return;
   }
-  const selectedOptions = () => Object.fromEntries([...$('#rules-form').querySelectorAll('input:checked')].map(input => [input.name, ['true', 'false'].includes(input.value) ? input.value === 'true' : input.value]));
-  $('#rules-form')?.addEventListener('change', () => send({ type: 'configure', options: selectedOptions() }));
-  $('#rules-form')?.addEventListener('submit', event => { event.preventDefault(); if (isHost) send({ type: 'start', options: selectedOptions() }); });
-  $('#start')?.addEventListener('click', () => send({ type: 'start', options: selectedOptions() }));
-  $('#bot-difficulty')?.addEventListener('change', event => { preferredBotDifficulty = event.target.value; });
-  document.querySelectorAll('#addbot, [data-quick-add-bot], [data-quick-fill-bot]').forEach(button => {
-    button.addEventListener('click', () => addBotToLobby({showPlayers: button.hasAttribute('data-quick-fill-bot')}));
-  });
-  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
-    if (!isHost || state.phase !== 'lobby') return;
-    if (!practice) return roomControl('remove', {id:b.dataset.remove});
-    game.players = game.players.filter(p => p.id !== b.dataset.remove); broadcast();
-  });
-  bindBidControls($('.bid-options'), $('.bid-summary')?.dataset.bidScope);
-  document.querySelectorAll('[data-bid]').forEach(button => {
-    button.onclick = () => {
-      const value = Number(button.dataset.bid);
-      if (button.disabled || pendingBid || !state.canBid || !state.bids.includes(value)) return;
-      const requestId = uuidV4();
-      pendingBid = { value, context: pendingContext(), requestId };
-      updateUIDraft({ pendingBid: value });
-      if (!send({ type: 'bid', value }, requestId)) {
-        pendingBid = null;
-        updateUIDraft({ pendingBid: null });
-      }
-    };
-  });
-  document.querySelectorAll('button[data-trump]').forEach(button => {
-    button.onclick = () => {
-      const suit = button.dataset.trump;
-      if (button.disabled || pendingTrump || state.phase !== 'trump' || state.players[state.turn]?.id !== me) return;
-      const requestId = uuidV4();
-      pendingTrump = { suit, context: pendingContext(), requestId };
-      updateUIDraft({ pendingTrump: suit });
-      if (!send({ type: 'trump', suit }, requestId)) {
-        pendingTrump = null;
-        updateUIDraft({ pendingTrump: null });
-      }
-    };
-  });
-
-  $('#next')?.addEventListener('click', () => submitSettlement('next'));
-  $('#rematch')?.addEventListener('click', () => submitSettlement('rematch'));
+  // The authority publishes each configure result in order. Match the oldest
+  // pending edit so earlier snapshots cannot acknowledge a later toggle back.
+  if (pendingRuleSync.length && sameRuleOptions(pendingRuleSync[0], state.options)) {
+    pendingRuleSync.shift();
+    if (!pendingRuleSync.length) ruleDraft = null;
+  }
+}
+function configureRules(key, value) {
+  if (!isHost || state?.phase !== 'lobby') return;
+  const previous = ruleDraft;
+  const options = normalizeOptions({...(previous ?? state.options), [key]:value});
+  if (sameRuleOptions(options, previous ?? state.options)) return;
+  pendingRuleSync.push(options);
+  ruleDraft = options;
+  updateUIDraft({ruleDraft});
+  if (!send({type:'configure', options})) {
+    pendingRuleSync.pop();
+    ruleDraft = previous;
+    updateUIDraft({ruleDraft});
+  }
+}
+function startGame() {
+  if (isHost && state?.phase === 'lobby') send({type:'start', options:ruleDraft ?? state.options});
+}
+function removePlayer(id) {
+  if (!isHost || state.phase !== 'lobby') return;
+  if (!practice) return roomControl('remove', {id});
+  game.players = game.players.filter(p => p.id !== id);
+  broadcast();
+}
+function submitBid(value) {
+  if (pendingBid || !state?.canBid || !state.bids.includes(value)) return;
+  const requestId = uuidV4();
+  pendingBid = { value, context: pendingContext(), requestId };
+  updateUIDraft({pendingBid:value});
+  if (!send({type:'bid', value}, requestId)) {
+    pendingBid = null; updateUIDraft({pendingBid:null});
+  }
+}
+function submitTrump(suit) {
+  if (pendingTrump || state?.phase !== 'trump' || state.players[state.turn]?.id !== me) return;
+  const requestId = uuidV4();
+  pendingTrump = { suit, context: pendingContext(), requestId };
+  updateUIDraft({pendingTrump:suit});
+  if (!send({type:'trump', suit}, requestId)) {
+    pendingTrump = null; updateUIDraft({pendingTrump:null});
+  }
 }
 function addBotToLobby({showPlayers = false} = {}) {
   if (!isHost || state?.phase !== 'lobby' || state.players.length >= 6 ||
       (!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) return;
-  const difficulty = $('#bot-difficulty')?.value || preferredBotDifficulty;
+  const difficulty = preferredBotDifficulty;
   if (practice) {
     try {
       const id = uuidV4();
@@ -490,18 +494,34 @@ function addBotToLobby({showPlayers = false} = {}) {
   else if (switchPanel) render();
   if (switchPanel) $('#room-players-tab')?.focus({preventScroll:true});
 }
-function bindSettlementPeek() {
-  const toggle = $('#toggle-settlement-peek');
-  if (toggle) toggle.onclick = () => {
-    settlementBoardPeek = !settlementBoardPeek;
-    tableMotion.setFinalTrickPeek(settlementBoardPeek);
-    updateUIDraft({settlementBoardPeek});
-    layoutSchedule.request();
-    htmlFrame.request();
-    tableScene?.requestDraw();
-  };
+function toggleSettlementPeek() {
+  settlementBoardPeek = !settlementBoardPeek;
+  tableMotion.setFinalTrickPeek(settlementBoardPeek);
+  updateUIDraft({settlementBoardPeek});
+  layoutSchedule.request();
+  htmlFrame.request();
+  tableScene?.requestDraw();
 }
-function bindCommon() {
+function toggleGraphics() {
+  if (!tableScene) return;
+  qualityHint.once.consumed = true;
+  qualityHint.dismiss();
+  tableScene.setLow(!tableScene.low);
+  updateGraphicsButton();
+}
+function toggleTrumpMotion() {
+  trumpMotionPreference = String(document.body.dataset.trumpMotion !== 'on');
+  localStore.setItem('wizard-trump-motion', trumpMotionPreference);
+  updateTrumpMotion();
+}
+function toggleQuickPlay() {
+  quickPlay = !quickPlay;
+  document.body.dataset.quickPlay = String(quickPlay);
+  localStore.setItem('wizard-quick-play', String(quickPlay));
+  updateUIDraft({quickPlay});
+}
+const observedLayoutNodes = new Set();
+function syncPresentation() {
   const pregame = state && ['lobby', 'rules'].includes(state.phase);
   document.body.dataset.gameTheme = 'wizard';
   document.body.dataset.phase = state?.phase || '';
@@ -511,46 +531,20 @@ function bindCommon() {
   document.body.dataset.spectator = String(spectating);
   document.body.dataset.quickPlay = String(quickPlay);
   if (!state) { updateOnlineCount(); directory.mount($('.home-room-list')); }
-  const graphics = $('#graphics');
-  graphics.onclick = () => { if (tableScene) { qualityHint.once.consumed = true; qualityHint.dismiss(); tableScene.setLow(!tableScene.low); updateGraphicsButton(); } };
-  $('#trump-motion').onclick = () => {
-    trumpMotionPreference = String(document.body.dataset.trumpMotion !== 'on');
-    localStore.setItem('wizard-trump-motion', trumpMotionPreference); updateTrumpMotion();
-  };
   updateTrumpMotion();
-  $('#quick-play').onclick = () => {
-    quickPlay = !quickPlay;
-    document.body.dataset.quickPlay = String(quickPlay);
-    localStore.setItem('wizard-quick-play', String(quickPlay));
-    updateUIDraft({ quickPlay });
-  };
-  $('#turn-sound').onclick = () => {
-    turnSound = !turnSound; localStore.setItem('wizard-turn-sound', String(turnSound));
-    updateUIDraft({turnSound});
-  };
-  if (state && !pregame) setupGameHUD();
-  // Retained controllers render only into deliberately empty extension hosts.
+  // Retained controllers own the contents of the empty hosts.
   music.mount($('[data-music-host]'));
-  social.update(state, me, $('[data-chat-host]'), { connected: practice || (networkReady && seenEventSeq != null), room, spectating });
-  if (!domestic && state) {
-    if (social.chatButton) $('[data-chat-host]')?.append(social.chatButton);
-    $('#chat-form').hidden = spectating;
-    if (spectating) { social.renameButton?.remove(); $('#rename-panel').hidden = true; }
-    else if (social.renameButton) $('[data-rename-host]')?.append(social.renameButton);
-  }
-  setupClearUI();
+  syncSocial();
+  updateCountdown();
   if (state) {
     const ownPlayer = state.players.find(p => p.id === me);
-    if (ownPlayer) { if (domestic) selectedNicknameId = ownPlayer.nicknameId; nickname = ownPlayer.name; automaticName = !!ownPlayer.automaticName; persistName(); }
-    const table = $('.table');
-    if (table) renderTrumpDisplay(table, state);
-    if ((!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) {
-      document.querySelectorAll('#start, #rules-form input, #addbot, [data-quick-add-bot], [data-quick-fill-bot], [data-remove], [data-bid], [data-trump], #confirm-play, #next, #rematch').forEach(control => { control.disabled = true; });
+    if (ownPlayer) {
+      if (domestic) selectedNicknameId = ownPlayer.nicknameId;
+      nickname = ownPlayer.name; automaticName = !!ownPlayer.automaticName; persistName();
     }
-    // Social controls survive render(), so they must also be re-enabled after recovery.
-    document.querySelectorAll('#chat-input, #chat-form button, #rename-input, #rename-form button').forEach(control => { control.disabled = spectating || (!practice && !networkReady); });
+    const table = $('.table');
+    if (table) syncTrumpDisplay(table);
   }
-  updateSpectatorActivity();
   document.body.dataset.paused = String(!!state?.lifecycle?.paused);
   const handCount = state?.players.find(player => player.id === me)?.count ?? 0;
   document.body.style.setProperty('--hand-count', String(Math.max(1, handCount)));
@@ -559,9 +553,14 @@ function bindCommon() {
   document.body.classList.toggle('hand-collapsed', handCollapsed);
   social.positionNotices?.();
   layoutSchedule.request({force:true});
-  tableLayoutObserver.disconnect();
-  const observed = '.table,.own-status,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.game-room-controls' + (state?.foresightActive ? ',.opponents .player,.foresight-heading,.trump-display' : '');
-  document.querySelectorAll(observed).forEach(node=>tableLayoutObserver.observe(node));
+  const observed = '.table,.own-status,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.game-room-controls,.roundbar,.trump-display,.play-confirm,.table-result,.opponents .player,.spectator-banner,.spectator-activity' + (state?.foresightActive ? ',.foresight-heading' : '');
+  const layoutNodes = new Set(document.querySelectorAll(observed));
+  for (const node of observedLayoutNodes) {
+    if (!layoutNodes.has(node)) { tableLayoutObserver.unobserve(node); observedLayoutNodes.delete(node); }
+  }
+  for (const node of layoutNodes) {
+    if (!observedLayoutNodes.has(node)) { tableLayoutObserver.observe(node); observedLayoutNodes.add(node); }
+  }
   syncScene(); updateGraphicsButton();
   if (trumpReveal.effect && !trumpReveal.root) layoutSchedule.flush();
   let deckRect = null;
@@ -572,88 +571,74 @@ function bindCommon() {
   }
   trumpReveal.mount($('.table'), deckRect);
   cacheHTMLCards();
-  decorateHand(); scoreBubbles.mount(app);
-  $('#rules').onclick = event => setRulesOpen(true, event.currentTarget);
-  if (rulesOpen) bindRulesModal();
-  if (confirmation) bindRoomConfirmation();
+  scoreBubbles.mount(app);
 }
-function bindJoinModal() {
-  const close = $('#close-join'); if (!close) return;
-  const dialog = close.closest('dialog'), input = $('#room-input');
-  close.onclick = () => dialog.close();
-  dialog.onclose = () => { if (close.isConnected) setJoinOpen(false); };
-  const normalizeInput = () => { joinDraft = input.value = input.value.replace(/\s+/g, '').toUpperCase(); };
-  input.oninput = normalizeInput;
-  const nicknameInput = $('#join-nickname');
-  const syncNickname = value => {
-    nickname = value; automaticName = false; persistName();
-    const homeNickname = $('#nickname');
-    if (homeNickname) homeNickname.value = nickname;
-  };
-  if (nicknameInput) {
-    nicknameInput.oninput = event => syncNickname(event.target.value);
-    nicknameInput.oninvalid = () => notify('请先填写昵称。');
+const trumpDisplayKeys = new WeakMap();
+function syncTrumpDisplay(table) {
+  const display = trumpPresentation(state);
+  const key = JSON.stringify([display.status, display.suit, display.card?.kind, display.card?.suit, display.card?.rank,
+    leadSuit(state.trick, state.options?.deckMode)]);
+  if (trumpDisplayKeys.get(table) === key) return;
+  renderTrumpDisplay(table, state);
+  trumpDisplayKeys.set(table, key);
+}
+function changeNickname(value) {
+  nickname = value; automaticName = false; persistName();
+  updateUIDraft({nickname});
+}
+function normalizeJoinCode(value) { return value.replace(/\s+/g, '').toUpperCase(); }
+function changeRoomCode(value) {
+  joinDraft = normalizeJoinCode(value);
+  updateUIDraft({joinDraft});
+}
+function submitJoin(code, name) {
+  if (busy) return;
+  changeRoomCode(code);
+  if (name !== undefined) changeNickname(name);
+  if (!saveName(false)) {
+    if (domestic) { setJoinOpen(false); $('#nickname')?.focus(); return; }
+    joinNeedsNickname = true;
+    updateUIDraft({joinNeedsNickname, nickname});
+    $('#join-nickname')?.focus();
+    return;
   }
-  $('#join-form').onsubmit = event => {
-    event.preventDefault();
-    if (busy) return;
-    normalizeInput();
-    if (nicknameInput) syncNickname(nicknameInput.value);
-    if (!saveName(false)) {
-      if (domestic) { setJoinOpen(false); $('#nickname')?.focus(); return; }
-      joinNeedsNickname = true;
-      updateUIDraft({joinNeedsNickname, nickname, joinDraft, status});
-      bindJoinModal();
-      $('#join-nickname')?.focus();
-      return;
-    }
-    launch(false, null, {nameSaved: true});
-  };
-  const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
-  if (dialog.open && !dialog.contains(document.activeElement)) restoreDialogFocus(input, close);
+  launch(false, null, {nameSaved:true});
 }
 function setJoinOpen(open, restoreFocus = true) {
   if (open && (state || busy)) return;
-  if (!open) {
-    joinDraft = $('#room-input')?.value ?? joinDraft;
-    joinNeedsNickname = false;
-  }
   if (open) {
     floatingLayers.closeOthers(null);
     rulesOpen = false;
   }
   joinOpen = open;
-  updateUIDraft({joinOpen, joinNeedsNickname, joinDraft, nickname, rulesOpen, settingsOpen});
-  if (open) bindJoinModal();
-  else {
-    const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
-    if (restoreFocus) restoreDialogFocus(busy ? cancel : '#join-menu', '[data-lobby-navigation]');
-  }
-}
-function bindRulesModal() {
-  const close = $('#close-rules'); if (!close) return;
-  const dialog = close.closest('dialog');
-  close.onclick = () => dialog.close();
-  dialog.onclose = () => { if (close.isConnected) setRulesOpen(false); };
+  joinNeedsNickname = open && !domestic && !nickname.trim();
+  updateUIDraft({joinOpen, joinNeedsNickname, rulesOpen, settingsOpen});
+  if (!open && restoreFocus) restoreDialogFocus(busy ? '#cancel-connect' : '#join-menu', '[data-lobby-navigation]');
 }
 function setRulesOpen(open, trigger) {
   if (open && !state && joinOpen) setJoinOpen(false, false);
   if (open) rulesTrigger = trigger;
   rulesOpen = open; updateUIDraft({rulesOpen});
-  if (open) bindRulesModal();
-  else {
+  if (!open) {
     restoreDialogFocus(rulesTrigger, '#rules', '#table-menu', '#quick-settings > summary', '[data-lobby-navigation]');
     rulesTrigger = null;
   }
 }
-function updateSocialRegions() {
-  updateUIDraft({state});
-  social.update(state, me, $('[data-chat-host]'), {connected:practice || (networkReady && seenEventSeq != null),room,spectating});
-  if (!domestic && social.renameButton) {
-    if (spectating) social.renameButton.remove();
-    else $('[data-rename-host]')?.append(social.renameButton);
+function syncSocial() {
+  const chatHost = $('[data-chat-host]'), renameHost = $('[data-rename-host]');
+  social.update(state, me, chatHost, {
+    connected:practice || (networkReady && seenEventSeq != null), room, spectating, chatHost,
+  });
+  if (!domestic && state) {
+    if (chatHost && social.chatButton && social.chatButton.parentElement !== chatHost) chatHost.append(social.chatButton);
+    $('#chat-form').hidden = spectating;
+    if (spectating) { social.renameButton?.remove(); $('#rename-panel').hidden = true; }
+    else if (renameHost && social.renameButton && social.renameButton.parentElement !== renameHost) renameHost.append(social.renameButton);
+    document.querySelectorAll('#chat-input, #chat-form button, #rename-input, #rename-form button').forEach(control => {
+      control.disabled = spectating || (!practice && !networkReady);
+    });
   }
-  updateSpectatorActivity(); updateCountdown();
+  updateSpectatorActivity();
 }
 // The node list changes only when a game view changes, never on an idle frame.
 let htmlCards = [], htmlLinks = null;
@@ -671,6 +656,7 @@ function cacheHTMLCards() {
   htmlLinks = $('.played-links');
   htmlCards = [...document.querySelectorAll('.played[data-card-id]')].map(node => ({
     node, card:node.querySelector('.card'), shadow:node.querySelector('.card-contact-shadow'), label:node.querySelector(':scope > small'), id:node.dataset.cardId,
+    anchor: tableLayoutSnapshot?.cards.get(node.dataset.cardId),
   }));
   htmlFrame.request();
 }
@@ -679,7 +665,7 @@ function drawHTMLCards(sample = tableMotion.snapshot()) {
   const labelOpacity = String(sample.labelOpacity);
   if (htmlLinks && htmlLinks.style.opacity !== labelOpacity) htmlLinks.style.opacity = labelOpacity;
   const webgl = document.body.classList.contains('has-webgl');
-  for (const {node,card,shadow,label,id} of htmlCards) {
+  for (const {node,card,shadow,label,id,anchor} of htmlCards) {
     if (node.style.getPropertyValue('--played-label-opacity') !== labelOpacity) node.style.setProperty('--played-label-opacity', labelOpacity);
     if (label) {
       if (label.style.opacity !== labelOpacity) label.style.opacity = labelOpacity;
@@ -689,10 +675,13 @@ function drawHTMLCards(sample = tableMotion.snapshot()) {
     if (!card) continue;
     const pose = sample.poses.get(id);
     if (!pose) continue;
+    const current = anchor?.node === node ? anchor : null;
     const offset = name => parseFloat(node.style.getPropertyValue(name)) || 0;
-    const x = offset('--from-x') * (1 - pose.enter) + offset('--winner-dx') * pose.collect;
-    const y = offset('--from-y') * (1 - pose.enter) + offset('--winner-dy') * pose.collect - pose.lift;
-    const angle = parseFloat(node.style.getPropertyValue('--table-angle')) || 0;
+    const [fromX, fromY, winnerDx, winnerDy] = current?.offsets ??
+      ['--from-x', '--from-y', '--winner-dx', '--winner-dy'].map(offset);
+    const x = fromX * (1 - pose.enter) + winnerDx * pose.collect;
+    const y = fromY * (1 - pose.enter) + winnerDy * pose.collect - pose.lift;
+    const angle = current?.angle ?? offset('--table-angle');
     const transform = `translate(${x}px, ${y}px) perspective(900px) rotateX(32deg) rotateZ(${angle}deg) scale(${pose.scale})`;
     const opacity = String(pose.enter * pose.opacity);
     if(shadow) {
@@ -705,40 +694,27 @@ function drawHTMLCards(sample = tableMotion.snapshot()) {
   }
 }
 function updateLayoutMetrics(force = false) {
-  const changed=updateTableLayout({state,me,tableMotion,playOrigins:handPlayOrigins,reducedMotion:motionMedia.matches,drawHTMLCards:() => htmlFrame.request(),feltBounds:(width,height,compact)=>tableScene?.feltScreenBounds(width,height,compact),force});
-  // Reuse the existing layout scheduler/observer. Details must fit above the
-  // actual result dock after rotation, wrapping names or browser chrome changes.
-  const protectedNodes = document.querySelectorAll('.own-status,.hand-section,.concealed-hand,.play-confirm,.action-panel:not(.settlement-panel),.settlement-actions');
-  const protectedRects = [...protectedNodes].map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height);
-  const protectedTop = Math.min(window.innerHeight, ...protectedRects.map(rect => rect.top));
-  const inset = `${Math.max(12, window.innerHeight - protectedTop + 10)}px`;
-  if (document.body.style.getPropertyValue('--ui-overlay-bottom') !== inset) document.body.style.setProperty('--ui-overlay-bottom', inset);
-  const chat = $('#room-chat');
-  if (chat && !chat.hidden && document.body.dataset.tableLayout === 'strip') {
-    const {left, right, top} = chat.getBoundingClientRect();
-    const chatBottom = Math.min(window.innerHeight, ...protectedRects
-      .filter(rect => rect.left < right && rect.right > left && rect.bottom > top)
-      .map(rect => rect.top));
-    const clearance = `${Math.max(0, chatBottom - top - 8)}px`;
-    if (chat.style.getPropertyValue('--chat-strip-clearance') !== clearance) chat.style.setProperty('--chat-strip-clearance', clearance);
+  if (!state || ['lobby', 'rules'].includes(state.phase)) {
+    tableLayoutSnapshot = null;
+    tableScene?.setLayoutSnapshot(null);
+    return false;
   }
-  const dock=$('.settlement-panel');
-  if(dock){const top=`${Math.max(0,dock.getBoundingClientRect().top)}px`;if(dock.style.getPropertyValue('--settlement-dock-top')!==top)dock.style.setProperty('--settlement-dock-top',top);}
-  return changed;
+  return updateTableLayout({
+    state, me, spectating, tableMotion, playOrigins: handPlayOrigins, reducedMotion: motionMedia.matches, force,
+    feltBounds: (width, height, compact) => tableScene?.feltScreenBounds(width, height, compact),
+    onLayoutSnapshot(snapshot) {
+      tableLayoutSnapshot = snapshot;
+      for (const card of htmlCards) card.anchor = snapshot.cards.get(card.id);
+      tableScene?.setLayoutSnapshot(snapshot);
+    },
+    onLayoutInvalidated: () => layoutSchedule.request(),
+  });
 }
-function setupClearUI() {
-  const settings = $('#quick-settings');
-  if (settings) {
-    $('#close-settings').onclick = () => { settings.open = false; settingsOpen = false; settings.querySelector('summary').focus(); };
-    settings.ontoggle = () => {
-      if (!settings.isConnected) return;
-      settingsOpen = settings.open;
-      if (settings.open) floatingLayers.closeOthers('settings');
-    };
-  }
-  const settlement = $('.settlement-details');
-  if (settlement) settlement.ontoggle = () => { if (settlement.isConnected && settlement.open) floatingLayers.closeOthers('settlement'); };
-  updateCountdown();
+function changeSettings(open) {
+  if (settingsOpen === open) return;
+  settingsOpen = open;
+  if (open) floatingLayers.closeOthers('settings');
+  updateUIDraft({settingsOpen});
 }
 function updateCountdown() {
   if (!state) return;
@@ -764,32 +740,31 @@ function updateCountdown() {
   const label = status.label ?? status.text;
   if (timer.getAttribute('aria-label') !== label) timer.setAttribute('aria-label', label);
 }
-function setupGameHUD() {
-  const close = $('.close-scores');
-  $('#table-menu').onclick = () => { floatingLayers.closeOthers('menu'); menuOpen = !menuOpen; updateFloatingHUD(); };
-  $('#close-table-menu').onclick = () => closeTableMenu(true);
-  $('#table-scores').onclick = () => { floatingLayers.closeOthers('scores'); scoresOpen = !scoresOpen; scoreSource = null; updateFloatingHUD(); };
-  close.onclick = () => closeScores(true);
-  document.querySelectorAll('[data-player-details]').forEach(avatar => avatar.onclick = () => {
-    floatingLayers.closeOthers('scores');
-    scoresOpen = !(scoresOpen && scoreSource === avatar.dataset.playerDetails);
-    scoreSource = avatar.dataset.playerDetails; updateFloatingHUD();
-    if (scoresOpen && scoreSource) {
-      scrollScorePanelToPlayer($('#table-score-panel'), scoreSource);
-      close.focus({preventScroll:true});
-    }
-  });
-  const peek = $('#last-trick-toggle'), closePeek = $('#close-last-trick');
-  if (peek) {
-    peek.onclick = () => {
-      floatingLayers.closeOthers('last-trick');
-      lastTrickOpen = !lastTrickOpen;
-      updateFloatingHUD();
-      if (lastTrickOpen) closePeek.focus({preventScroll:true});
-    };
-    closePeek.onclick = () => closeLastTrick(true);
-  }
+function toggleTableMenu() {
+  floatingLayers.closeOthers('menu');
+  menuOpen = !menuOpen;
   updateFloatingHUD();
+}
+function toggleScores() {
+  floatingLayers.closeOthers('scores');
+  scoresOpen = !scoresOpen; scoreSource = null;
+  updateFloatingHUD();
+}
+function showPlayerDetails(id) {
+  floatingLayers.closeOthers('scores');
+  scoresOpen = !(scoresOpen && scoreSource === id);
+  scoreSource = id;
+  updateFloatingHUD();
+  if (scoresOpen) {
+    scrollScorePanelToPlayer($('#table-score-panel'), id);
+    $('.close-scores')?.focus({preventScroll:true});
+  }
+}
+function toggleLastTrick() {
+  floatingLayers.closeOthers('last-trick');
+  lastTrickOpen = !lastTrickOpen;
+  updateFloatingHUD();
+  if (lastTrickOpen) $('#close-last-trick')?.focus({preventScroll:true});
 }
 function updateFloatingHUD() { updateUIDraft({menuOpen, scoresOpen, scoreSource, lastTrickOpen}); }
 function closeLastTrick(restoreFocus) {
@@ -860,7 +835,7 @@ function stopRoomTransport() {
 function resetRoomEffects() {
   lastTurnCue = '';
   settlementBoardPeek = false;
-  disposeBidControls({ reset: true });
+  clearRuleDraft();
   pendingBid = pendingTrump = null;
   lastTrickOpen = false;
   lastTrickRound = null;
@@ -910,16 +885,16 @@ function roomDepartureText() {
   return '这会暂时返回游戏大厅。当前房间与座位在保留期内继续保留，稍后可从游戏首页继续或使用原链接回来。要放弃座位，请使用「退出房间」。';
 }
 
-function requestLeave(event) {
+function requestLeave(trigger) {
   const message = practice ? '退出后将清除当前练习的恢复记录。' : spectating ? '退出后将清除此浏览器中的观战恢复入口。' : '退出后将清除此浏览器中的房间恢复入口。';
-  openRoomConfirmation('room-exit', '退出房间', message, event.currentTarget, () => {
+  openRoomConfirmation('room-exit', '退出房间', message, trigger, () => {
     leaveRoom('已退出房间。', true, false);
     restoreDialogFocus('#create', '[data-lobby-navigation]');
   });
 }
 
-function requestDissolve(event) {
-  openRoomConfirmation('dissolve-room', '解散房间', '解散后所有成员会收到通知，旧链接无法恢复。', event.currentTarget, () => {
+function requestDissolve(trigger) {
+  openRoomConfirmation('dissolve-room', '解散房间', '解散后所有成员会收到通知，旧链接无法恢复。', trigger, () => {
     if (practice) {
       leaveRoom('练习已解散。', false, false);
       restoreDialogFocus('#create', '[data-lobby-navigation]');
@@ -927,67 +902,34 @@ function requestDissolve(event) {
   });
 }
 
-document.addEventListener('click', event => {
-  const control = event.target.closest?.('[data-lobby-navigation]');
-  if (!control) return;
-  event.preventDefault();
-  if (control.disabled || busy && !state) return;
+function returnToLobby(trigger) {
+  if (busy && !state) return;
   if (state) {
-    openRoomConfirmation('lobby-return', '返回游戏大厅', roomDepartureText(), control, navigateToLobbySafely);
+    openRoomConfirmation('lobby-return', '返回游戏大厅', roomDepartureText(), trigger, navigateToLobbySafely);
   } else location.assign(gameLobbyURL());
-});
+}
 
 function openRoomConfirmation(id, title, message, trigger, confirmAction) {
   if (confirmation) return;
   confirmation = {id, title, message, trigger, confirmAction};
   updateUIDraft({confirmation});
-  bindRoomConfirmation();
 }
 
-function bindRoomConfirmation() {
-  const {id, trigger, confirmAction} = confirmation;
-  const close = $(`#close-${id}`), dialog = close.closest('dialog');
-  const restore = () => restoreDialogFocus(trigger, trigger.id && `#${trigger.id}`, '#table-menu', '[data-lobby-navigation]');
-  close.onclick = $(`#cancel-${id}`).onclick = () => dialog.close();
-  dialog.onclose = () => {
-    if (!close.isConnected) return;
-    confirmation = null;
-    updateUIDraft({confirmation});
-    restore();
-  };
-  $(`#confirm-${id}`).onclick = () => {
-    if (confirmation?.id !== id) return;
-    confirmation = null;
-    updateUIDraft({confirmation});
-    restore();
-    confirmAction();
-  };
+function closeRoomConfirmation(confirmed = false) {
+  if (!confirmation) return;
+  const {trigger, confirmAction} = confirmation;
+  confirmation = null;
+  updateUIDraft({confirmation});
+  restoreDialogFocus(trigger, trigger.id && `#${trigger.id}`, '#table-menu', '[data-lobby-navigation]');
+  if (confirmed) confirmAction();
 }
 
-function bindContinuationModal() {
-  const close = $('#close-continuation'), resume = $('#continue-resume');
-  if (resume) resume.onclick = () => {
-    continuationMinimized = false;
-    updateUIDraft({continuationMinimized});
-    bindContinuationModal();
-    updateCountdown();
-    layoutSchedule.request({force:true});
-  };
-  if (!close) return;
-  const dialog = close.closest('dialog');
-  close.onclick = $('#continue-minimize').onclick = () => dialog.close();
-  dialog.onclose = () => {
-    if (!close.isConnected) return;
-    continuationMinimized = true;
-    updateUIDraft({continuationMinimized});
-    bindContinuationModal();
-    restoreDialogFocus('#continue-resume');
-    layoutSchedule.request({force:true});
-  };
-  if (dialog.open && !dialog.contains(document.activeElement)) restoreDialogFocus('#continue-minimize');
-  const yes = $('#continue-yes'), no = $('#continue-no');
-  if (yes) yes.onclick = () => roomControl('continuationVote', {accept:true});
-  if (no) no.onclick = () => roomControl('continuationVote', {accept:false});
+function setContinuationMinimized(minimized) {
+  continuationMinimized = minimized;
+  updateUIDraft({continuationMinimized});
+  if (minimized) restoreDialogFocus('#continue-resume');
+  else updateCountdown();
+  layoutSchedule.request({force:true});
 }
 function roomControl(type, extra = {}) {
   if (!practice) { if (!networkReady) return notify('连接恢复中，请稍候。'); return transport?.send({type,...extra}); }
@@ -1010,37 +952,66 @@ function submitSettlement(type) {
   if (!sent) pendingSettlement = null;
   render();
 }
-function decorateHand() {
-  const hand = $('.hand');
-  if (hand) {
-    const cards = [...hand.querySelectorAll('.card')], total = cards.length;
-    hand.classList.toggle('large-hand', total > 9 || (matchMedia('(max-width: 580px)').matches && total > 5));
-    cards.forEach((card, i) => {
-      const offset = i - (total - 1) / 2;
-      card.style.setProperty('--fan', `${offset * Math.min(3.2, 25 / Math.max(total,1))}deg`);
-      card.style.setProperty('--lift', `${(total > 1 ? offset / ((total - 1) / 2) : 0) ** 2 * 4}px`);
-      card.style.setProperty('--order', i);
-    });
-  }
-}
 function refreshSelection() {
   hoveredCard = null;
-  const hand = $('.hand');
-  if (hand) hand.dataset.swipeReady = String(!!selectedCard && !selectionAuto);
-  updateUIDraft({selectedCard, hoveredCard, pendingPlay:!!pendingPlay, pendingBid:pendingBid?.value ?? null, pendingTrump:pendingTrump?.suit ?? null, networkReady});
-  handMotion.selected = selectedCard; handMotion.layout();
+  updateUIDraft({selectedCard, hoveredCard, selectionAuto, pendingPlay:!!pendingPlay});
+  handMotion.selected = selectedCard;
+  handMotion.layout();
 }
-function refreshHand({sort = false} = {}) {
-  const hand = $('.hand'); if (!hand) return;
+function scrollHand(hand) {
+  if (handExpanded) gridScroll = hand.scrollTop;
+  else handScroll = hand.scrollLeft;
+  handMotion.updateScroll?.();
+}
+function restoreHandScroll(hand) {
+  hand.scrollLeft = handExpanded ? 0 : handScroll;
+  hand.scrollTop = handExpanded ? gridScroll : 0;
+  handMotion.updateScroll?.();
+}
+function refreshHand() {
+  const hand = $('.hand');
+  if (!hand) return;
   const previous = captureHand(hand);
-  if (hand.classList.contains('hand-grid')) gridScroll = hand.scrollTop; else handScroll = hand.scrollLeft;
-  updateUIDraft({handExpanded, handCollapsed, handSort, foresightSort, selectedCard});
+  if (!previous.hidden) {
+    if (previous.expanded) gridScroll = hand.scrollTop;
+    else handScroll = hand.scrollLeft;
+  }
+  hoveredCard = null;
+  updateUIDraft({handExpanded, handCollapsed, handSort, selectedCard, hoveredCard, selectionAuto});
   document.body.classList.toggle('hand-expanded', handExpanded && !handCollapsed);
   document.body.classList.toggle('hand-collapsed', handCollapsed);
-  decorateHand(); handMotion.attach(hand, previous, selectedCard);
-  hand.scrollLeft = handExpanded ? 0 : handScroll; hand.scrollTop = handExpanded ? gridScroll : 0;
-  refreshSelection(); layoutSchedule.request();
+  handMotion.attach(hand, previous, selectedCard);
+  restoreHandScroll(hand);
+  layoutSchedule.request();
 }
+function selectHandCard(id) {
+  if (pendingPlay || handCollapsed) return;
+  if (quickPlay && id === selectedCard && !selectionAuto) submitPlay(id);
+  else {
+    selectedCard = id;
+    selectionAuto = false;
+    refreshSelection();
+  }
+}
+function toggleHandCollapsed() {
+  handCollapsed = !handCollapsed;
+  if (handCollapsed) {
+    selectedCard = null;
+    selectionAuto = false;
+  }
+  refreshHand();
+}
+function toggleHandSort() {
+  handSort = handSort === 'suit' ? 'rank' : 'suit';
+  sessionStore.setItem('wizard-hand-sort', handSort);
+  refreshHand();
+}
+function toggleForesightSort() {
+  foresightSort = (foresightSort || handSort) === 'suit' ? 'rank' : 'suit';
+  sessionStore.setItem('wizard-foresight-sort', foresightSort);
+  updateUIDraft({foresightSort});
+}
+
 function submitPlay(cardId) {
   const card = state?.players.find(p => p.id === me)?.hand?.find(c => c.id === cardId);
   if (pendingPlay || handCollapsed || spectating || !card || (!practice && !networkReady) || playBlockedReason(state, me, card)) return;
@@ -1053,85 +1024,8 @@ function submitPlay(cardId) {
   }
 }
 
-function bindHand() {
-  const hand = $('.hand');
-  if (hand) {
-    hand.scrollLeft = handExpanded ? 0 : handScroll; hand.scrollTop = handExpanded ? gridScroll : 0;
-    hand.dataset.swipeReady = String(!!selectedCard && !selectionAuto);
-    let start = null, dragged = false;
-    hand.onpointerdown = event => {
-      if (!event.isPrimary || event.button !== 0) return;
-      const card = event.target.closest('[data-card]');
-      const swipeCard = quickPlay && event.pointerType === 'touch' && selectedCard && !selectionAuto &&
-        !pendingPlay && !handCollapsed && (practice || networkReady) &&
-        card?.dataset.card === selectedCard && !playBlockedReason(state, me, { id:selectedCard });
-      start = { x:event.clientX, y:event.clientY, pointerId:event.pointerId, selected:swipeCard ? selectedCard : null };
-      dragged = false;
-      if (swipeCard) {
-        try { card?.setPointerCapture?.(event.pointerId); } catch {}
-      }
-    };
-    hand.onpointermove = event => {
-      if (start?.pointerId === event.pointerId && isSwipe(start,{x:event.clientX,y:event.clientY})) dragged = true;
-    };
-    hand.onpointercancel = event => {
-      if (start?.pointerId !== event.pointerId) return;
-      start = null;
-      dragged = true;
-    };
-    hand.onpointerup = event => {
-      if (!start || start.pointerId !== event.pointerId) return;
-      const end = { x:event.clientX, y:event.clientY };
-      dragged ||= isSwipe(start, end);
-      if (quickPlay && event.pointerType === 'touch' && start.selected && !selectionAuto &&
-          start.selected === selectedCard && isUpwardPlaySwipe(start, end)) {
-        submitPlay(selectedCard);
-      }
-      start = null;
-    };
-    hand.onclick = event => {
-      const card = event.target.closest('[data-card]');
-      if (!card || (event.detail !== 0 && dragged)) { dragged = false; return; }
-      if (pendingPlay || handCollapsed) return;
-      const id = card.dataset.card;
-      if (quickPlay && id === selectedCard && !selectionAuto) submitPlay(id);
-      else {
-        selectedCard = id;
-        selectionAuto = false;
-        refreshSelection();
-      }
-    };
-    hand.onscroll = () => { if (handExpanded) gridScroll = hand.scrollTop; else handScroll = hand.scrollLeft; };
-  }
-  if ($('#hand-expand')) $('#hand-expand').onclick = () => {handCollapsed=false;handExpanded=!handExpanded;refreshHand();};
-  if ($('#hand-collapse')) $('#hand-collapse').onclick = () => {
-    handCollapsed = !handCollapsed;
-    if (handCollapsed) {
-      selectedCard = null;
-      selectionAuto = false;
-    }
-    refreshHand();
-  };
-  if ($('#hand-sort')) $('#hand-sort').onclick = () => {handSort=handSort==='suit' ? 'rank' : 'suit';sessionStore.setItem('wizard-hand-sort',handSort);refreshHand({sort:true});refreshForesightSort();};
-  if ($('#foresight-sort')) $('#foresight-sort').onclick = () => {
-    foresightSort = (foresightSort || handSort) === 'suit' ? 'rank' : 'suit';
-    sessionStore.setItem('wizard-foresight-sort', foresightSort);
-    refreshForesightSort();
-  };
-  const section = $('.hand-section');
-  if (section) section.onclick = event => {
-    if (event.target.closest('#confirm-play')) submitPlay(selectedCard);
-  };
-}
-function refreshForesightSort() {
-  const panel = $('.foresight-hands'), button = $('#foresight-sort');
-  if (!panel || !button || !state?.foresightActive) return;
-  const mode = foresightSort || handSort, label = mode === 'suit' ? '花色' : '点数';
-  setIconButton(button, 'sort', label, `其他玩家手牌按${label}排序，切换为${mode === 'suit' ? '点数' : '花色'}排序`);
-  panel.dataset.sort = mode;
-  updateUIDraft({foresightSort, handSort});
-}
 function updateEventEffects(initial = seenEventSeq == null) {
+  syncRuleDraft();
   const seq = state?.eventSeq || 0;
   scoreBubbles.sync(state, {initial:initial || seenEventSeq == null, scope:roomEpoch, serverNow:Date.now() + serverClockOffset});
   trumpReveal.sync(state, { initial: initial || seenEventSeq == null, scope: roomEpoch,
@@ -1150,8 +1044,15 @@ function updateEventEffects(initial = seenEventSeq == null) {
   if (cue.playSound) void playTurnSound(cue.key, roomEpoch);
 }
 
+let turnArrivalTarget = null;
 function showTurnArrival() {
   const target = $('[data-your-turn="true"]');
+  if (turnArrivalTarget && (pendingTurnArrival || target !== turnArrivalTarget)) {
+    turnArrivalTarget.classList.remove('turn-arrival');
+    turnArrivalTarget.style.removeProperty('--turn-arrival-delay');
+    if (target === turnArrivalTarget) void target.offsetWidth;
+    turnArrivalTarget = null;
+  }
   if (pendingTurnArrival) {
     turnArrivalAt = performance.now();
     pendingTurnArrival = false;
@@ -1160,9 +1061,10 @@ function showTurnArrival() {
   if (turnArrivalAt === null || target.classList.contains('turn-arrival')) return;
   const elapsed = performance.now() - turnArrivalAt;
   if (elapsed >= 1200) return;
-  // Continue the same pulse if an authoritative frame replaces the action dock.
+  // Continue the same pulse if the phase moves the turn indicator to another dock.
   target.style.setProperty('--turn-arrival-delay', `${-elapsed}ms`);
   target.classList.add('turn-arrival');
+  turnArrivalTarget = target;
 }
 
 async function resumeTurnAudio() {
@@ -1250,7 +1152,7 @@ function launch(host, restored = null, {nameSaved = false} = {}) {
   const watching = !host && restored?.role === 'spectator';
   if (!restored && !watching && !nameSaved && !saveName()) return;
   if (busy) return;
-  const input = restored?.room || $('#room-input')?.value;
+  const input = restored?.room || (joinDraft ?? (roomFromURL || storedRoom));
   const code = parseRoomCode(input);
   if (!host && !code) return notify('请输入有效的 8 位房间码，也可带 C- 或 A- 前缀。');
   if (!host && code.backendId !== backendId()) return notify(FOREIGN_INVITATION);
@@ -1267,7 +1169,11 @@ function launch(host, restored = null, {nameSaved = false} = {}) {
     onStatus(value) {
       if (!current()) return;
       networkReady = value === 'connected'; busy = !networkReady || !state;
-      if (!networkReady) { selectedCard = null; selectionAuto = false; pendingPlay=pendingBid=pendingTrump=null; seenEventSeq = null; trumpReveal.finish(); scoreBubbles.finish(); }
+      if (!networkReady) {
+        clearRuleDraft(); selectedCard = null; selectionAuto = false;
+        pendingPlay = pendingBid = pendingTrump = null; seenEventSeq = null;
+        trumpReveal.finish(); scoreBubbles.finish();
+      }
       notify(networkReady ? '' : '正在恢复连接，同步牌局与计时…'); render();
     },
     onData(msg) {
@@ -1281,6 +1187,7 @@ function launch(host, restored = null, {nameSaved = false} = {}) {
         updateEventEffects(initial); persistRoom(); transport.ready(); render();
       }
       if (msg?.type === 'error') {
+        clearRuleDraft();
         if (pendingPlay?.requestId === msg.requestId) pendingPlay = null;
         if (pendingBid?.requestId === msg.requestId) pendingBid = null;
         if (pendingTrump?.requestId === msg.requestId) pendingTrump = null;
@@ -1316,7 +1223,7 @@ const detailsLayer = (id, selector) => ({
   close:({restoreFocus}) => {
     const details = $(selector);
     if (details) details.open = false;
-    if (id === 'settings') settingsOpen = false;
+    if (id === 'settings' && settingsOpen) { settingsOpen = false; updateUIDraft({settingsOpen}); }
     if (restoreFocus) details?.querySelector(':scope > summary')?.focus({preventScroll:true});
   },
 });
@@ -1414,7 +1321,6 @@ function restoreRoom(saved) {
   } else launch(saved.role === 'host', saved);
 }
 window.addEventListener('pagehide', () => {
-  disposeBidControls();
   renderedTableKey = null;
   if (!lobbyNavigationPending) {
     if (practice && game) persistPracticeDeparture();
@@ -1435,22 +1341,22 @@ window.addEventListener('resize', () => {
 // Keyboard/pinch changes may resize only the visual viewport. Settle the
 // presentation instead of leaving a formerly full-height card clipped.
 for (const event of ['resize','scroll']) window.visualViewport?.addEventListener(event, () => {
-  trumpReveal.finish(); htmlFrame.request();
+  trumpReveal.finish(); layoutSchedule.request(); htmlFrame.request();
 });
 for (const query of ['(max-width:380px)','(max-width:850px)']) matchMedia(query).addEventListener('change', () => layoutSchedule.request());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { layoutSchedule.request(); htmlFrame.request(); tableScene?.requestDraw(); }
 });
 window.addEventListener('offline',()=>{
-  if(!practice) {networkReady=false;pendingPlay=pendingBid=pendingTrump=null;selectedCard=null;selectionAuto=false;seenEventSeq=null;trumpReveal.finish();transport?.wake();if(state){notify('网络已断开，正在恢复连接…');render();}}
+  if (!practice) {
+    networkReady = false; clearRuleDraft(); pendingPlay = pendingBid = pendingTrump = null;
+    selectedCard = null; selectionAuto = false; seenEventSeq = null;
+    trumpReveal.finish(); transport?.wake();
+    if (state) { notify('网络已断开，正在恢复连接…'); render(); }
+  }
   presence?.wake();
 });
 window.addEventListener('online', () => { transport?.wake(); presence?.wake(); });
 restoreRoom(watchFromURL && initialCode?.backendId === backendId() && savedSession?.role !== 'host'
   ? (savedSession?.role === 'spectator' ? savedSession : { role: 'spectator', room: initialCode.room, me: '' })
   : savedSession);
-
-document.addEventListener('click', event => {
-  const trigger = event.target.closest?.('[data-safety-notice]');
-  if (trigger) showSafetyNotice(room, trigger);
-});

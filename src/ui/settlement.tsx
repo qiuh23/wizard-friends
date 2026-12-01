@@ -51,11 +51,11 @@ export function Settlement({ model }: { model: RoomModel }) {
   const confirmed = state.lifecycle?.resultsConfirmed?.includes(me);
   const summary = <div className="settlement-summary"><div className="action-title"><h3 title={title}>{title}</h3></div></div>;
   const actions = <div className="settlement-actions">
-    {finished && <button type="button" id="toggle-settlement-peek" className="settlement-peek-toggle" aria-pressed={boardPeek}>{boardPeek ? '展开终局榜单' : '查看终局牌面'}</button>}
+    {finished && <button type="button" id="toggle-settlement-peek" onClick={model.actions?.toggleSettlementPeek} className="settlement-peek-toggle" aria-pressed={boardPeek}>{boardPeek ? '展开终局榜单' : '查看终局牌面'}</button>}
     {confirmAllowed && !spectating && player && !player.bot
-      ? <button id="confirm-results" className="primary" disabled={!!confirmed || pending}>{confirmed ? '已确认，等待其他玩家' : pending ? '正在确认…' : '确认结果并离开'}</button>
+      ? <button id="confirm-results" onClick={() => model.actions?.submitSettlement('confirmResults')} className="primary" disabled={!!confirmed || pending}>{confirmed ? '已确认，等待其他玩家' : pending ? '正在确认…' : '确认结果并离开'}</button>
       : state.lifecycle?.closeAfterRound ? <span className="settlement-wait">等待玩家确认结果</span>
-      : isHost && !spectating ? <button id="rematch" className="primary" disabled={pending} aria-busy={pending}>{pending ? '正在提交…' : '再来一局'}</button> : <span className="settlement-wait">本局结束</span>}
+      : isHost && !spectating ? <button id="rematch" onClick={() => model.actions?.submitSettlement('rematch')} className="primary" disabled={pending || (!model.practice && !model.networkReady) || !!(state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote)} aria-busy={pending}>{pending ? '正在提交…' : '再来一局'}</button> : <span className="settlement-wait">本局结束</span>}
   </div>;
   return <section className={`action-panel settlement-panel${finished ? '' : ' round-settlement'}`} data-board-peek={boardPeek ? 'true' : undefined} aria-label={finished ? '整局结果' : '本轮结果确认'}>
     {finished && <section className="final-results" hidden={boardPeek} tabIndex={0} aria-label="最终分数播报，可滚动" aria-live="polite"><h4>最终分数 · 共 {state.round} 轮</h4><table>

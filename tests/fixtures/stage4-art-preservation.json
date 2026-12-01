@@ -1,6 +1,6 @@
 [
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester",
     "property": "background-color",
     "nth": 0,
@@ -8,7 +8,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card > .corner:not(.bottom)",
     "property": "background",
     "nth": 0,
@@ -16,7 +16,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card > .corner:not(.bottom)",
     "property": "color",
     "nth": 0,
@@ -24,7 +24,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card > .corner .card-value,\n.card > .corner small",
     "property": "background",
     "nth": 0,
@@ -32,7 +32,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card > .corner small",
     "property": "color",
     "nth": 0,
@@ -40,7 +40,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card > .corner:not(.bottom)",
     "property": "background",
     "nth": 0,
@@ -48,7 +48,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/card-face.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card:after",
     "property": "border",
     "nth": 0,
@@ -56,7 +56,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": "body",
     "property": "background",
     "nth": 0,
@@ -64,7 +64,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": "body:before",
     "property": "background",
     "nth": 0,
@@ -72,7 +72,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".brand-icon",
     "property": "text-shadow",
     "nth": 0,
@@ -80,7 +80,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": ".panel",
     "property": "background",
     "nth": 0,
@@ -88,7 +88,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": ".primary",
     "property": "background",
     "nth": 0,
@@ -96,7 +96,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": ".primary:hover:not(:disabled)",
     "property": "background",
     "nth": 0,
@@ -104,7 +104,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/base.css",
     "context": ".modal",
     "property": "background",
     "nth": 0,
@@ -112,7 +112,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".hero:after",
     "property": "color",
     "nth": 0,
@@ -120,7 +120,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".scene-host canvas",
     "property": "outline",
     "nth": 0,
@@ -128,7 +128,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".hero .scene-host",
     "property": "mask-image",
     "nth": 0,
@@ -136,15 +136,16 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-settings:after",
     "property": "color",
     "nth": 0,
     "value": "#bca16b0a",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "background",
     "nth": 0,
@@ -152,7 +153,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "border-color",
     "nth": 0,
@@ -160,7 +161,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "color",
     "nth": 0,
@@ -168,7 +169,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "background",
     "nth": 0,
@@ -176,7 +177,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "border",
     "nth": 0,
@@ -184,7 +185,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "border-top",
     "nth": 0,
@@ -192,7 +193,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "box-shadow",
     "nth": 0,
@@ -200,7 +201,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".has-webgl .table",
     "property": "background",
     "nth": 0,
@@ -208,7 +209,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".has-webgl .table",
     "property": "box-shadow",
     "nth": 0,
@@ -216,7 +217,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table .scene-host:after",
     "property": "background",
     "nth": 0,
@@ -224,7 +225,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".player",
     "property": "background",
     "nth": 0,
@@ -232,7 +233,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".player.active",
     "property": "background",
     "nth": 0,
@@ -240,15 +241,16 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table-empty>span",
     "property": "color",
     "nth": 0,
     "value": "#d4b77b55",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".played .card",
     "property": "box-shadow",
     "nth": 0,
@@ -256,15 +258,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".played.winner .card",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 0 2px #f1c46c,0 0 40px #f9ba6055",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".action-panel",
     "property": "background",
     "nth": 0,
@@ -272,7 +275,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".suit-chip.blue",
     "property": "color",
     "nth": 0,
@@ -280,7 +283,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".suit-chip.red",
     "property": "color",
     "nth": 0,
@@ -288,7 +291,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".suit-chip.green",
     "property": "color",
     "nth": 0,
@@ -296,7 +299,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".suit-chip.yellow",
     "property": "color",
     "nth": 0,
@@ -304,7 +307,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand-section",
     "property": "background",
     "nth": 0,
@@ -312,15 +315,16 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester",
     "property": "background-color",
     "nth": 0,
     "value": "#262922",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester",
     "property": "border",
     "nth": 0,
@@ -328,7 +332,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester",
     "property": "color",
     "nth": 0,
@@ -336,7 +340,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester",
     "property": "box-shadow",
     "nth": 0,
@@ -344,7 +348,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card:before",
     "property": "border",
     "nth": 0,
@@ -352,7 +356,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card:before",
     "property": "background",
     "nth": 0,
@@ -360,7 +364,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card:disabled",
     "property": "filter",
     "nth": 0,
@@ -368,15 +372,23 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
-    "context": ".hero-cards .card:disabled,.played .card:disabled",
+    "file": "src/styles/entry-lobby.css",
+    "context": ".hero-cards .card:disabled",
     "property": "filter",
     "nth": 0,
     "value": "none",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
+    "context": ".played .card:disabled",
+    "property": "filter",
+    "nth": 0,
+    "value": "none",
+    "reason": "card/prop/scene/game-color"
+  },
+  {
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card.playable",
     "property": "filter",
     "nth": 0,
@@ -384,7 +396,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card.playable",
     "property": "box-shadow",
     "nth": 0,
@@ -392,7 +404,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card:hover,\n.hand .card:focus-visible",
     "property": "filter",
     "nth": 0,
@@ -400,7 +412,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card:hover,\n.hand .card:focus-visible",
     "property": "box-shadow",
     "nth": 0,
@@ -408,7 +420,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card.playable:hover",
     "property": "background-color",
     "nth": 0,
@@ -416,7 +428,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hand .card:disabled:hover",
     "property": "filter",
     "nth": 0,
@@ -424,7 +436,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/overlays.css",
     "context": ".scoreboard,.journal",
     "property": "background",
     "nth": 0,
@@ -432,7 +444,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/cinematic.css",
+    "file": "src/styles/table-stage.css",
     "context": "@media (max-width:580px) | .hero .scene-host",
     "property": "mask-image",
     "nth": 0,
@@ -440,7 +452,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/clarity.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card > .corner:not(.bottom)",
     "property": "color",
     "nth": 0,
@@ -448,15 +460,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/clarity.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card > .corner:not(.bottom)",
     "property": "background",
     "nth": 0,
     "value": "#0b1518e8",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/clarity.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card:disabled,\nbody[data-screen=\"game\"] .hand .card:disabled:hover",
     "property": "filter",
     "nth": 0,
@@ -464,15 +477,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/clarity.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card.playable",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 0 2px #f5d58c, 0 0 18px #e4ba6f55",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": ".played.winner .card",
     "property": "box-shadow",
     "nth": 0,
@@ -480,7 +494,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/foresight.css",
+    "file": "src/styles/overlays.css",
     "context": ".foresight-heading",
     "property": "background",
     "nth": 0,
@@ -488,7 +502,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/foresight.css",
+    "file": "src/styles/overlays.css",
     "context": "body[data-screen=\"game\"] .foresight-cards .card",
     "property": "filter",
     "nth": 0,
@@ -496,7 +510,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/fullscreen.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "border",
     "nth": 0,
@@ -504,7 +518,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/fullscreen.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "box-shadow",
     "nth": 0,
@@ -512,7 +526,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/fullscreen.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
     "nth": 0,
@@ -520,15 +534,16 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/fullscreen.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .scene-host:after",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(#0b0e1066, transparent 20%, transparent 62%, #0b0e10b0)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "overwritten"
   },
   {
-    "file": "src/home-menu.css",
+    "file": "src/styles/entry-lobby.css",
     "context": "body[data-screen=\"home\"]",
     "property": "background",
     "nth": 0,
@@ -536,7 +551,7 @@
     "reason": "backdrop"
   },
   {
-    "file": "src/home-menu.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".home-screen .home-scene",
     "property": "background",
     "nth": 0,
@@ -544,7 +559,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/home-menu.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".home-screen .home-scene:after",
     "property": "background",
     "nth": 0,
@@ -552,23 +567,24 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/home-menu.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".home-title h1",
     "property": "text-shadow",
     "nth": 0,
     "value": "0 4px 24px #0006",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
-    "file": "src/home-menu.css",
-    "context": "@media (max-width: 700px) and (orientation: portrait) | .home-screen .home-scene:after",
+    "file": "src/styles/entry-lobby.css",
+    "context": "@media (max-width:640px) and (orientation:portrait) | .home-screen .home-scene:after",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(90deg, #101516 0%, #101516e8 45%, #10151622 80%), linear-gradient(0deg, #101516, transparent 45%)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": "body[data-screen=\"lobby\"]",
     "property": "background",
     "nth": 0,
@@ -576,7 +592,7 @@
     "reason": "backdrop"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .lobby-scene",
     "property": "background",
     "nth": 0,
@@ -584,7 +600,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .lobby-scene:after",
     "property": "background",
     "nth": 0,
@@ -592,7 +608,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-felt",
     "property": "border",
     "nth": 0,
@@ -600,7 +616,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-felt",
     "property": "background",
     "nth": 0,
@@ -608,7 +624,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-felt",
     "property": "box-shadow",
     "nth": 0,
@@ -616,7 +632,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .seat .avatar",
     "property": "border",
     "nth": 0,
@@ -624,7 +640,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .seat .avatar",
     "property": "background",
     "nth": 0,
@@ -632,7 +648,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .seat .avatar",
     "property": "color",
     "nth": 0,
@@ -640,7 +656,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .bot-seat .avatar",
     "property": "color",
     "nth": 0,
@@ -648,7 +664,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .bot-seat .avatar",
     "property": "background",
     "nth": 0,
@@ -656,7 +672,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .empty .avatar",
     "property": "background",
     "nth": 0,
@@ -664,7 +680,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/lobby.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".lobby-table .empty .avatar",
     "property": "color",
     "nth": 0,
@@ -672,143 +688,143 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "border",
     "nth": 0,
     "value": "3px solid #7f573e",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "border-left",
     "nth": 0,
     "value": "8px solid #402127",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(100deg,#622c37,#291c27)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "color",
     "nth": 0,
     "value": "#c4a66e",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-book",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-book",
     "property": "box-shadow",
     "nth": 0,
     "value": "3px 5px 7px #0007",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-orb",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-orb",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(circle at 30% 25%,#b5e7df,#54838b 45%,#203b4c 80%)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-orb",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-orb",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 11px 0 -3px #997c45,0 0 14px #7ad1cf44",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "border",
     "nth": 0,
     "value": "3px double #b49c62",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "background",
     "nth": 0,
     "value": "repeating-linear-gradient(45deg,#213c3b 0 6px,#294a47 6px 12px)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-deck",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-deck",
     "property": "box-shadow",
     "nth": 0,
     "value": "2px 2px 0 #d0c09a,4px 4px 0 #29413b,5px 6px 0 #c1ae88",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "border",
     "nth": 0,
     "value": "2px solid #d3b96a",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "background",
     "nth": 0,
     "value": "#987437",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-coins",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-coins",
     "property": "box-shadow",
     "nth": 0,
     "value": "-7px 4px 0 #b28a48,-2px 8px 0 #73572d",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(90deg,#8a7552,#ead9a9,#a2926f)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 7px 0 3px #9a7a40",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle:before",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle:before",
     "property": "background",
     "nth": 0,
     "value": "#ffdda1",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/round-summary.css",
-    "context": "@media (max-width:850px) | .prop-candle:before",
+    "file": "src/styles/table-stage.css",
+    "context": ".prop-candle:before",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 15px 8px #e9a45a30",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/social.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table-ring",
     "property": "border-color",
     "nth": 0,
@@ -816,7 +832,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/social.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table-ring",
     "property": "box-shadow",
     "nth": 0,
@@ -824,7 +840,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/spectator.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".room-directory",
     "property": "background",
     "nth": 0,
@@ -832,15 +848,16 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/base.css",
     "context": "body",
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(ellipse at 20% 35%,#203a3d66,transparent 55%),var(--night)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".brand-icon",
     "property": "color",
     "nth": 0,
@@ -848,7 +865,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/entry-lobby.css",
     "context": ".hero-cards .card",
     "property": "box-shadow",
     "nth": 0,
@@ -856,15 +873,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/base.css",
     "context": ".panel",
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(130deg,#203139,#1a2b32)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "border",
     "nth": 0,
@@ -872,23 +890,25 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "background",
     "nth": 0,
     "value": "#2c4949",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".avatar",
     "property": "color",
     "nth": 0,
     "value": "#d7c394",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".empty .avatar",
     "property": "background",
     "nth": 0,
@@ -896,7 +916,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".empty .avatar",
     "property": "color",
     "nth": 0,
@@ -904,15 +924,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "border",
     "nth": 0,
     "value": "1px solid #507d6d55",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table",
     "property": "background",
     "nth": 0,
@@ -920,7 +941,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table-ring",
     "property": "border",
     "nth": 0,
@@ -928,7 +949,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".player.active .avatar",
     "property": "border-color",
     "nth": 0,
@@ -936,23 +957,25 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".played.winner .card",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 0 2px var(--gold),0 0 25px #d7be6244",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".table-empty>span",
     "property": "color",
     "nth": 0,
     "value": "#b5b97544",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card",
     "property": "background",
     "nth": 0,
@@ -960,7 +983,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card",
     "property": "border",
     "nth": 0,
@@ -968,7 +991,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card",
     "property": "color",
     "nth": 0,
@@ -976,7 +999,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card",
     "property": "box-shadow",
     "nth": 0,
@@ -984,15 +1007,16 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card:before",
     "property": "border",
     "nth": 0,
     "value": "1px solid currentColor",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card.playable",
     "property": "box-shadow",
     "nth": 0,
@@ -1000,7 +1024,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/style.css",
+    "file": "src/styles/table-stage.css",
     "context": ".card.playable:hover",
     "property": "background",
     "nth": 0,
@@ -1008,7 +1032,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .player .avatar,body[data-screen=\"game\"] .own-status .avatar",
     "property": "border",
     "nth": 0,
@@ -1016,7 +1040,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .player .avatar,body[data-screen=\"game\"] .own-status .avatar",
     "property": "background",
     "nth": 0,
@@ -1024,7 +1048,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .player .avatar,body[data-screen=\"game\"] .own-status .avatar",
     "property": "color",
     "nth": 0,
@@ -1032,7 +1056,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": ".suit-mark",
     "property": "background",
     "nth": 0,
@@ -1040,7 +1064,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-clarity.css",
+    "file": "src/styles/table-stage.css",
     "context": ".suit-mark",
     "property": "color",
     "nth": 0,
@@ -1048,7 +1072,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-dock.css",
+    "file": "src/styles/table-stage.css",
     "context": "@media (max-width:850px) | body[data-screen=\"game\"] .table .scene-host:after",
     "property": "background",
     "nth": 0,
@@ -1056,7 +1080,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-play.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"][data-table-layout] .table .played-cards .played .card",
     "property": "border",
     "nth": 0,
@@ -1064,7 +1088,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-play.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"][data-table-layout] .table .played-cards .played .card",
     "property": "box-shadow",
     "nth": 0,
@@ -1072,7 +1096,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-play.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"][data-table-layout] .table .played-cards .played.winner .card",
     "property": "outline",
     "nth": 0,
@@ -1080,7 +1104,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-polish.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .bid-options[data-after=\"true\"]",
     "property": "mask-image",
     "nth": 0,
@@ -1088,7 +1112,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-polish.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .bid-options[data-before=\"true\"]",
     "property": "mask-image",
     "nth": 0,
@@ -1096,7 +1120,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-polish.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .bid-options[data-before=\"true\"][data-after=\"true\"]",
     "property": "mask-image",
     "nth": 0,
@@ -1104,7 +1128,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-polish.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .played .card",
     "property": "box-shadow",
     "nth": 0,
@@ -1112,7 +1136,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-polish.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"][data-table-layout].has-webgl .table .played-cards .played .card-contact-shadow",
     "property": "box-shadow",
     "nth": 0,
@@ -1120,7 +1144,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"]",
     "property": "background",
     "nth": 0,
@@ -1128,7 +1152,7 @@
     "reason": "backdrop"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
     "nth": 0,
@@ -1136,7 +1160,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .player .avatar",
     "property": "border",
     "nth": 0,
@@ -1144,7 +1168,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .player .avatar",
     "property": "background",
     "nth": 0,
@@ -1152,7 +1176,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .played .card,body[data-screen=\"game\"].has-webgl .played .card",
     "property": "filter",
     "nth": 0,
@@ -1160,7 +1184,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": ".own-status .avatar",
     "property": "background",
     "nth": 0,
@@ -1168,7 +1192,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": ".own-status .avatar",
     "property": "border",
     "nth": 0,
@@ -1176,7 +1200,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": ".own-status .avatar",
     "property": "color",
     "nth": 0,
@@ -1184,7 +1208,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand-section",
     "property": "background",
     "nth": 0,
@@ -1192,7 +1216,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card,\nbody[data-screen=\"game\"] .hand.large-hand .card",
     "property": "filter",
     "nth": 0,
@@ -1200,7 +1224,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card,\nbody[data-screen=\"game\"] .hand.large-hand .card",
     "property": "border",
     "nth": 0,
@@ -1208,7 +1232,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card:hover",
     "property": "background-color",
     "nth": 0,
@@ -1216,23 +1240,25 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card.playable",
     "property": "box-shadow",
     "nth": 0,
     "value": "inset 0 0 0 1px var(--gold),0 0 0 1px var(--gold)",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card.selected",
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 45%, transparent)",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "overwritten"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".selected-preview .card",
     "property": "filter",
     "nth": 0,
@@ -1240,7 +1266,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".selected-preview .card",
     "property": "box-shadow",
     "nth": 0,
@@ -1248,7 +1274,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .scene-host:after",
     "property": "background",
     "nth": 0,
@@ -1256,15 +1282,15 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
-    "nth": 1,
+    "nth": 0,
     "value": "radial-gradient(ellipse at center,#173f32,#09261c)",
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table .scene-host canvas",
     "property": "filter",
     "nth": 0,
@@ -1272,15 +1298,15 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": "body[data-screen=\"game\"] .table",
     "property": "background",
-    "nth": 2,
+    "nth": 0,
     "value": "radial-gradient(ellipse at center,#173d30,var(--table-felt))",
     "reason": "gradient/image"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".own-status:before",
     "property": "border",
     "nth": 0,
@@ -1288,7 +1314,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "#confirm-play:after",
     "property": "border",
     "nth": 0,
@@ -1296,15 +1322,15 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "body[data-screen=\"game\"] .hand .card.selected",
     "property": "box-shadow",
-    "nth": 1,
+    "nth": 0,
     "value": "0 0 0 3px var(--table-selection), 0 0 16px color-mix(in srgb, var(--table-selection) 35%, transparent)",
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.hovered",
     "property": "box-shadow",
     "nth": 0,
@@ -1312,7 +1338,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": "@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.selected",
     "property": "box-shadow",
     "nth": 0,
@@ -1320,7 +1346,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hover-preview .card",
     "property": "filter",
     "nth": 0,
@@ -1328,7 +1354,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/hand-actions.css",
     "context": ".hover-preview .card",
     "property": "box-shadow",
     "nth": 0,
@@ -1336,7 +1362,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/table-ui.css",
+    "file": "src/styles/table-stage.css",
     "context": ".roundbar",
     "property": "background",
     "nth": 0,
@@ -1344,7 +1370,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal .trump-card-face,.trump-reveal-back",
     "property": "box-shadow",
     "nth": 0,
@@ -1352,7 +1378,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-back",
     "property": "border",
     "nth": 0,
@@ -1360,7 +1386,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-back",
     "property": "background",
     "nth": 0,
@@ -1368,7 +1394,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-back",
     "property": "color",
     "nth": 0,
@@ -1376,7 +1402,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-back",
     "property": "text-shadow",
     "nth": 0,
@@ -1384,7 +1410,7 @@
     "reason": "card/prop/scene/game-color"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-sheen",
     "property": "background",
     "nth": 0,
@@ -1392,7 +1418,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/trump-display.css",
+    "file": "src/styles/table-stage.css",
     "context": ".trump-reveal-sheen",
     "property": "mask",
     "nth": 0,
@@ -1400,7 +1426,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/ui/theme.css",
+    "file": "src/styles/tokens.css",
     "context": "@font-face ",
     "property": "src",
     "nth": 0,
@@ -1408,7 +1434,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/ui/theme.css",
+    "file": "src/styles/tokens.css",
     "context": "@font-face ",
     "property": "src",
     "nth": 1,
@@ -1416,7 +1442,7 @@
     "reason": "gradient/image"
   },
   {
-    "file": "src/ui/theme.css",
+    "file": "src/styles/tokens.css",
     "context": ":root",
     "property": "--table-felt",
     "nth": 0,
@@ -1424,10 +1450,10 @@
     "reason": "felt-base"
   },
   {
-    "file": "src/visual-first.css",
-    "context": "@media (max-width:700px) and (orientation:portrait) | .home-screen .home-scene:after",
+    "file": "src/styles/entry-lobby.css",
+    "context": "@media (max-width:640px) and (orientation:portrait) | .home-screen .home-scene:after",
     "property": "background",
-    "nth": 0,
+    "nth": 1,
     "value": "linear-gradient(90deg,#101516 0%,#101516cc 27%,transparent 80%),linear-gradient(0deg,#101516,transparent 40%)",
     "reason": "gradient/image"
   }

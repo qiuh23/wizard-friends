@@ -6,21 +6,20 @@ import { RulesModal } from './rules-modal';
 import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, GameMenu, Lifecycle, LobbyNavigation, RoomConfirmation, ContinuationModal, ContinuationResume } from './chrome';
 import { useUIModel, publish, patchDraft } from './store';
 import type { UIModel, RoomModel } from './types';
-import './theme.css';
-import '../home-dock.css';
 
 function Interface() {
   const model = useUIModel(), room = model as RoomModel;
   const lobby = model.state?.phase === 'lobby';
+  const screen = !model.state ? 'home' : lobby ? 'lobby' : 'game';
   return <>
     <LobbyNavigation model={model}/>
-    <div className="page" key={model.renderEpoch}>
+    <div className="page" key={screen} data-screen-node={screen}>
       {(!model.state || lobby) && <header className={`topbar ${!model.state ? 'home-tools' : ''}`}>
         {!model.state && <div className="home-brand"><h1>巫师牌</h1><small>{model.domestic ? '国内站' : '海外站'}</small></div>}
         {lobby && <a className="brand" href={location.pathname}><span className="brand-icon">✦</span><span>巫师牌<small>WIZARD / FRIENDS TABLE</small></span></a>}
         <div className="top-actions">
-          {model.state && !model.domestic && <button type="button" className="text-button" data-safety-notice="">隐私 / 举报</button>}
-          {!model.state && <RulesButton/>}<QuickSettings model={model}/>
+          {model.state && !model.domestic && <button type="button" className="text-button" data-safety-notice="" onClick={event => model.actions?.showSafetyNotice(event.currentTarget)}>隐私 / 举报</button>}
+          {!model.state && <RulesButton actions={model.actions}/>}<QuickSettings model={model}/>
         </div>
         {lobby && <><LobbyStart model={room}/><span className="control-host" data-chat-host=""/></>}
       </header>}
@@ -34,8 +33,8 @@ function Interface() {
     </div>
     <div id="notice" className="notice" role="status" aria-live="polite">{model.status}</div>
     {!model.state && model.joinOpen && !model.rulesOpen && <JoinRoomModal model={model}/>}
-    {model.rulesOpen && <RulesModal/>}
-    {model.confirmation && <RoomConfirmation key={model.confirmation.id} confirmation={model.confirmation}/>}
+    {model.rulesOpen && <RulesModal onClose={model.actions?.closeRules}/>}
+    {model.confirmation && <RoomConfirmation key={model.confirmation.id} confirmation={model.confirmation} actions={model.actions}/>}
     {model.state && <ContinuationModal model={room}/>}
   </>;
 }
@@ -43,7 +42,13 @@ function Interface() {
 let root: ReturnType<typeof createRoot> | undefined;
 /** Synchronous boundary lets retained scene/layout adapters observe committed DOM. */
 export function renderUI(model: UIModel) {
-  if (!root) { publish(model); root = createRoot(document.getElementById('app')!); }
-  flushSync(() => { publish(model); root!.render(<Interface/>); });
+  if (root) {
+    flushSync(() => publish(model));
+    return;
+  }
+  publish(model);
+  const initialRoot = createRoot(document.getElementById('app')!);
+  root = initialRoot;
+  flushSync(() => initialRoot.render(<Interface/>));
 }
 export function updateUIDraft(patch: Partial<UIModel>) { flushSync(() => patchDraft(patch)); }

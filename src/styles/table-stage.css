@@ -1,0 +1,2307 @@
+/* Table and fallback scene */
+
+.table { overflow: hidden; }
+.scene-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.game-layout { grid-template-columns: minmax(0,1fr) 256px; gap: 20px; }
+.has-webgl .table-ring { display: none; }
+.table .scene-host:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom,#14121580,transparent 32%,transparent 80%,#14121566);
+  pointer-events: none;
+}
+body[data-screen="game"] footer { display: none; }
+body[data-screen="game"] .game-layout { display: block; }
+body[data-screen="game"] .table .scene-host { inset: 0; }
+body[data-screen="game"] .game-layout aside[hidden] { display: none; }
+body[data-screen="game"].has-webgl .table-ring { display: none; }
+body[data-screen="game"] .table .scene-host:after {
+  background: linear-gradient(#08251c66,transparent 35%,#08251c33);
+}
+body[data-screen="game"] .table .scene-host canvas { filter: none; }
+body[data-screen="game"] .game-layout aside {
+  position: fixed;
+  z-index: 11;
+  right: 18px;
+  bottom: 18px;
+  overflow-y: auto;
+  display: block;
+  padding: 15px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(15px);
+  top: 124px;
+  width: min(1080px,calc(100vw - 36px));
+}
+.table-props i { position: absolute; display: block; }
+body[data-screen="game"]:not(.has-webgl) .table-props :is(.prop-candle,.prop-book,.prop-orb)::after {
+  content: '';
+  position: absolute;
+  inset: -20px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--gold) 24%, transparent), transparent 70%);
+  box-shadow: var(--glow-candle);
+}
+body[data-screen="game"] {
+  overflow: hidden;
+  background: #071d18;
+  --hand-height: var(--fan-height,194px);
+  --hand-bottom: max(12px,env(safe-area-inset-bottom));
+  --dock-gap: 12px;
+}
+
+@keyframes candle-turn-breathe {
+  0%, 100% { box-shadow: var(--effect-avatar-candle-min); }
+  50% { box-shadow: var(--effect-avatar-candle-max); }
+}
+
+body[data-screen="game"] .table .scene-host:after { display: none; }
+body[data-screen="game"][data-table-layout="strip"]:has(.table[data-low-height="true"]):not(.hand-expanded):has(.hand) {
+  --hand-height: 72px;
+}
+
+@keyframes bid-breathe {
+  0%,100% { box-shadow: var(--effect-table-polish-effect-43); }
+  50% { box-shadow: var(--effect-table-polish-effect-44); }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] .game-layout > aside {
+  top: max(64px, calc(env(safe-area-inset-top) + 56px));
+  bottom: var(--ui-overlay-bottom, 240px);
+  height: auto;
+  max-height: calc(100dvh - 64px - var(--ui-overlay-bottom, 240px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width:800px) {
+  .game-layout aside { gap: 14px; }
+  .game-layout aside {
+    display: grid;
+    align-items: start;
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: 10px;
+  }
+}
+
+@media (max-width:580px) {
+  .game-layout aside { gap: 10px; }
+}
+
+@media (min-width:801px) {
+  body[data-screen="game"] .table { height: clamp(300px,40vh,400px); }
+}
+
+body[data-screen="game"] .page {
+  max-width: none;
+  padding: 0;
+  height: 100dvh;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .game-layout aside {
+    top: 114px;
+    width: calc(100vw - 20px);
+    right: 10px;
+    padding: 12px;
+  }
+  body[data-screen="game"] .table .scene-host:after { background: none; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) {
+    --hand-height: 116px;
+    --hand-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width:599px) and (max-height:700px) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) {
+    --hand-height: 84px;
+    --hand-bottom: calc(48px + env(safe-area-inset-bottom));
+    --dock-gap: 6px;
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] {
+  --hand-height: 84px;
+  --hand-bottom: max(8px,env(safe-area-inset-bottom));
+}
+
+/* Round and trump HUD */
+
+dialog.trump-preview { position: fixed; color: var(--ui-text); }
+dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter: blur(7px); }
+.roundbar b { margin: 0 4px; color: var(--gold); }
+body[data-game-theme="wizard"][data-screen="game"] .roundbar > .trick-progress:nth-child(2) {
+  font-size: var(--font-size-14);
+}
+body[data-screen="game"] .table .trump-display .table-trump::before { display: none; }
+.trump-reveal .trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-32); }
+.trump-preview::backdrop { background: var(--ui-backdrop); }
+
+@media (max-width:359px) and (orientation:portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar b { margin-inline: 0; }
+}
+
+/* Opponent seats */
+
+.avatar {
+  border: 1px solid #73958955;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ui-font);
+  font-size: var(--font-size-20);
+}
+.game-layout { display: grid; }
+.table-ring {
+  position: absolute;
+  inset: 70px 25px 30px;
+  border: 1px solid #9cba8740;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.empty .avatar {
+  background: none;
+  color: #638083;
+  border-style: dashed;
+}
+.player {
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+.player.active .avatar { border-color: var(--gold); }
+.player b { overflow-wrap: anywhere; }
+.player small { font-size: var(--font-size-11); }
+.prediction { font-family: var(--ui-font); }
+.prediction small {
+  display: block;
+  font-family: var(--ui-font);
+  font-size: var(--font-size-11);
+  margin-top: 4px;
+}
+[data-site-edition="cn"] .player .seat-name {
+  max-width: none;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.prediction i {
+  font-size: var(--font-size-12);
+  font-style: normal;
+  color: var(--ui-text);
+}
+body[data-screen="game"] .opponents { gap: 16px; }
+body[data-screen="game"] .player .prediction { font-family: inherit; line-height: 1.5; }
+body[data-screen="game"] .player .avatar {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  grid-row: 1 / 3;
+  font-size: var(--font-size-20);
+  border: 1px solid #a9986e;
+  border-radius: 50%;
+  background: linear-gradient(135deg,#344a3c,#182a27);
+}
+body[data-screen="game"] .player b {
+  color: var(--ui-text);
+  text-align: left;
+  font-size: var(--font-size-14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-screen="game"] .player.active {
+  border: 2px solid var(--gold);
+  background: var(--ui-surface);
+  box-shadow: var(--effect-table-ui-player-active-48);
+}
+body[data-screen="game"] .player .prediction b {
+  font: 600 var(--font-size-18)/1.25 var(--ui-font);
+  color: var(--ui-text);
+  white-space: nowrap;
+}
+body[data-game-theme="wizard"][data-screen="game"] .roundbar b { color: var(--gold); }
+body[data-screen="game"] .player .prediction .target-secret b {
+  font-size: var(--font-size-12);
+  font-weight: 500;
+  line-height: 1.8;
+  font-family: inherit;
+  color: var(--ui-text);
+}
+body[data-screen="game"] .player .prediction > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: row;
+  justify-content: center;
+  align-items: baseline;
+  gap: 3px;
+}
+body[data-screen="game"] .roundbar span:nth-child(2) {
+  color: var(--ui-text);
+  white-space: nowrap;
+  letter-spacing: 0;
+  font-size: var(--font-size-12);
+  display: none;
+}
+body[data-screen="game"] .player .prediction .target-secret {
+  flex-direction: column;
+  gap: 0;
+  align-items: center;
+}
+body[data-screen="game"] .table .player .prediction > span {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+}
+body[data-screen="game"] .table .player .prediction .target-secret b {
+  font-size: var(--font-size-12);
+}
+body[data-screen="game"][data-table-layout="strip"] .table[data-low-height="true"] .opponents .player {
+  grid-template-columns: 26px minmax(0,1fr);
+  column-gap: 3px;
+}
+body[data-screen="game"][data-table-layout="strip"] .table[data-low-height="true"] .player .turn-label {
+  display: none;
+}
+body[data-screen="game"][data-table-layout="strip"] .table[data-low-height="true"] .player.active .seat-name {
+  color: var(--ui-text);
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .prediction {
+  pointer-events: none;
+}
+body[data-screen="game"][data-foresight="true"][data-table-layout="strip"] .table .player .turn-label {
+  display: block;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction > span {
+  gap: 1px;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction :is(small, b) {
+  font-size: var(--font-size-11);
+  line-height: 14px;
+}
+
+@media (max-width:580px) {
+  .seat .avatar {
+    width: 30px;
+    height: 30px;
+    font-size: var(--font-size-16);
+  }
+}
+
+@media (max-width:600px) {
+  body[data-screen="game"] .opponents { flex-wrap: wrap; }
+  body[data-screen="game"] .player { flex: 1 1 25%; }
+}
+
+@media (max-height:520px) and (min-width:601px) {
+  body[data-screen="game"] .player { flex-direction: row; }
+}
+
+@media (max-width:700px) {
+  body[data-screen="game"] .opponents { gap: 5px; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player b { font-size: var(--font-size-12); }
+  body[data-screen="game"] .player .prediction .target-secret b { font-size: var(--font-size-12); }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player b { font-size: var(--font-size-12); }
+}
+
+body[data-screen="game"] .roundbar b { font: 600 var(--font-size-16)/20px var(--ui-font); }
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player .prediction > span,.player .prediction .target-secret {
+    flex-direction: row;
+    gap: 2px;
+  }
+  body[data-screen="game"] .player .prediction b { font-size: var(--font-size-16); }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] .roundbar b {
+  font: 700 var(--font-size-18)/22px var(--ui-font);
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player .prediction .target-secret b { font-size: var(--font-size-12); }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player .prediction b { font-size: var(--font-size-18); }
+}
+
+body[data-screen="game"] .table .player .prediction b {
+  font: 600 var(--font-size-16)/1.1 var(--ui-font);
+  color: var(--gold);
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .table .player .prediction {
+    gap: 4px;
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .table .player .prediction > span {
+    gap: 1px;
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .table .player .prediction b {
+    font-size: var(--font-size-13);
+    line-height: 1.1;
+  }
+}
+
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .player .prediction b {
+  font-size: var(--font-size-12);
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .prediction b {
+  font-size: var(--font-size-12);
+}
+body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction b {
+  font: 700 var(--font-size-16)/20px var(--font-card);
+  color: var(--gold);
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction > span {
+    gap: 1px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction small {
+    font-size: var(--font-size-11);
+    line-height: 14px;
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .prediction b {
+    font-size: var(--font-size-13);
+    line-height: 15px;
+  }
+}
+
+/* Played cards and card faces */
+
+.played-cards { align-items: center; justify-content: center; }
+.played { text-align: center; }
+.played .corner { top: 7px; left: 8px; }
+.played .corner.bottom {
+  top: auto;
+  bottom: 7px;
+  right: 8px;
+  left: auto;
+}
+.played .corner small { font-size: var(--font-size-11); }
+.played>small { color: var(--ui-text-muted); overflow-wrap: anywhere; }
+.player small { color: var(--ui-text-muted); }
+.prediction small { text-align: center; color: var(--ui-text-muted); }
+.card {
+  width: 92px;
+  height: 137px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #ede7d7;
+  border: 3px solid #dcd4bc;
+  color: #3b6c86;
+  box-shadow: var(--effect-style-card-35);
+  padding: 0;
+}
+.avatar {
+  background: linear-gradient(150deg,#4a4836,#202c2a);
+  border-color: #a18b565e;
+  color: #e1c58c;
+  box-shadow: var(--shadow-1);
+}
+.table {
+  background: radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%);
+  border: 1px solid #957a453a;
+  border-top: 0;
+  isolation: isolate;
+  box-shadow: var(--effect-cinematic-table-4);
+}
+.player { background: linear-gradient(#181b1ad9,#181b1a70); }
+.card.playable { opacity: 1; box-shadow: var(--effect-style-card-playable-36); }
+.card.playable:hover { background: #fff8df; transform: translateY(-9px); }
+.corner {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  font-family: var(--font-card);
+  font-size: var(--font-size-20);
+  line-height: 1;
+}
+.scene-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.opponents { z-index: 2; }
+.prediction { color: var(--ui-text); font-size: var(--font-size-20); }
+.table-caption {
+  text-align: center;
+  letter-spacing: 1px;
+  position: absolute;
+  bottom: 15px;
+  left: 0;
+  right: 0;
+  color: var(--ui-text-muted);
+  z-index: 3;
+  font-size: var(--font-size-11);
+  text-shadow: 0 2px 5px var(--ui-text-shadow-color);
+}
+
+@media (max-width:580px) {
+  .prediction { font-size: var(--font-size-16); }
+  .table-caption {
+    font-size: var(--font-size-11);
+    bottom: 11px;
+    letter-spacing: 0;
+  }
+  .table-ring { inset: 100px 10px 35px; }
+  .played .corner small { font-size: var(--font-size-11); margin-top: 2px; }
+}
+
+@media (min-width:801px) {
+  body[data-screen="game"] .prediction { font-size: var(--font-size-16); }
+}
+
+.corner small {
+  display: block;
+  font-size: var(--font-size-12);
+  margin-top: 3px;
+}
+
+@media (max-width:580px) {
+  .player small { font-size: var(--font-size-11); }
+  .prediction small { font-size: var(--font-size-11); }
+  .played .corner.bottom { bottom: 3px; right: 4px; }
+  .played .card:before { inset: 4px; }
+  .has-webgl .played>small { overflow-wrap: anywhere; }
+}
+
+.corner.bottom {
+  top: auto;
+  left: auto;
+  bottom: 9px;
+  right: 9px;
+  transform: rotate(180deg);
+}
+.played-cards { gap: 14px; }
+
+@media (max-width:1100px) {
+  .game-layout { grid-template-columns: minmax(0,1fr) 220px; gap: 15px; }
+}
+
+@media (max-width:800px) {
+  .game-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width:580px) {
+  .played .corner { top: 3px; left: 4px; }
+}
+
+.avatar .avatar-seat {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font: 600 var(--font-size-11)/1.3 var(--ui-font);
+  border-radius: 50%;
+  padding: 1px 3px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+.hero .scene-host {
+  top: 185px;
+  left: -80px;
+  right: -100px;
+  bottom: 35px;
+  z-index: -1;
+  mask-image: linear-gradient(to bottom,transparent 0,#000 14%,#000 80%,transparent 100%);
+}
+.has-webgl .table {
+  background: radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%);
+  box-shadow: var(--effect-cinematic-has-webgl-table-5);
+}
+.table .scene-host { z-index: 0; }
+
+@media (min-width:1500px) {
+  .hero .scene-host { top: 190px; bottom: 25px; }
+}
+
+@media (max-width:1100px) {
+  .hero .scene-host {
+    left: -80px;
+    right: -75px;
+    top: 180px;
+    bottom: 55px;
+  }
+}
+
+@media (max-width:800px) {
+  .hero .scene-host {
+    left: -65px;
+    right: -35px;
+    top: 210px;
+    bottom: 60px;
+  }
+}
+
+@media (max-width:580px) {
+  .hero .scene-host {
+    top: 177px;
+    bottom: 34px;
+    mask-image: linear-gradient(transparent,#000 15%,#000 80%,transparent);
+    left: -15px;
+    right: -15px;
+  }
+}
+
+@media (max-width:850px) {
+  .table-props .prop-book { left: 24px; top: 18%; }
+  .table-props .prop-orb { right: 24px; top: 19%; }
+  .table-props .prop-deck,.table-props .prop-coins { top: 49%; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  .table-props .prop-book { left: 5px; top: 46%; }
+  .table-props .prop-orb { right: 8px; top: 40%; }
+}
+
+.trump-display .table-trump { font-size: var(--font-size-13); }
+.player.active { background: linear-gradient(#484131ec,#292a21b0); }
+.has-webgl .played-cards { z-index: 3; }
+.has-webgl .played { flex: 1; }
+.has-webgl .played>small { border: 1px solid var(--ui-border); margin: 0; }
+body[data-screen="game"] .table {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+body[data-screen="game"] .table-caption {
+  left: 22px;
+  bottom: 18px;
+  right: auto;
+  font-size: var(--font-size-11);
+}
+
+@media (max-width:600px) {
+  body[data-screen="game"] .table-caption {
+    bottom: 5px;
+    left: 10px;
+    font-size: var(--font-size-11);
+  }
+}
+
+body[data-screen="game"] .player { box-shadow: none; border-radius: var(--radius-sm); }
+body[data-screen="game"] .table-ring {
+  display: block;
+  border-color: var(--trump-color);
+  box-shadow: var(--effect-social-table-ring-30);
+}
+
+@media (max-width:700px) {
+  body[data-screen="game"] .player { min-width: 0; }
+}
+
+body[data-screen="game"] .opponents {
+  justify-content: space-around;
+  position: absolute;
+  left: 0;
+  top: 110px;
+  bottom: calc(var(--hand-height) + 152px);
+  width: 100%;
+  height: auto;
+  transform: none;
+  display: block;
+  pointer-events: none;
+}
+body[data-screen="game"] .player {
+  background: var(--ui-surface);
+  position: absolute;
+  left: var(--seat-x);
+  top: var(--seat-y);
+  transform: translate(-50%,-50%);
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 3px 8px;
+  border: 1px solid var(--ui-border);
+  pointer-events: auto;
+}
+body[data-screen="game"] .table {
+  background: radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%);
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .opponents {
+    align-items: start;
+    justify-content: center;
+    gap: 8px;
+  }
+  .played-state:after { content: attr(data-compact); font-size: var(--font-size-12); }
+}
+
+.played .card {
+  transform: perspective(500px) rotateX(20deg) rotateZ(-3deg);
+  box-shadow: var(--effect-cinematic-played-card-8);
+}
+.card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester {
+  background-size: 100% 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: #e0c992;
+  box-shadow: var(--effect-cinematic-wizard-card-jester-11);
+  transform-style: preserve-3d;
+}
+.seat-count {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  font-size: var(--font-size-13);
+  white-space: nowrap;
+}
+.table-trump { color: var(--trump-color); }
+.own-status .avatar {
+  background: #33493a;
+  border: 2px solid #b8a178;
+  color: #ffe7b5;
+}
+
+@media (max-width:1024px) {
+  .seat-count { padding-left: var(--space-2); font-size: var(--font-size-12); }
+}
+
+.turn-label {
+  font-size: var(--font-size-12);
+  color: var(--gold);
+  font-weight: 600;
+}
+.card:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(125deg,#fff5c11a,transparent 35%,transparent 60%,#0002);
+  opacity: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+.table-trump:before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: var(--effect-social-table-trump-29);
+}
+.prop-candle:before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: -15px;
+  width: 7px;
+  height: 15px;
+  border-radius: 65% 35% 60% 40%;
+  background: #ffdda1;
+  box-shadow: var(--glow-candle);
+}
+.card .corner { visibility: hidden; }
+.card:disabled { opacity: 1; filter: none; }
+.played .card:disabled { filter: none; }
+.played-value { display: block; letter-spacing: 1px; }
+body[data-screen="game"].has-webgl .played-cards { gap: 12px; }
+body[data-screen="game"].has-webgl .played > small {
+  border-color: transparent;
+  color: var(--ui-text-muted);
+  background: var(--ui-surface);
+}
+.played.winner .card { box-shadow: var(--effect-clarity-played-winner-card-15); }
+body[data-screen="game"] .played.winner > small,
+body[data-screen="game"].has-webgl .played.winner > small {
+  color: var(--gold-ink);
+  background: var(--gold);
+  border: 2px solid var(--gold);
+  font-weight: 700;
+  box-shadow: var(--effect-clarity-has-webgl-played-winner-16);
+}
+body[data-screen="game"] .played.winner .played-value { color: var(--gold-ink); font-weight: 700; }
+body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
+  position: absolute;
+  inset: 110px 0 calc(var(--hand-height) + 152px);
+  display: block;
+  min-height: 0;
+  padding: 0;
+  pointer-events: none;
+}
+body[data-screen="game"] .played,body[data-screen="game"].has-webgl .played {
+  position: absolute;
+  left: var(--play-x);
+  top: var(--play-y);
+  transform: translate(-50%,-50%);
+  max-width: none;
+  min-width: 0;
+}
+body[data-screen="game"] .trump-display { top: 27%; }
+body[data-screen="game"] .roundbar { width: auto; }
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .roundbar { width: auto; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .opponents { bottom: calc(var(--hand-height) + 185px); }
+  body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
+    inset: 115px 0 calc(var(--hand-height) + 185px);
+  }
+  body[data-screen="game"] .trump-display { top: 24%; }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .opponents { top: 52px; bottom: 175px; }
+}
+
+@media (max-width:580px) {
+  .played-cards { flex-wrap: wrap; gap: 6px; }
+}
+
+.table-trump {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  top: 25%;
+  font-size: var(--font-size-16);
+  font-weight: 600;
+  padding: 9px 16px;
+  background: var(--ui-surface);
+  border: 1px solid currentColor;
+}
+.roundbar { justify-content: space-between; background: linear-gradient(90deg,#28241feb,#1b2020eb); }
+.seat-name { min-width: 0; flex: 1; }
+.played-value {
+  margin-top: 3px;
+  font-size: var(--font-size-13);
+  color: var(--ui-text);
+}
+
+@media (max-width:700px) {
+  .turn-label { font-size: var(--font-size-11); text-align: center; }
+  .table-trump {
+    top: 30%;
+    font-size: var(--font-size-14);
+    padding: 7px 12px;
+  }
+  body[data-screen="game"].has-webgl .played > small, .played-value { font-size: var(--font-size-11); }
+}
+
+@media (max-height:550px) and (min-width:701px) {
+  .table-trump {
+    top: 33%;
+    font-size: var(--font-size-13);
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width:580px) {
+  .played-value { letter-spacing: 0; }
+}
+
+@media (max-width:600px) {
+  body[data-screen="game"].has-webgl .played-cards { gap: 4px; }
+}
+
+body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card {
+  display: flex;
+  opacity: 1;
+  filter: none;
+  width: 78px;
+  height: 117px;
+  margin: auto;
+  pointer-events: none;
+  border-width: 2px;
+}
+body[data-screen="game"] .roundbar > .trick-progress:nth-child(2) {
+  display: inline;
+  white-space: nowrap;
+  font-size: var(--font-size-11);
+  color: var(--ui-text);
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar .trick-progress {
+    font-size: var(--font-size-14);
+    line-height: 20px;
+  }
+}
+
+body[data-screen="game"] .player.lead-seat.active {
+  border-color: var(--table-selection);
+  box-shadow: var(--effect-round-summary-player-lead-seat-active-22);
+}
+body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
+  max-width: 135px;
+  font-size: var(--font-size-12);
+  white-space: nowrap;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+body[data-screen="game"] .player > small {
+  display: block;
+  color: var(--ui-text-muted);
+  font-size: var(--font-size-12);
+  grid-column: 1 / 3;
+  line-height: 1.35;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player > small { font-size: var(--font-size-12); }
+  body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card {
+    width: 53px;
+    height: 80px;
+  }
+  body[data-screen="game"] .played-cards.compact-trick .played .card,body[data-screen="game"].has-webgl .played-cards.compact-trick .played .card {
+    width: 44px;
+    height: 66px;
+  }
+  body[data-screen="game"] .played-cards.compact-trick .played > small,body[data-screen="game"].has-webgl .played-cards.compact-trick .played > small {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 56px;
+    max-width: 56px;
+    height: 15px;
+    min-height: 15px;
+    margin-top: 1px;
+    padding: 0 2px;
+    border-width: 1px;
+    font-size: var(--font-size-12);
+    line-height: 13px;
+  }
+}
+
+body[data-screen="game"] .table .player .prediction small {
+  margin: 0;
+  font-size: var(--font-size-11);
+  color: var(--ui-text-muted);
+}
+body[data-screen="game"] .played .played-value { display: none; }
+body[data-screen="game"] .played .corner { font-size: var(--font-size-24); }
+body[data-screen="game"] .played.winner > small {
+  background: var(--gold);
+  color: var(--gold-ink);
+  border: 1px solid var(--gold);
+}
+body[data-screen="game"] .player .prediction small {
+  display: block;
+  margin: 0;
+  font-size: var(--font-size-12);
+  line-height: 1.3;
+  font-family: inherit;
+  color: var(--ui-text-muted);
+}
+body[data-screen="game"] .played > small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.played-name,.played-state {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.table-props { display: none; }
+.played-name { flex: 0 1 auto; min-width: 0; }
+.played-state { flex: 0 0 auto; min-height: 0; }
+.card > .corner:not(.bottom) {
+  visibility: visible;
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0;
+  background: none;
+  color: #fff0cb;
+  font: 700 var(--font-size-24)/1 var(--font-card);
+  text-align: left;
+  white-space: nowrap;
+}
+.card > .corner .card-value { font: inherit; line-height: .9; }
+.trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-24); }
+
+@media (max-width:850px) {
+  .trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-18); }
+  body[data-screen="game"] .played .corner { font-size: var(--font-size-18); }
+  body[data-screen="game"] .trump-display .table-trump {
+    top: 35px;
+    left: 0;
+    max-width: 180px;
+    font-size: var(--font-size-11);
+    padding: 4px 7px;
+  }
+}
+
+body[data-screen="game"] .player .prediction {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  grid-column: 1 / 3;
+  justify-content: space-between;
+  font-size: var(--font-size-12);
+}
+body[data-screen="game"] .player .turn-label { grid-column: 1/3; font-size: var(--font-size-12); }
+body[data-screen="game"] .player .prediction {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  text-align: center;
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .player .prediction { font-size: var(--font-size-12); }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player .avatar {
+    grid-row: 1;
+    width: 20px;
+    height: 20px;
+    font-size: var(--font-size-12);
+  }
+  body[data-screen="game"] .player .prediction {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    min-height: 20px;
+  }
+  body[data-screen="game"] .player .turn-label { display: none; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player .avatar { grid-row: 1; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .own-status .avatar { grid-column: 1; }
+  .played-name { flex: 1; min-width: 0; }
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
+    inset: 52px 0 175px;
+  }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player {
+    grid-template-columns: 26px 1fr;
+    left: clamp(63px,var(--seat-x),calc(100% - 63px));
+  }
+  body[data-screen="game"].hand-expanded .opponents { bottom: 343px; }
+  body[data-screen="game"].hand-expanded .played-cards,body[data-screen="game"].hand-expanded.has-webgl .played-cards,body[data-screen="game"].hand-expanded:not(.has-webgl) .played-cards {
+    bottom: 343px;
+  }
+  body[data-screen="game"]:has(.own-action) .opponents { bottom: calc(var(--hand-height) + 155px); }
+  body[data-screen="game"]:has(.own-action) .played-cards,body[data-screen="game"].has-webgl:has(.own-action) .played-cards,body[data-screen="game"]:not(.has-webgl):has(.own-action) .played-cards {
+    bottom: calc(var(--hand-height) + 155px);
+  }
+  body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
+    width: clamp(56px,calc(20vw - 6px),80px);
+    max-width: none;
+    font-size: var(--font-size-12);
+    padding: 3px 2px;
+    white-space: nowrap;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player > small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-12);
+    line-height: 14px;
+  }
+  body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
+    height: 15px;
+    width: 64px;
+  }
+}
+
+@media (max-width:850px) {
+  .played-name,.played-state { font-size: var(--font-size-12); }
+  body[data-screen="game"].hand-expanded:has(.own-action) .opponents,body[data-screen="game"].hand-expanded:has(.own-action) .played-cards,body[data-screen="game"].hand-expanded.has-webgl:has(.own-action) .played-cards {
+    bottom: 313px;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-game-theme="wizard"][data-screen="game"][data-table-layout].hand-expanded .opponents {
+    bottom: auto;
+  }
+  .played-state { font-size: 0; min-height: 0; }
+}
+
+.lead-badge {
+  position: absolute;
+  left: 8px;
+  top: -13px;
+  padding: 2px 7px;
+  border: 1px solid var(--table-selection);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--table-selection);
+  font-size: var(--font-size-12);
+  line-height: 17px;
+  white-space: nowrap;
+}
+.prop-book {
+  left: -6px;
+  top: 45%;
+  width: 42px;
+  height: 58px;
+  border: 3px solid #7f573e;
+  border-left: 8px solid #402127;
+  border-radius: 2px 6px 6px 2px;
+  rotate: 12deg;
+  background: linear-gradient(100deg,#622c37,#291c27);
+  color: #c4a66e;
+  text-align: center;
+  padding-top: 12px;
+  box-shadow: var(--effect-round-summary-prop-book-23);
+}
+.prop-orb {
+  right: -5px;
+  top: 43%;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%,#b5e7df,#54838b 45%,#203b4c 80%);
+  box-shadow: var(--effect-round-summary-prop-orb-24);
+}
+.prop-deck {
+  left: -8px;
+  top: 63%;
+  width: 32px;
+  height: 47px;
+  border: 3px double #b49c62;
+  border-radius: 3px;
+  background: repeating-linear-gradient(45deg,#213c3b 0 6px,#294a47 6px 12px);
+  box-shadow: var(--effect-round-summary-prop-deck-25);
+  rotate: -13deg;
+}
+.prop-coins {
+  right: 3px;
+  top: 64%;
+  width: 19px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid #d3b96a;
+  background: #987437;
+  box-shadow: var(--effect-round-summary-prop-coins-26);
+}
+.prop-candle {
+  top: 27%;
+  width: 12px;
+  height: 35px;
+  border-radius: 3px;
+  background: linear-gradient(90deg,#8a7552,#ead9a9,#a2926f);
+  box-shadow: var(--effect-round-summary-prop-candle-27);
+}
+.candle-left { left: 3px; }
+.candle-right { right: 3px; }
+.trump-card-face {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+.card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester { background-color: #e8deca; }
+.trump-reveal .trump-reveal-front { transform: translateZ(1px); background-size: cover; }
+.card:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 2px solid var(--card-color);
+  border-radius: inherit;
+  pointer-events: none;
+}
+body[data-screen="game"].has-webgl .played .card,
+body[data-screen="game"].has-webgl .played .card * {
+  visibility: hidden;
+}
+body[data-screen="game"] .played.card-enter,
+body[data-screen="game"] .played.collect-winner {
+  animation: none;
+}
+body[data-screen="game"] .played.card-enter .card,
+body[data-screen="game"] .played.collect-winner .card {
+  animation: none;
+}
+body[data-screen="game"].has-webgl .played .card { animation: none; }
+.played-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.played-links line {
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: .35;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played > small { line-height: 16px; }
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .player .prediction small {
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .prediction small {
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played-state { display: none; }
+body[data-screen="game"][data-table-layout] .table .played-cards .card > .corner:not(.bottom) {
+  font-size: var(--font-size-24);
+}
+body[data-screen="game"].has-webgl .played .card .suit-mark { visibility: hidden; }
+.suit-mark {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 18%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--card-color);
+  color: #0b1518;
+  font: 700 var(--font-size-13)/1 var(--ui-font);
+}
+.trump-suit-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  font-size: var(--font-size-20);
+  line-height: 1;
+  transform: translateY(-2px);
+}
+.trump-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  --reveal-safe-left: env(safe-area-inset-left,0px);
+  --reveal-safe-right: env(safe-area-inset-right,0px);
+  --reveal-safe-top: env(safe-area-inset-top,0px);
+  --reveal-safe-bottom: env(safe-area-inset-bottom,0px);
+}
+.trump-reveal * { pointer-events: none; }
+.trump-reveal-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: center;
+  perspective: 900px;
+  will-change: transform,opacity;
+}
+.trump-reveal-rotor {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+}
+.avatar { flex-shrink: 0; }
+body[data-screen="game"][data-table-layout].has-webgl .table .played-cards .played .card-contact-shadow {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--played-width,56px) * .75 * (var(--leader-scale) - 1) + 22px);
+  border-radius: 5px;
+  box-shadow: var(--effect-table-polish-played-cards-played-card-contact-shadow-46);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played .card {
+  position: absolute;
+  left: 50%;
+  margin: 0 0 0 calc(var(--played-width,56px) / -2);
+  border-radius: var(--radius-sm);
+  transition: none;
+  top: calc(4px - var(--played-width,72px) * .08);
+  transform-origin: 50% 50%;
+  transform: perspective(900px) rotateX(32deg) rotateZ(var(--table-angle,0deg));
+  border: 0;
+  box-shadow: var(--effect-table-play-played-cards-played-card-40);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .card {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+  box-shadow: var(--effect-played-winner-gold);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played > small::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--player-color);
+  border-radius: 50%;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 1px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 3px;
+  background: color-mix(in srgb, var(--gold) 20%, var(--ui-surface));
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-pill);
+  color: var(--gold-bright);
+  padding: 1px 6px;
+  white-space: nowrap;
+  font-size: var(--font-size-11);
+  font-weight: 700;
+  line-height: 11px;
+  text-shadow: none;
+  box-shadow: var(--effect-played-winner-badge);
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .seat-name {
+  font-size: var(--font-size-11);
+  line-height: 14px;
+}
+body[data-game-theme="wizard"][data-screen="game"]:is([data-table-layout="strip"], [data-table-layout="portrait-grid"]) .table .player .seat-plate .prediction {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played-state::after {
+  display: none;
+}
+body[data-screen="game"][data-table-layout].has-webgl .table .played-cards .played .card-contact-shadow {
+  width: var(--played-width,56px);
+  height: calc(var(--played-width,56px) * 1.5);
+  margin-left: calc(var(--played-width,56px) / -2);
+  pointer-events: none;
+  z-index: -1;
+  display: none;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state::before {
+  content: '◆';
+  color: var(--gold);
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"][data-table-layout]:is([data-phase="trickEnd"],[data-phase="roundEnd"],[data-phase="finished"]) .table .played-cards .played.winner .played-state::before {
+  content: '✦';
+  color: var(--gold-bright);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fallback"] .played .card {
+  top: 0;
+}
+
+@media (max-height:540px) and (min-width:600px) {
+  body[data-screen="game"]:has(.own-action) .opponents,body[data-screen="game"]:has(.own-action) .played-cards,body[data-screen="game"].has-webgl:has(.own-action) .played-cards,body[data-screen="game"]:not(.has-webgl):has(.own-action) .played-cards {
+    bottom: 175px;
+  }
+}
+
+@media (max-width:850px) {
+  .compact-trick .played-name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--font-size-12);
+    line-height: 13px;
+  }
+  .compact-trick .played-state {
+    flex: 0 0 auto;
+    min-height: 0;
+    font-size: 0;
+    line-height: 13px;
+  }
+}
+
+.trump-reveal .trump-card-face,.trump-reveal-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 6px;
+  backface-visibility: hidden;
+  box-shadow: var(--effect-trump-display-trump-reveal-trump-card-face-trump-reveal-back-59);
+  opacity: 1;
+}
+.trump-reveal-back {
+  display: grid;
+  place-items: center;
+  transform: rotateY(180deg) translateZ(1px);
+  border: 4px double #c7b27c;
+  background: repeating-linear-gradient(45deg,#213c3b 0 7px,#294a47 7px 14px);
+  color: #e3cc92;
+  font-size: var(--font-size-32);
+  text-shadow: 0 1px 6px #00150e;
+}
+.trump-reveal-sheen {
+  position: absolute;
+  inset: -1px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  background: linear-gradient(110deg,transparent 35%,#fff1b9 50%,transparent 65%) 100% 0 / 300% 100%;
+  mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.trump-reveal-label {
+  position: absolute;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 5px 12px;
+  border: 1px solid var(--trump-aura-color);
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--trump-aura-color);
+  font-size: var(--font-size-14);
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+  box-shadow: var(--effect-trump-halo);
+}
+
+@media (max-width:600px),(max-height:540px) {
+  .trump-reveal-label { font-size: var(--font-size-13); padding: 4px 9px; }
+}
+
+@media (max-width:850px) {
+  .compact-trick .played-state:after {
+    content: attr(data-compact);
+    font-size: var(--font-size-12);
+    line-height: 13px;
+  }
+  body[data-screen="game"] .played .card > .corner:not(.bottom) { font-size: var(--font-size-18); }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards,body[data-screen="game"]:has(.own-action) .played-cards,body[data-screen="game"].has-webgl:has(.own-action) .played-cards,body[data-screen="game"]:not(.has-webgl):has(.own-action) .played-cards {
+    top: 123px;
+    bottom: 179px;
+  }
+  body[data-screen="game"] .trump-display { top: 42%; left: 8%; }
+}
+
+body[data-screen="game"] .roundbar {
+  position: fixed;
+  z-index: 5;
+  border: 0;
+  color: var(--ui-text);
+  border-radius: 0;
+  top: max(10px,env(safe-area-inset-top));
+  left: max(14px,env(safe-area-inset-left));
+  right: auto;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+  max-width: calc(100% - 216px);
+  font-size: var(--font-size-12);
+  line-height: 20px;
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .roundbar {
+    flex-direction: column;
+    gap: 0;
+    line-height: 16px;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"].hand-collapsed .opponents { bottom: auto; }
+  body[data-screen="game"] .trump-display .table-trump { left: 0; top: 35px; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .trump-display .table-trump {
+    position: fixed;
+    left: 10px;
+    top: 8px;
+    transform: none;
+    width: 140px;
+    max-width: 140px;
+    min-height: 44px;
+    padding: 4px 7px;
+    font-size: var(--font-size-12);
+    border-radius: var(--radius-sm);
+  }
+  body[data-screen="game"] .roundbar .trick-progress {
+    font-size: var(--font-size-11);
+    line-height: 14px;
+  }
+}
+
+body[data-screen="game"][data-table-layout="strip"] .roundbar {
+  left: max(10px,env(safe-area-inset-left));
+  right: auto;
+}
+body[data-game-theme="wizard"][data-screen="game"] .roundbar {
+  font-size: var(--font-size-14);
+  line-height: 22px;
+  gap: var(--ui-space-3);
+}
+
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar { gap: 0; line-height: 22px; }
+}
+
+body[data-screen="game"] .player.lead-seat {
+  border-color: var(--table-selection);
+  box-shadow: var(--effect-round-summary-player-lead-seat-21);
+}
+
+@media (min-width:851px) {
+  body[data-screen="game"] .opponents { top: 145px; }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player .prediction { gap: 5px; }
+}
+
+@media (min-width:851px) {
+  body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
+    top: 270px;
+    bottom: calc(var(--hand-height) + 152px);
+  }
+  body[data-screen="game"] .trump-display .table-trump {
+    position: fixed;
+    left: 22px;
+    top: 95px;
+    transform: none;
+    max-width: 240px;
+  }
+}
+
+@media (min-width:851px) and (min-height:541px) and (max-height:800px) {
+  body[data-screen="game"] .player { left: clamp(95px,var(--seat-x),calc(100% - 95px)); }
+  body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
+    top: 245px;
+  }
+}
+
+body[data-screen="game"]:not(.has-webgl) .table-props {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .8;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .opponents { top: 139px; }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .opponents {
+    top: 64px;
+    left: 0;
+    width: 100%;
+    height: 134px;
+    bottom: auto;
+    display: block;
+  }
+}
+
+body[data-screen="game"] .table-caption {
+  text-align: left;
+  opacity: .65;
+  display: none;
+}
+body[data-screen="game"] .table-ring { opacity: .22; }
+body[data-screen="game"] .table-props { opacity: .8; }
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .player .lead-badge { display: none; }
+  body[data-screen="game"] .trump-display .table-trump { display: none; }
+}
+
+@media (min-width:851px) {
+  body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    z-index: 1;
+    background: var(--ui-surface);
+  }
+  body[data-screen="game"] .played.winner > small { background: var(--gold); color: var(--gold-ink); }
+}
+
+@media (min-width:851px) and (min-height:541px) and (max-height:800px) {
+  body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card {
+    width: 60px;
+    height: 90px;
+  }
+  body[data-screen="game"] .played > small { width: 90px; max-width: 90px; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .played-cards.compact-trick .played > small,
+  body[data-screen="game"].has-webgl .played-cards.compact-trick .played > small {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    background: var(--ui-surface);
+    z-index: 1;
+  }
+  body[data-screen="game"] .played-cards.compact-trick .played.winner > small {
+    background: var(--gold);
+    color: var(--gold-ink);
+  }
+  body[data-screen="game"]:not(.hand-expanded) .opponents,
+  body[data-screen="game"]:not(.hand-expanded) .played-cards,
+  body[data-screen="game"].has-webgl:not(.hand-expanded) .played-cards,
+  body[data-screen="game"]:not(.has-webgl):not(.hand-expanded) .played-cards {
+    top: 139px;
+    bottom: var(--lower-dock);
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card,
+  body[data-screen="game"] .played-cards.compact-trick .played .card,body[data-screen="game"].has-webgl .played-cards.compact-trick .played .card {
+    width: 40px;
+    min-width: 40px;
+    height: 60px;
+  }
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player .avatar {
+    font-size: var(--font-size-13);
+    width: 22px;
+    height: 22px;
+  }
+}
+
+body[data-screen="game"] .table .opponents {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  pointer-events: none;
+}
+body[data-screen="game"] .table .opponents .player {
+  position: absolute;
+  left: var(--seat-x);
+  top: var(--seat-y);
+  transform: translate(-50%,-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 96px;
+  max-width: 112px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 1px 4px var(--ui-text-shadow-color);
+  pointer-events: auto;
+}
+body[data-screen="game"] .table .player .avatar,body[data-screen="game"] .own-status .avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  grid-row: auto;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--gold) 68%, var(--avatar-color));
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 24%, #2a3a33, #0f1815);
+  color: var(--avatar-color);
+  font-family: inherit;
+  font-size: var(--font-size-20);
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--effect-avatar-brass);
+}
+body[data-screen="game"] .avatar .dealer-badge {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 18px;
+  height: 18px;
+  background: color-mix(in srgb, var(--gold-edge) 44%, var(--ui-surface));
+  border: 1px solid var(--gold-edge);
+  border-radius: var(--radius-pill);
+  color: var(--gold-bright);
+  font: 600 var(--font-size-11)/1 var(--ui-font);
+  text-shadow: none;
+}
+body[data-screen="game"] .player.offline .avatar { opacity: .55; border-style: dashed; }
+body[data-screen="game"] .table .player .lead-badge,body[data-screen="game"] .own-status .lead-badge {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: auto;
+  right: -6px;
+  top: -5px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--table-selection);
+  border-radius: 50%;
+  background: var(--ui-surface);
+  color: var(--table-selection);
+  font-size: var(--font-size-11);
+  line-height: 1;
+  text-shadow: none;
+}
+.trump-reveal .trump-card-face > .corner small { font-size: var(--font-size-24); }
+body[data-game-theme="wizard"][data-screen="game"] .control-label {
+  font: 500 var(--font-size-12)/14px var(--ui-font);
+}
+body[data-screen="game"] .table .player .prediction {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 6px;
+  grid-column: auto;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+body[data-screen="game"] .table .player .seat-plate .seat-name {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+body[data-screen="game"] .own-status > .avatar {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+body[data-screen="game"] .seat-details:hover { background: var(--ui-surface); }
+body[data-screen="game"] .own-status > .seat-details {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  grid-column: 1 / 3;
+  grid-row: 1 / 3;
+  justify-items: start;
+  align-items: center;
+  gap: inherit;
+}
+body[data-screen="game"] .table .trump-display {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  height: auto;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+}
+body[data-screen="game"] .trump-preview .trump-preview-face {
+  display: block;
+  width: 128px;
+  height: 192px;
+  margin: 10px auto 18px;
+  visibility: visible;
+  background-size: cover;
+}
+body[data-screen="game"] .trump-preview .corner { visibility: visible; }
+body[data-screen="game"] .prediction .ui-icon { width: 12px; height: 12px; }
+body[data-screen="game"] .avatar[data-bid-state="waiting"] {
+  border-color: var(--gold);
+  outline: 1px solid var(--gold);
+  outline-offset: 2px;
+  animation: bid-breathe 2.8s ease-in-out infinite;
+}
+body[data-screen="game"] .avatar[data-bid-state="held"] {
+  outline: 1px dashed var(--gold);
+  outline-offset: 2px;
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .table .opponents .player {
+    width: var(--seat-width,68px);
+    max-width: var(--seat-width,72px);
+  }
+  body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) .table .player .seat-plate {
+    padding: 2px 4px;
+    width: 100%;
+  }
+}
+
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .opponents .player {
+  width: var(--seat-width,58px);
+  max-width: var(--seat-width,64px);
+  gap: 2px;
+}
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .player .avatar {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  font-size: var(--font-size-16);
+}
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .player .seat-plate {
+  padding: 2px 3px;
+}
+body[data-screen="game"][data-table-layout="portrait-grid"] .table .player .prediction { gap: 3px; }
+body[data-screen="game"][data-table-layout="strip"] .table .opponents .player {
+  display: grid;
+  grid-template-columns: 32px minmax(0,1fr);
+  gap: 2px 6px;
+  width: var(--seat-width,100px);
+  max-width: var(--seat-width,100px);
+  min-height: 44px;
+  text-align: left;
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .avatar {
+  grid-column: 1;
+  grid-row: 1;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: var(--font-size-18);
+}
+body[data-screen="game"] .table .trump-display .table-lead-suit .ui-icon { width: 16px; height: 16px; }
+body[data-screen="game"][data-table-layout="strip"] .table .player .seat-plate {
+  grid-column: 2;
+  grid-row: 1;
+  align-items: flex-start;
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .prediction {
+  justify-content: flex-start;
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player .turn-label {
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"][data-table-layout="strip"] .table .player > .seat-details {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-items: start;
+  column-gap: inherit;
+}
+body[data-screen="game"][data-foresight="true"] .table .opponents .player {
+  width: var(--seat-width);
+  max-width: var(--seat-width);
+}
+body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+@media (max-width:850px),(max-height:540px) {
+  body[data-screen="game"][data-foresight="true"] .table .player .avatar {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    font-size: var(--font-size-18);
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
+    font-size: var(--font-size-12);
+    line-height: 13px;
+    margin-top: 1px;
+    padding: 0 2px;
+    display: flex;
+    gap: 2px;
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    background: var(--ui-surface);
+    z-index: 1;
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] :is(.seat-name, .seat-name b) {
+  font: 600 var(--font-size-14)/20px var(--ui-font);
+}
+.card > .corner .card-value,
+.card > .corner small {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #0b1518f5;
+}
+body[data-screen="game"] .player {
+  text-align: left;
+  width: 138px;
+  max-width: 138px;
+  padding: 7px;
+}
+
+@media (max-width:850px) {
+  body[data-screen="game"] .player {
+    gap: 1px 4px;
+    width: 96px;
+    max-width: 96px;
+    padding: 5px;
+  }
+}
+
+body[data-screen="game"] .table {
+  --leader-scale: 1.22;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.card > .corner small {
+  color: var(--card-color);
+  font: 700 var(--font-size-11)/.9 var(--ui-font);
+  margin: 0;
+}
+
+@media (max-width:850px) {
+  .trump-card-face > .corner small { font-size: var(--font-size-11); }
+}
+
+body[data-screen="game"] .seat-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-12);
+  color: var(--ui-text);
+  line-height: 16px;
+  white-space: nowrap;
+}
+body[data-screen="game"] .seat-details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+body[data-screen="game"] .trump-preview {
+  border: 1px solid var(--trump-aura-color);
+  box-shadow: var(--shadow-2);
+  border-radius: var(--radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  padding: 20px;
+  text-align: center;
+  pointer-events: auto;
+  max-height: 90dvh;
+  overflow: auto;
+}
+
+@media (orientation:landscape) and (max-height:540px) {
+  body[data-screen="game"] .page {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+body[data-screen="game"] .trump-suit-icon {
+  width: 18px;
+  height: 18px;
+  transform: none;
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played .card {
+  width: var(--played-width,56px);
+  min-width: var(--played-width,56px);
+  height: calc(var(--played-width,56px) * 1.5);
+}
+body[data-screen="game"][data-table-layout="strip"] .table[data-low-height="true"] .player .avatar {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  font-size: var(--font-size-16);
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .table .player .seat-plate .seat-name {
+    font-size: var(--font-size-11);
+    line-height: 14px;
+  }
+}
+
+@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+  body[data-screen="game"] .played.winner > small { background: var(--gold); color: var(--gold-ink); }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  body[data-screen="game"] .played.card-enter .card,
+  body[data-screen="game"] .played.collect-winner .card {
+    animation: none;
+  }
+}
+
+body[data-screen="game"] .table .player.active .avatar,body[data-screen="game"] .own-status.active .avatar {
+  box-shadow: var(--effect-table-clarity-own-status-active-avatar-37);
+  animation: candle-turn-breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-screen="game"] .table .player.active .avatar,body[data-screen="game"] .own-status.active .avatar {
+    animation: none;
+    box-shadow: var(--effect-avatar-candle-min);
+  }
+}
+
+body[data-screen="game"] .table .player .seat-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--ui-hud-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  padding: 3px 7px;
+  gap: 1px;
+  box-shadow: var(--shadow-1);
+}
+body[data-screen="game"] .table .player .turn-label {
+  position: static;
+  grid-column: 1 / -1;
+  max-width: 100%;
+  font-size: var(--font-size-11);
+  text-align: center;
+  color: var(--gold);
+}
+body[data-screen="game"] .own-status .seat-details > .avatar { grid-column: 1; grid-row: 1 / 3; }
+body[data-screen="game"][data-table-layout] .table .played-cards {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+}
+body[data-screen="game"][data-table-layout="strip"] .own-status .avatar {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: var(--font-size-18);
+}
+body[data-screen="game"] .table .trump-display .table-trump {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 210px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--effect-trump-halo);
+  color: var(--trump-aura-color);
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+body[data-screen="game"] .table .trump-display .table-lead-suit {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  padding: 4px 8px;
+  background: var(--ui-hud-surface);
+  border: 1px solid color-mix(in srgb, var(--lead-suit-color) 52%, var(--ui-border));
+  color: var(--lead-suit-color);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-1);
+  font: 600 var(--font-size-12)/1.2 var(--ui-font);
+  white-space: nowrap;
+}
+body[data-screen="game"] .table .trump-display .table-trump {
+  position: static;
+  transform: none;
+  margin: 0;
+  text-shadow: 0 1px 4px var(--ui-text-shadow-color);
+  pointer-events: auto;
+  border: 1px solid var(--trump-aura-color);
+  background: var(--ui-surface);
+  padding: 4px 8px;
+  font-size: var(--font-size-12);
+  min-height: 28px;
+}
+
+@media (max-width:600px),(max-height:540px) {
+  body[data-screen="game"] .table .trump-display .table-trump { gap: 4px; }
+}
+
+@media (max-width:850px) and (orientation:portrait) {
+  body[data-screen="game"] .table .trump-display .table-trump {
+    min-height: 24px;
+    font-size: var(--font-size-11);
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .roundbar {
+  left: calc(var(--lobby-return-left) + 52px);
+  max-width: calc(100% - 268px);
+}
+
+@media (max-width:640px) and (orientation:portrait) {
+  body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .roundbar { max-width: 92px; }
+}
+
+@media (max-width:359px) and (orientation:portrait) {
+  body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .roundbar {
+    left: calc(var(--lobby-return-left) + 48px);
+    max-width: 72px;
+  }
+}
+
+body[data-screen="game"] .table .player .turn-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  line-height: 14px;
+}
+body[data-screen="game"] .avatar[data-bid-state="submitted"] .bid-state-mark {
+  background: var(--score-plus);
+  color: var(--gold-ink);
+}
+body[data-screen="game"][data-phase="finished"] .played-cards { opacity: 1; }
+body[data-screen="game"].hand-expanded .played-links { display: none; }
+body[data-screen="game"] .played .card { box-shadow: var(--effect-table-polish-played-card-45); }
+
+@media (prefers-reduced-motion:reduce) {
+  body[data-screen="game"] .avatar[data-bid-state="waiting"] {
+    animation: none;
+    box-shadow: var(--effect-table-polish-avatar-action-panel-bid-attention-47);
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] .roundbar {
+  background: var(--ui-hud-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  padding: 4px 10px;
+  box-shadow: var(--effect-panel-highlight);
+}
+body[data-screen="game"].has-webgl .card-contact-shadow { display: block; }
+body[data-screen="game"][data-table-layout] .table .played-cards .played {
+  width: var(--played-slot-width,calc(var(--played-width,72px) * 1.14));
+  height: var(--played-slot-height,calc(var(--played-width,72px) * 1.5 + 34px));
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played > small {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  bottom: 0;
+  width: max-content;
+  max-width: 100%;
+  height: 20px;
+  min-height: 20px;
+  background: var(--ui-hud-chip);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-1);
+  padding: 0 7px 0 6px;
+  gap: 4px;
+  overflow: visible;
+  color: var(--ui-text);
+  text-shadow: none;
+}
+body[data-game-theme="wizard"][data-screen="game"] .table .player .prediction small {
+  font: 500 var(--font-size-12)/16px var(--ui-font);
+  color: var(--ui-text-muted);
+}
+body[data-screen="game"][data-table-layout] .table .played-cards .played-name {
+  color: var(--ui-text);
+  font-size: var(--font-size-12);
+  font-weight: 600;
+}
+
+@media (max-width:420px) {
+  body[data-screen="game"][data-table-layout] .table .played-cards .played > small {
+    max-width: calc(100% + 14px);
+    padding: 0 5px 0 4px;
+    gap: 3px;
+  }
+  body[data-screen="game"][data-table-layout] .table .played-cards .played-name {
+    font-size: var(--font-size-11);
+  }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] .table .trump-display .table-trump {
+  font-size: var(--font-size-14);
+}
+
+/* Round score bubbles */
+
+.round-score-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+}
+.round-score-bubble.score-loss { color: var(--score-minus); background: var(--ui-negative-surface); }
+.round-score-bubble {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  background: var(--ui-positive-surface);
+  color: var(--score-plus);
+  font: 700 var(--font-size-18)/1.2 var(--ui-font);
+  white-space: nowrap;
+  text-shadow: none;
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+  --bubble-x: -50%;
+  transform: translate(var(--bubble-x),0);
+  animation: round-score-rise ease-out both;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.round-score-bubble .ui-icon { width: 16px; height: 16px; }
+.trump-suit-icon .ui-icon { width: 18px; height: 18px; }
+.turn-label .ui-icon { width: 12px; height: 12px; }
+.own-status .round-score-bubble { left: 68px; --bubble-x: 0%; }
+.own-status .round-score-bubble::after { left: 16px; }
+
+@keyframes round-score-rise {
+  0% { opacity: 0; transform: translate(var(--bubble-x),8px) scale(.9); }
+  12%,78% { opacity: 1; transform: translate(var(--bubble-x),0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--bubble-x),-10px); }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] :is(.roundbar b, .round-score-bubble) {
+  font-family: var(--font-card);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 359px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar > span,
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar > .trick-progress:nth-child(2) {
+    font-size: var(--font-size-11);
+  }
+  body[data-game-theme="wizard"][data-screen="game"] .roundbar b { font-size: var(--font-size-14); }
+}
+
+body[data-game-theme="wizard"][data-screen="game"] .prediction b {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .round-score-bubble { animation: none; }
+}
+
+@media (max-width:380px) {
+  .round-score-bubble { font-size: var(--font-size-16); padding: 5px 7px; }
+}
+
+.avatar-glyph {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.bid-state-mark {
+  position: absolute;
+  left: -5px;
+  bottom: -4px;
+  top: auto;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--gold);
+  color: var(--gold-ink);
+  font: 700 var(--font-size-11)/1 var(--ui-font);
+  box-shadow: var(--effect-table-polish-bid-state-mark-42);
+}
+.card-contact-shadow { display: none; }
+
+@media (max-width:850px) {
+  .player .round-score-bubble { bottom: calc(100% - 10px); }
+}
