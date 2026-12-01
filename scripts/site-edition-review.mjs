@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { showLobbyPanel } from './lobby-smoke-controls.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from '../server/index.js';
@@ -35,7 +36,7 @@ try {
     await page.evaluate(()=>{localStorage.setItem('wizard-name:aliyun','旧自由昵称');localStorage.setItem('preferred-backend','cloudflare');localStorage.setItem('wizard-cn-nickname-id:aliyun','wizard-cn-16');});
     await page.reload();await expect(page.locator('#nickname')).toHaveText('北落师门');
    } else await page.locator('#nickname').fill('海外自定义');
-   await page.locator('#create').click();await page.locator('[data-lobby-panel=players]').click();await expect(page.locator('#addbot')).toBeVisible();
+   await page.locator('#create').click();await showLobbyPanel(page, 'players');await expect(page.locator('#addbot')).toBeVisible();
    const code=(await page.locator('.room-code-chip').textContent()).trim();
    if(edition==='cn') {await assertCN(page);await expect(page.locator('#random-nickname')).toHaveCount(0);}
    else {

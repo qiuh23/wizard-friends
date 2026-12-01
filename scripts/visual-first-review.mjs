@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
@@ -48,12 +49,12 @@ try {
     await page.locator('#create').click(); await page.locator('.lobby-table').waitFor();
     const code = (await page.locator('.room-code-chip').textContent()).trim();
     for (const [name,width,height] of sizes) {
-      await page.setViewportSize({width,height}); await page.locator('[data-lobby-panel="rules"]').click();
+      await page.setViewportSize({width,height}); await showLobbyPanel(page, 'rules');
       assert.equal(await page.locator('.rule-groups fieldset').count(),5);
       assert.equal(await page.locator('#rule-extras').count(),0);
-      await page.locator('input[name="foresight"][value="true"]').check(); await fits(page);
+      await chooseLobbyRule(page, 'foresight', 'true'); await fits(page);
       await shot(page,`after-${edition}-setup-${name}`);
-      await page.locator('[data-lobby-panel="players"]').click(); await fits(page);
+      await showLobbyPanel(page, 'players'); await fits(page);
       await shot(page,`after-${edition}-waiting-${name}`);
     }
     await page.locator('#invite').click();

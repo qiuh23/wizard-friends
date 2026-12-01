@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
 fs.mkdirSync('.local', { recursive: true });
 const base = process.env.GAME_URL || 'http://127.0.0.1:5173/';
@@ -87,7 +88,7 @@ async function checkVariantGame() {
   const finalName = await page.locator('.my-seat .seat-name b').textContent();
   expect(finalName).toMatch(/^[\u4e00-\u9fff]+-[0-9a-z]+$/);
   expect(await page.evaluate(() => sessionStorage.getItem('wizard-name'))).toBe(finalName);
-  await page.locator('[data-lobby-panel="players"]').click();
+  await showLobbyPanel(page, 'players');
   for (let i = 0; i < 4; i++) {
     await page.locator('[data-remove]').last().click();
     await page.locator('#addbot').click();
@@ -95,10 +96,10 @@ async function checkVariantGame() {
     expect(new Set(names).size).toBe(names.length);
     expect(names).toHaveLength(3);
   }
-  await page.locator('[data-lobby-panel="rules"]').click();
+  await showLobbyPanel(page, 'rules');
   await expect(page.locator('.rules-setup')).toBeVisible();
   for (const [key, value] of Object.entries({ deckMode: 'mono', predictionMode: 'secret', foresight: 'true', short: 'true' })) {
-    await page.locator(`input[name="${key}"][value="${value}"]`).check();
+    await chooseLobbyRule(page, key, value);
   }
   await expect(page.locator('input[name="strict"][value="true"]')).toBeDisabled();
   await page.screenshot({ path: '.local/variants-setup-mobile.png', fullPage: true });
@@ -156,7 +157,7 @@ async function checkVariantGame() {
   await page.locator('#rematch').click();
   await expect(page.locator('.my-seat .seat-name b')).toHaveText(finalName);
   await expect(page.locator('#rules-form')).toBeVisible();
-  await page.locator('[data-lobby-panel="players"]').click();
+  await showLobbyPanel(page, 'players');
   await expect(page.locator('#addbot')).toBeVisible();
   await context.close();
 }

@@ -1,4 +1,5 @@
 // Local/manual: production bundle, isolated Node/SQLite backend, real sockets.
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { createServer } from '../server/index.js';
@@ -42,8 +43,8 @@ try {
     await page.locator('#join-menu').click(); await page.locator('#room-input').fill(room); await page.locator('#join').click(); await connected(page);
   }
   await expect.poll(async () => (await session(host)).state.players.length).toBe(3);
-  await host.locator('#rule-extras > summary').click();
-  for (const [key, value] of Object.entries({ predictionMode: 'secret', foresight: true, short: true })) await host.locator(`input[name="${key}"][value="${value}"]`).check();
+  await showLobbyPanel(host, 'rules');
+  for (const [key, value] of Object.entries({ predictionMode: 'secret', foresight: true, short: true })) await chooseLobbyRule(host, key, value);
   await host.locator('#start').click();
   for (const page of pages) await page.locator('.foresight-hands').waitFor();
   for (const page of pages) if (await page.locator('[data-trump]').count()) await page.locator('[data-trump]').first().click();

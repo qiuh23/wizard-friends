@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { chooseLobbyRule } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
 
 // Local/manual compatibility check: no WebGL and no room service required to
@@ -13,8 +14,8 @@ try {
   page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.accept());
   await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8787/');
   await page.locator('#practice').click();
-  await page.locator('input[name="foresight"][value="true"]').check();
-  await page.locator('input[name="predictionMode"][value="secret"]').check();
+  await chooseLobbyRule(page, 'foresight', 'true');
+  await chooseLobbyRule(page, 'predictionMode', 'secret');
   await page.locator('#start').click();
   await expect(page.locator('.concealed-hand')).toBeVisible();
   await expect(page.locator('.foresight-player')).toHaveCount(2);

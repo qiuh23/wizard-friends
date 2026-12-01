@@ -34,7 +34,7 @@ for(const edition of ['global','cn']) test(`${edition}: modal submit enters a re
  const panel={open:true,close:()=>panel.onclose(),contains:node=>[close,input,submit,cancel].includes(node)};
  const map={'#room-input':input,'#close-join':close,'#join-form':form,'#join-menu':trigger,'#cancel-connect':cancel};
  const statuses=[];
- const ctx={$:key=>map[key],document:doc,state:undefined,game:undefined,transport:null,roomEpoch:0,busy:false,joinOpen:false,joinDraft:null,rulesOpen:false,settingsOpen:false,
+ const ctx={$:key=>map[key],document:doc,state:undefined,game:undefined,transport:null,roomEpoch:0,busy:false,joinOpen:false,joinNeedsNickname:false,joinDraft:null,rulesOpen:false,settingsOpen:false,
   practice:false,spectating:false,isHost:false,networkReady:false,me:'',room:'',nickname:'访客',token:crypto.randomUUID(),domestic:edition==='cn',selectedNicknameId:'wizard-cn-02',automaticName:false,
   seenEventSeq:null,selectedCard:null,pendingPlay:null,pendingSettlement:null,serverClockOffset:0,crypto,Date,
   saveName:()=>true,parseRoomCode:value=>parseRoomCode(value,currentBackend),backendId:()=>currentBackend,FOREIGN_INVITATION,migrateCNGame,

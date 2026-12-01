@@ -126,8 +126,6 @@ body[data-screen="game"]:not(.has-webgl) .table-props :is(.prop-candle,.prop-boo
 @media(max-width:850px) {
   body[data-screen="game"] .play-confirm { left:80px; }
   .play-confirm .selection-name { min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
-  body[data-screen="game"][data-chat-open="true"] { --hand-height:max(158px,var(--chat-panel-height,260px)); }
-  body[data-screen="game"][data-chat-open="true"] .hand-section { visibility:hidden; }
   body[data-screen="game"][data-chat-open="true"] .hover-preview,
   body[data-screen="game"][data-chat-open="true"] .selected-preview { display:none; }
   .table-props .prop-book { left:24px;top:18%; }.table-props .prop-orb {right:24px;top:19%;}
@@ -137,7 +135,6 @@ body[data-screen="game"]:not(.has-webgl) .table-props :is(.prop-candle,.prop-boo
 @media(orientation:landscape) and (min-width:600px) and (max-height:540px) {
   .compact-trump { display:inline;font-style:normal;font-size:var(--font-size-12); }
   body[data-screen="game"] .trump-display .table-trump { display:none; }
-  body[data-screen="game"][data-chat-open="true"] { --hand-height:126px; }
   .table-props .prop-book {left:5px;top:46%;}.table-props .prop-orb{right:8px;top:40%;}
 }
 
@@ -146,7 +143,7 @@ body[data-screen="game"]:not(.has-webgl) .table-props :is(.prop-candle,.prop-boo
 body[data-screen="game"] .hand-heading #hand-sort,
 body[data-screen="game"] .hand-heading #hand-collapse { max-width:none;white-space:nowrap; }
 @media(orientation:landscape) and (min-width:600px) and (max-height:540px) {
-  body[data-screen="game"],body[data-screen="game"][data-chat-open="true"] { --hand-height:94px; }
+  body[data-screen="game"] { --hand-height:94px; }
   body[data-screen="game"] .own-status,
   body[data-screen="game"]:has(.own-action) .own-status,
   body[data-screen="game"]:not(:has(.own-action)) .own-status { left:8px;right:8px;width:auto;bottom:148px;display:grid;grid-template-columns:24px minmax(60px,.7fr) minmax(210px,1.8fr) minmax(90px,1fr) auto;align-items:center;padding:2px 8px;gap:6px;min-height:42px; }

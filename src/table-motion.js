@@ -24,6 +24,7 @@ export class TableMotion {
     this.collectAt = null;
     this.manualCollectAt = null;
     this.emphasisScale = LEADING_CARD_SCALE;
+    this.finalTrickPeek = false;
   }
   clock() {
     const now = this.now();
@@ -32,9 +33,11 @@ export class TableMotion {
     return this.time;
   }
   sync(state, { initial = false, serverNow = Date.now(), leader = null,
-    emphasisScale = this.emphasisScale, reducedMotion = this.reducedMotion } = {}) {
+    emphasisScale = this.emphasisScale, reducedMotion = this.reducedMotion, finalTrickPeek = this.finalTrickPeek } = {}) {
     this.frameSample = null;
     const time = this.clock();
+    this.phase = state?.phase;
+    this.setFinalTrickPeek(finalTrickPeek);
     const done = ['trickEnd', 'roundEnd', 'finished'].includes(state?.phase);
     const scope = state ? `${state.round}:${state.completedTricks + (done ? 0 : 1)}` : '';
     if (initial || scope !== this.scope) {
@@ -90,6 +93,13 @@ export class TableMotion {
       this.collectAt = null;
     }
   }
+  // Override presentation only. The collection clock keeps running underneath.
+  setFinalTrickPeek(open) {
+    const finalTrickPeek = Boolean(open && this.phase === 'finished');
+    if (this.finalTrickPeek === finalTrickPeek) return;
+    this.finalTrickPeek = finalTrickPeek;
+    this.frameSample = null;
+  }
   // A new viewport may change emphasis without changing a card's arrival or
   // collection schedule. Read the current scale before retargeting the tween.
   setEmphasisScale(scale, { immediate = this.reducedMotion } = {}) {
@@ -119,10 +129,11 @@ export class TableMotion {
       : emphasis.from + (emphasis.to - emphasis.from) * smooth(progress(time - emphasis.at, EMPHASIS_MS)) : 1;
   }
   labelOpacity(time = this.clock()) {
-    if (this.reducedMotion || this.collectAt === null) return 1;
+    if (this.finalTrickPeek || this.reducedMotion || this.collectAt === null) return 1;
     return 1 - smooth(progress(time - (this.collectAt - CARD_LABEL_FADE_MS), CARD_LABEL_FADE_MS));
   }
   pose(id, time = this.clock()) {
+    if (this.finalTrickPeek) return { enter: 1, collect: 0, lift: 0, opacity: 1, scale: this.emphasis.get(id)?.to ?? 1 };
     if (this.reducedMotion) return { enter: 1, collect: 0, lift: 0, opacity: 1, scale: this.emphasisAt(id, time) };
     const { enterMs, collectMs, collectDurationMs } = this.timing(id, time);
     const enter = progress(enterMs, CARD_ENTER_MS);
@@ -144,17 +155,17 @@ export class TableMotion {
   specialPose(id, time = this.clock()) {
     const entry = this.specialEntries.get(id);
     if (!entry) return null;
-    return specialCardPose(entry.kind, entry.at === null ? Infinity : time - entry.at,
+    return specialCardPose(entry.kind, this.finalTrickPeek || entry.at === null ? Infinity : time - entry.at,
       this.pose(id, time).collect, this.reducedMotion);
   }
   isAnimating(time = this.clock()) {
-    return !this.paused && !this.reducedMotion && (this.collectAt !== null && time >= this.collectAt - CARD_LABEL_FADE_MS && time < this.collectAt + CARD_COLLECT_MS ||
+    return !this.finalTrickPeek && !this.paused && !this.reducedMotion && (this.collectAt !== null && time >= this.collectAt - CARD_LABEL_FADE_MS && time < this.collectAt + CARD_COLLECT_MS ||
       [...this.entries.values()].some(at => time < at + CARD_ENTER_MS) ||
       [...this.specialEntries.keys()].some(id => this.specialPose(id, time)?.active) ||
       [...this.emphasis.values()].some(value => value.from !== value.to && time < value.at + EMPHASIS_MS));
   }
   nextUpdateDelay(time = this.clock()) {
-    if (this.paused || this.reducedMotion || !this.entries.size) return null;
+    if (this.finalTrickPeek || this.paused || this.reducedMotion || !this.entries.size) return null;
     if (this.isAnimating(time)) return 0;
     const next = this.collectAt === null ? null : this.collectAt - CARD_LABEL_FADE_MS - time;
     return next !== null && next > 0 ? next : null;
@@ -163,7 +174,7 @@ export class TableMotion {
   snapshot(frameTime) {
     if (frameTime !== undefined && this.frameSample?.frameTime === frameTime) return this.frameSample;
     const time = this.clock();
-    const sample = { frameTime, time, poses: new Map([...this.entries.keys()].map(id => [id, this.pose(id, time)])),
+    const sample = { frameTime, time, finalTrickPeek: this.finalTrickPeek, poses: new Map([...this.entries.keys()].map(id => [id, this.pose(id, time)])),
       specialPoses: new Map([...this.specialEntries.keys()].map(id => [id, this.specialPose(id, time)])),
       labelOpacity: this.labelOpacity(time), animating: this.isAnimating(time), nextDelay: this.nextUpdateDelay(time) };
     if (frameTime !== undefined) this.frameSample = sample;

@@ -777,14 +777,14 @@ export class TableScene {
   }
   drawCards(sample = this.motion?.snapshot()) {
     if (this.mode !== 'game' || !this.motion) return;
-    const motionEffects = !this.low && !motionMedia.matches;
+    const motionEffects = !sample.finalTrickPeek && !this.low && !motionMedia.matches;
     const trump = this.state ? trumpStyle(this.state) : null;
     const rippleColor = trump && trump.suit !== 'none' ? trump.color : '#f5d388';
     for (const [id, group] of this.cards) {
       const data = group.userData;
       if (!data.from || !data.baseScale) continue;
       const sharedPose = sample.poses.get(id) || this.motion.pose(id, sample.time);
-      const pose = motionMedia.matches ? { enter:1,collect:0,lift:0,opacity:1,scale:this.motion.emphasisAt(id,sample.time) } : sharedPose;
+      const pose = motionMedia.matches && !sample.finalTrickPeek ? { enter:1,collect:0,lift:0,opacity:1,scale:this.motion.emphasisAt(id,sample.time) } : sharedPose;
       group.position.lerpVectors(data.from, data.target, pose.enter);
       if (pose.collect) group.position.lerp(data.collectTo, pose.collect);
       group.position.y += pose.lift * data.liftPerPixel;

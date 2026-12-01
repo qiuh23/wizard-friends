@@ -44,6 +44,7 @@ import './game-navigation.css';
 import { copyShareValue } from './share-link.js';
 import { restoreDialogFocus } from './dialog.js';
 import { actionableTurn, nextTurnCue } from './turn-cue.js';
+import { scrollScorePanelToPlayer } from './table-summary.js';
 import { readNickname, saveNickname } from './nickname-preference.js';
 import { ScoreBubbles } from './score-bubbles.js';
 import './score-bubbles.css';
@@ -171,9 +172,11 @@ let lobbyPanelRoom = '', lobbyPanel = 'players', lobbyPanelScroll = {players:0,r
 let roomEpoch = 0;
 let scoresOpen = false, menuOpen = false;
 let scoreSource = null;
+let settlementBoardPeek = false;
 let settingsOpen = false, turnTimer, serverClockOffset = 0;
 let joinOpen = new URLSearchParams(location.search).has('room');
 let joinDraft = null;
+let joinNeedsNickname = false;
 let quickPlay = localStore.getItem('wizard-quick-play') !== 'false';
 let pendingBid = null, pendingTrump = null, lastTrickOpen = false, lastTrickRound = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
@@ -271,13 +274,13 @@ function uiModel(returnRooms = []) {
   return {
     state, me, domestic, practice, spectating, isHost, networkReady, room,
     publicCode: room && !practice ? publicRoomCode(room) : '', invitation: !room || practice ? '' : invitationURL(room, spectating),
-    lobbyURL: gameLobbyURL(), nickname, busy, joinOpen, joinDraft,
+    lobbyURL: gameLobbyURL(), nickname, busy, joinOpen, joinNeedsNickname, joinDraft,
     roomInput: roomFromURL || storedRoom,
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
     lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard,
     handExpanded, handCollapsed, handSort, foresightSort, pendingPlay: !!pendingPlay,
     pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
-    pendingSettlement: !!pendingSettlement, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
+    pendingSettlement: !!pendingSettlement, settlementBoardPeek, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
     confirmation, continuationMinimized,
     turnSound, renderEpoch: ++renderEpoch, cardTiming: id => tableMotion.timing(id),
   };
@@ -286,12 +289,14 @@ function render() {
   const joinedFromDialog = state && joinOpen && !!$('#room-input');
   const voteEnded = !state?.lifecycle?.continuationVote && !!document.activeElement?.closest('.continuation-panel, #continue-resume');
   // Entry dialogs must not reappear when a completed room later returns home.
-  if (state) joinOpen = false;
+  if (state) joinOpen = joinNeedsNickname = false;
+  if (state?.phase !== 'finished') settlementBoardPeek = false;
   qualityHint.refresh();
   const previousForesight = $('.foresight-hands');
   const foresightScroll = previousForesight?.scrollTop || 0;
   const foresightFocus = previousForesight?.contains(document.activeElement) ? document.activeElement.id || 'foresight-hands' : null;
   const previousLobby = $('.lobby-table');
+  const ruleFocus = previousLobby?.querySelector('#rules-form input:focus');
   if (previousLobby) lobbyPanelScroll[previousLobby.dataset.activePanel] = previousLobby.scrollTop;
   if (lastTrickRound !== state?.round || (state?.completedTricks ?? 0) < 1) lastTrickOpen = false;
   lastTrickRound = state?.round;
@@ -313,7 +318,13 @@ function render() {
     }
   }
   const scorePanel = $('#table-score-panel'), ledger = $('.score-ledger .history-scroll');
-  const scoreScroll = { top: scorePanel?.scrollTop || 0, left: ledger?.scrollLeft || 0, row: ledger?.scrollTop || 0 };
+  const scoreScroll = scoresOpen && scorePanel && !scorePanel.hidden && ledger
+    ? {
+      top: scorePanel.scrollTop, left: ledger.scrollLeft, row: ledger.scrollTop,
+      focus: ['.close-scores', '.score-ledger .history-scroll', '.journal-details > summary']
+        .find(selector => scorePanel.querySelector(selector) === document.activeElement),
+    }
+    : null;
   if (!state) {
     bindBidControls(null);
     if (!domestic && automaticName) { nickname = ''; automaticName = false; persistName(); }
@@ -376,6 +387,10 @@ function render() {
     if (focused && nextPeek.contains(focused)) focused.focus({ preventScroll:true });
   }
   if ($('.lobby-table')) $('.lobby-table').scrollTop = lobbyPanelScroll[lobbyPanel] || 0;
+  if (ruleFocus) {
+    [...document.querySelectorAll('#rules-form input:not(:disabled)')].find(input =>
+      input.name === ruleFocus.name && input.value === ruleFocus.value)?.focus({preventScroll:true});
+  }
   document.querySelectorAll('[data-lobby-panel]').forEach(button => {
     const activate = panel => { lobbyPanel = panel; render(); $(`[data-lobby-panel="${panel}"]`)?.focus({preventScroll:true}); };
     button.addEventListener('click', () => activate(button.dataset.lobbyPanel));
@@ -385,13 +400,16 @@ function render() {
       activate(event.key === 'Home' ? 'players' : event.key === 'End' ? 'rules' : button.dataset.lobbyPanel === 'players' ? 'rules' : 'players');
     });
   });
-  if ($('#table-score-panel')) $('#table-score-panel').scrollTop = scoreScroll.top;
-  const updatedLedger = $('.score-ledger .history-scroll');
-  if (updatedLedger) { updatedLedger.scrollLeft = scoreScroll.left; updatedLedger.scrollTop = scoreScroll.row; }
+  if (scoreScroll && scoresOpen) {
+    const updatedPanel = $('#table-score-panel'), updatedLedger = $('.score-ledger .history-scroll');
+    if (updatedPanel) updatedPanel.scrollTop = scoreScroll.top;
+    if (updatedLedger) { updatedLedger.scrollLeft = scoreScroll.left; updatedLedger.scrollTop = scoreScroll.row; }
+    if (scoreScroll.focus) updatedPanel?.querySelector(scoreScroll.focus)?.focus({preventScroll:true});
+  }
   handMotion.attach($('.hand'),previousHand,selectedCard);
-  $('#invite')?.addEventListener('click', async event => {
+  document.querySelectorAll('#invite, [data-quick-invite]').forEach(button => button.addEventListener('click', async event => {
     if (await copyShareValue(invitation, {trigger:event.currentTarget, fallback:'#invite'})) notify('已复制邀请链接');
-  });
+  }));
   $('#room-code-chip')?.addEventListener('click', async event => {
     if (await copyShareValue(publicRoomCode(room), {name:'房间码', trigger:event.currentTarget, fallback:'#room-code-chip'})) notify('已复制房间码');
   });
@@ -403,6 +421,7 @@ function render() {
   if (joinedFromDialog || voteEnded) restoreDialogFocus('#room-code-chip', '#table-menu', '[data-lobby-navigation]');
   showTurnArrival();
   $('#confirm-results')?.addEventListener('click', () => submitSettlement('confirmResults'));
+  bindSettlementPeek();
   bindHand();
   refreshForesightSort();
   if ($('.foresight-hands')) {
@@ -415,9 +434,8 @@ function render() {
   $('#rules-form')?.addEventListener('submit', event => { event.preventDefault(); if (isHost) send({ type: 'start', options: selectedOptions() }); });
   $('#start')?.addEventListener('click', () => send({ type: 'start', options: selectedOptions() }));
   $('#bot-difficulty')?.addEventListener('change', event => { preferredBotDifficulty = event.target.value; });
-  $('#addbot')?.addEventListener('click', () => {
-    if (!practice) return roomControl('addbot',{difficulty:$('#bot-difficulty')?.value || 'smart'});
-    try { const id=uuidV4();addPlayer(game, id, '', true, true);game.players.find(p=>p.id===id).botDifficulty=$('#bot-difficulty')?.value || 'smart'; broadcast(); } catch (error) { notify(error.message); }
+  document.querySelectorAll('#addbot, [data-quick-add-bot], [data-quick-fill-bot]').forEach(button => {
+    button.addEventListener('click', () => addBotToLobby({showPlayers: button.hasAttribute('data-quick-fill-bot')}));
   });
   document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
     if (!isHost || state.phase !== 'lobby') return;
@@ -455,6 +473,34 @@ function render() {
   $('#next')?.addEventListener('click', () => submitSettlement('next'));
   $('#rematch')?.addEventListener('click', () => submitSettlement('rematch'));
 }
+function addBotToLobby({showPlayers = false} = {}) {
+  if (!isHost || state?.phase !== 'lobby' || state.players.length >= 6 ||
+      (!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) return;
+  const difficulty = $('#bot-difficulty')?.value || preferredBotDifficulty;
+  if (practice) {
+    try {
+      const id = uuidV4();
+      addPlayer(game, id, '', true, true);
+      game.players.find(p => p.id === id).botDifficulty = difficulty;
+    } catch (error) { notify(error.message); return; }
+  } else if (!roomControl('addbot', {difficulty})) return;
+  const switchPanel = showPlayers && lobbyPanel === 'rules' && matchMedia('(max-width: 1024px)').matches;
+  if (switchPanel) lobbyPanel = 'players';
+  if (practice) broadcast();
+  else if (switchPanel) render();
+  if (switchPanel) $('#room-players-tab')?.focus({preventScroll:true});
+}
+function bindSettlementPeek() {
+  const toggle = $('#toggle-settlement-peek');
+  if (toggle) toggle.onclick = () => {
+    settlementBoardPeek = !settlementBoardPeek;
+    tableMotion.setFinalTrickPeek(settlementBoardPeek);
+    updateUIDraft({settlementBoardPeek});
+    layoutSchedule.request();
+    htmlFrame.request();
+    tableScene?.requestDraw();
+  };
+}
 function bindCommon() {
   const pregame = state && ['lobby', 'rules'].includes(state.phase);
   document.body.dataset.gameTheme = 'wizard';
@@ -485,7 +531,7 @@ function bindCommon() {
   if (state && !pregame) setupGameHUD();
   // Retained controllers render only into deliberately empty extension hosts.
   music.mount($('[data-music-host]'));
-  social.update(state, me, $('[data-chat-host]'), { connected: practice || (networkReady && seenEventSeq != null), room });
+  social.update(state, me, $('[data-chat-host]'), { connected: practice || (networkReady && seenEventSeq != null), room, spectating });
   if (!domestic && state) {
     if (social.chatButton) $('[data-chat-host]')?.append(social.chatButton);
     $('#chat-form').hidden = spectating;
@@ -499,7 +545,7 @@ function bindCommon() {
     const table = $('.table');
     if (table) renderTrumpDisplay(table, state);
     if ((!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) {
-      document.querySelectorAll('#start, #rules-form input, #addbot, [data-remove], [data-bid], [data-trump], #confirm-play, #next, #rematch').forEach(control => { control.disabled = true; });
+      document.querySelectorAll('#start, #rules-form input, #addbot, [data-quick-add-bot], [data-quick-fill-bot], [data-remove], [data-bid], [data-trump], #confirm-play, #next, #rematch').forEach(control => { control.disabled = true; });
     }
     // Social controls survive render(), so they must also be re-enabled after recovery.
     document.querySelectorAll('#chat-input, #chat-form button, #rename-input, #rename-form button').forEach(control => { control.disabled = spectating || (!practice && !networkReady); });
@@ -538,25 +584,46 @@ function bindJoinModal() {
   dialog.onclose = () => { if (close.isConnected) setJoinOpen(false); };
   const normalizeInput = () => { joinDraft = input.value = input.value.replace(/\s+/g, '').toUpperCase(); };
   input.oninput = normalizeInput;
+  const nicknameInput = $('#join-nickname');
+  const syncNickname = value => {
+    nickname = value; automaticName = false; persistName();
+    const homeNickname = $('#nickname');
+    if (homeNickname) homeNickname.value = nickname;
+  };
+  if (nicknameInput) {
+    nicknameInput.oninput = event => syncNickname(event.target.value);
+    nicknameInput.oninvalid = () => notify('请先填写昵称。');
+  }
   $('#join-form').onsubmit = event => {
     event.preventDefault();
     if (busy) return;
     normalizeInput();
-    if (!saveName()) { setJoinOpen(false); $('#nickname')?.focus(); return; }
-    launch(false);
+    if (nicknameInput) syncNickname(nicknameInput.value);
+    if (!saveName(false)) {
+      if (domestic) { setJoinOpen(false); $('#nickname')?.focus(); return; }
+      joinNeedsNickname = true;
+      updateUIDraft({joinNeedsNickname, nickname, joinDraft, status});
+      bindJoinModal();
+      $('#join-nickname')?.focus();
+      return;
+    }
+    launch(false, null, {nameSaved: true});
   };
   const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
   if (dialog.open && !dialog.contains(document.activeElement)) restoreDialogFocus(input, close);
 }
 function setJoinOpen(open, restoreFocus = true) {
   if (open && (state || busy)) return;
-  if (!open) joinDraft = $('#room-input')?.value ?? joinDraft;
+  if (!open) {
+    joinDraft = $('#room-input')?.value ?? joinDraft;
+    joinNeedsNickname = false;
+  }
   if (open) {
     floatingLayers.closeOthers(null);
     rulesOpen = false;
   }
   joinOpen = open;
-  updateUIDraft({joinOpen, joinDraft, rulesOpen, settingsOpen});
+  updateUIDraft({joinOpen, joinNeedsNickname, joinDraft, nickname, rulesOpen, settingsOpen});
   if (open) bindJoinModal();
   else {
     const cancel = $('#cancel-connect'); if (cancel) cancel.onclick = () => leaveRoom();
@@ -581,7 +648,7 @@ function setRulesOpen(open, trigger) {
 }
 function updateSocialRegions() {
   updateUIDraft({state});
-  social.update(state, me, $('[data-chat-host]'), {connected:practice || (networkReady && seenEventSeq != null),room});
+  social.update(state, me, $('[data-chat-host]'), {connected:practice || (networkReady && seenEventSeq != null),room,spectating});
   if (!domestic && social.renameButton) {
     if (spectating) social.renameButton.remove();
     else $('[data-rename-host]')?.append(social.renameButton);
@@ -641,10 +708,20 @@ function updateLayoutMetrics(force = false) {
   const changed=updateTableLayout({state,me,tableMotion,playOrigins:handPlayOrigins,reducedMotion:motionMedia.matches,drawHTMLCards:() => htmlFrame.request(),feltBounds:(width,height,compact)=>tableScene?.feltScreenBounds(width,height,compact),force});
   // Reuse the existing layout scheduler/observer. Details must fit above the
   // actual result dock after rotation, wrapping names or browser chrome changes.
-  const protectedNodes = document.querySelectorAll('.own-status,.hand-section,.concealed-hand,.action-panel:not(.settlement-panel),.settlement-actions');
-  const protectedTop = Math.min(window.innerHeight, ...[...protectedNodes].map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height).map(rect => rect.top));
+  const protectedNodes = document.querySelectorAll('.own-status,.hand-section,.concealed-hand,.play-confirm,.action-panel:not(.settlement-panel),.settlement-actions');
+  const protectedRects = [...protectedNodes].map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+  const protectedTop = Math.min(window.innerHeight, ...protectedRects.map(rect => rect.top));
   const inset = `${Math.max(12, window.innerHeight - protectedTop + 10)}px`;
   if (document.body.style.getPropertyValue('--ui-overlay-bottom') !== inset) document.body.style.setProperty('--ui-overlay-bottom', inset);
+  const chat = $('#room-chat');
+  if (chat && !chat.hidden && document.body.dataset.tableLayout === 'strip') {
+    const {left, right, top} = chat.getBoundingClientRect();
+    const chatBottom = Math.min(window.innerHeight, ...protectedRects
+      .filter(rect => rect.left < right && rect.right > left && rect.bottom > top)
+      .map(rect => rect.top));
+    const clearance = `${Math.max(0, chatBottom - top - 8)}px`;
+    if (chat.style.getPropertyValue('--chat-strip-clearance') !== clearance) chat.style.setProperty('--chat-strip-clearance', clearance);
+  }
   const dock=$('.settlement-panel');
   if(dock){const top=`${Math.max(0,dock.getBoundingClientRect().top)}px`;if(dock.style.getPropertyValue('--settlement-dock-top')!==top)dock.style.setProperty('--settlement-dock-top',top);}
   return changed;
@@ -697,7 +774,10 @@ function setupGameHUD() {
     floatingLayers.closeOthers('scores');
     scoresOpen = !(scoresOpen && scoreSource === avatar.dataset.playerDetails);
     scoreSource = avatar.dataset.playerDetails; updateFloatingHUD();
-    if (scoresOpen) close.focus({preventScroll:true});
+    if (scoresOpen && scoreSource) {
+      scrollScorePanelToPlayer($('#table-score-panel'), scoreSource);
+      close.focus({preventScroll:true});
+    }
   });
   const peek = $('#last-trick-toggle'), closePeek = $('#close-last-trick');
   if (peek) {
@@ -728,12 +808,12 @@ function closeScores(restoreFocus = false) {
     (source || $('#table-scores'))?.focus({preventScroll:true});
   }
 }
-function saveName() {
+function saveName(focusHome = true) {
   if (domestic) { nickname = nicknameFromId(selectedNicknameId); persistName(); return !!nickname; }
   try {
     if (!nickname.trim()) throw new Error('请先填写昵称。');
     nickname = validateName(nickname); automaticName = false; persistName(); return true;
-  } catch (error) { notify(error.message); $('#nickname')?.focus(); return false; }
+  } catch (error) { notify(error.message); if (focusHome) $('#nickname')?.focus(); return false; }
 }
 
 function updateSpectatorActivity() {
@@ -779,6 +859,7 @@ function stopRoomTransport() {
 
 function resetRoomEffects() {
   lastTurnCue = '';
+  settlementBoardPeek = false;
   disposeBidControls({ reset: true });
   pendingBid = pendingTrump = null;
   lastTrickOpen = false;
@@ -805,6 +886,7 @@ function leaveRoom(message = '', announce = false, keep = true) {
   game = state = undefined; room = me = ''; identities = {};
   isHost = practice = spectating = networkReady = busy = false;
   scoresOpen = menuOpen = rulesOpen = settingsOpen = false; scoreSource = null;
+  joinNeedsNickname = false;
   confirmation = rulesTrigger = null;
   selectedCard = null; pendingPlay=null;pendingSettlement=null;seenEventSeq = null;
   practiceSaved = readPractice(localStore); handExpanded = false;handCollapsed=false;
@@ -1055,7 +1137,9 @@ function updateEventEffects(initial = seenEventSeq == null) {
   trumpReveal.sync(state, { initial: initial || seenEventSeq == null, scope: roomEpoch,
     serverNow: Date.now() + serverClockOffset, motion: document.body.dataset.trumpMotion !== 'off' && !motionMedia.matches });
   const leader = state?.trick.length ? state.trick.find(entry => entry.player === winner(state.trick, state.trump, state.options.deckMode))?.card.id : null;
-  tableMotion.sync(state, { initial: initial || seenEventSeq == null, serverNow: Date.now() + serverClockOffset, leader, emphasisScale: document.body.dataset.tableLayout === 'strip' ? COMPACT_LEADING_CARD_SCALE : LEADING_CARD_SCALE, reducedMotion: motionMedia.matches });
+  tableMotion.sync(state, { initial: initial || seenEventSeq == null, serverNow: Date.now() + serverClockOffset, leader,
+    emphasisScale: document.body.dataset.tableLayout === 'strip' ? COMPACT_LEADING_CARD_SCALE : LEADING_CARD_SCALE,
+    reducedMotion: motionMedia.matches, finalTrickPeek: settlementBoardPeek });
   seenEventSeq = seq;
   if (!state?.lifecycle?.continuationVote) continuationMinimized = false;
   if (['lobby','rules','finished'].includes(state?.phase)) lastTurnCue = '';
@@ -1162,9 +1246,9 @@ function startPractice() {
   networkReady = true; busy = false; game.options.short = true; practicePaused = false; practiceRemaining = null; practiceCollection = null; pendingSettlement = null; seenEventSeq = null;
   notify(''); broadcast();
 }
-function launch(host, restored = null) {
+function launch(host, restored = null, {nameSaved = false} = {}) {
   const watching = !host && restored?.role === 'spectator';
-  if (!restored && !watching && !saveName()) return;
+  if (!restored && !watching && !nameSaved && !saveName()) return;
   if (busy) return;
   const input = restored?.room || $('#room-input')?.value;
   const code = parseRoomCode(input);
@@ -1182,7 +1266,7 @@ function launch(host, restored = null) {
     onFatal(message) { if (current()) leaveRoom(message,false,migrationPending); },
     onStatus(value) {
       if (!current()) return;
-      networkReady = value === 'connected'; busy = !networkReady;
+      networkReady = value === 'connected'; busy = !networkReady || !state;
       if (!networkReady) { selectedCard = null; selectionAuto = false; pendingPlay=pendingBid=pendingTrump=null; seenEventSeq = null; trumpReveal.finish(); scoreBubbles.finish(); }
       notify(networkReady ? '' : '正在恢复连接，同步牌局与计时…'); render();
     },
@@ -1209,9 +1293,22 @@ function launch(host, restored = null) {
   });
 }
 
+function returnFromChatToTable() {
+  let target;
+  if (state?.phase === 'play') {
+    if (handCollapsed) { handCollapsed = false; refreshHand(); }
+    target = $('.hand .card.selected') || $('.hand .card.playable') || $('#confirm-play') || $('.hand');
+  } else if (state?.phase === 'bid') {
+    target = $('.bid-options .bid:not(:disabled):not([hidden])') || $('.action-panel');
+  } else if (state?.phase === 'trump') {
+    target = $('.trump-options button:not(:disabled)') || $('.action-panel');
+  }
+  target?.focus({preventScroll:true});
+}
+
 const social = new RoomSocial(send, () => {
   layoutSchedule.request();
-}, layer => floatingLayers.closeOthers(layer));
+}, layer => floatingLayers.closeOthers(layer), returnFromChatToTable);
 const detailsLayer = (id, selector) => ({
   id,
   isOpen:() => !!$(selector)?.open,

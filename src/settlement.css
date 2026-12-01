@@ -127,3 +127,147 @@ body[data-screen="game"] .round-settlement-meta { display:flex;flex-wrap:wrap;al
   body[data-screen="game"] .action-panel.round-settlement .personal-result strong { font-size:var(--font-size-18); }
   body[data-screen="game"] .round-settlement .settlement-actions .primary { padding:8px 10px;font-size:var(--font-size-13); }
 }
+
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-3);
+  z-index: var(--z-banner);
+  min-height: 0;
+  margin: 0;
+  background: color-mix(in srgb, var(--ui-surface) 96%, var(--night));
+  border: 1px solid var(--gold-edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--effect-salon-card);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border-radius: calc(var(--radius-lg) - 4px);
+  pointer-events: none;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 48px));
+  max-height: min(76dvh, 560px);
+  padding: var(--space-4) var(--space-6);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results .final-player {
+  white-space: normal;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-rank { width: 52px; }
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first {
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-rank-first::before {
+  content: '✦';
+  margin-right: 3px;
+  font-size: var(--font-size-13);
+  color: var(--gold-bright);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first .final-total {
+  font-family: var(--font-card);
+  font-size: var(--font-size-24);
+  color: var(--gold-bright);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer .settlement-summary {
+  flex: 1 1 auto;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer h3 {
+  display: -webkit-box;
+  white-space: normal;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-footer .settlement-actions {
+  flex: 0 1 auto;
+  flex-flow: row wrap;
+  gap: var(--space-1);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-peek-toggle {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border-color: var(--ui-control-border);
+  background: var(--ui-control);
+  color: var(--gold-bright);
+  font-size: var(--font-size-13);
+  white-space: nowrap;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-peek-toggle:hover {
+  border-color: var(--gold);
+  background: var(--ui-control-hover);
+}
+@media (max-width: 850px) and (orientation: portrait) {
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+    width: min(440px, calc(100vw - 20px));
+    max-height: calc(100dvh - 120px);
+    padding: var(--space-3);
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-results table {
+    min-width: 0;
+  }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-bid { width: 64px; }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-delta { width: 60px; }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-col-total { width: 48px; }
+  body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel .final-row-first .final-total {
+    font-size: var(--font-size-20);
+  }
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .action-panel.settlement-panel:not([data-board-peek="true"]) {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(640px, calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100dvh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .settlement-panel .final-row-first .final-total {
+  font-size: var(--font-size-20);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"][data-table-layout="strip"] .settlement-panel .final-results :is(th, td) {
+  height: 32px;
+  padding: 4px 6px;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .action-panel.settlement-panel[data-board-peek="true"] {
+  left: 50%;
+  top: auto;
+  right: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel[data-board-peek="true"] .final-results {
+  display: none;
+}
+body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"] .settlement-panel[data-board-peek="true"] .settlement-footer {
+  flex: 1 1 auto;
+  min-width: 0;
+}

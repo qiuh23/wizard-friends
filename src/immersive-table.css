@@ -97,3 +97,75 @@ body[data-screen="game"] .final-results :is(th,td):nth-child(2) { text-align:lef
 body[data-screen="game"] .final-results thead th { white-space:nowrap;font-size:var(--font-size-11); }
 body[data-screen="game"] .final-results { scrollbar-width:auto;scrollbar-color:var(--ui-control-border) var(--ui-surface); }
 @media(max-width:359px) { body[data-screen="game"] .hand-tools { gap:2px; } }
+
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel {
+  z-index: var(--z-menu);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--effect-salon-card);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel > .close-scores {
+  align-self: flex-end;
+  margin-left: auto;
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel #ledger-title {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel #ledger-title::before {
+  content: '◆' / '';
+  margin-inline-end: var(--space-2);
+  color: var(--gold);
+  font-size: var(--font-size-12);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger table {
+  position: relative;
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger thead th {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 15%, var(--ui-control)) 0%, var(--ui-control) 100%);
+  border-bottom: 2px solid color-mix(in srgb, var(--gold) 44%, var(--ui-border));
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-surface));
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger tbody tr td.ledger-self {
+  background: color-mix(in srgb, var(--gold) 9%, var(--ui-surface));
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger thead th.ledger-self {
+  background: color-mix(in srgb, var(--gold) 22%, var(--ui-control));
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger tbody tr td.ledger-focus {
+  background: color-mix(in srgb, var(--gold) 16%, var(--ui-surface));
+  border-inline: 1px solid color-mix(in srgb, var(--gold) 36%, var(--ui-border));
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger thead th.ledger-focus {
+  background: color-mix(in srgb, var(--gold) 28%, var(--ui-control));
+  border-bottom-color: var(--gold);
+  box-shadow: var(--effect-rule-chip-selected);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .ledger-cell b,
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row :is(.rank, b) {
+  font-family: var(--font-card);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row-first .rank { color: var(--gold-bright); }
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row-first .rank::before {
+  content: '✦' / '';
+  margin-inline-end: 3px;
+  font-size: var(--font-size-11);
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row-self {
+  background: color-mix(in srgb, var(--gold) 8%, var(--ui-surface));
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row-focus {
+  border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 16%, var(--ui-surface));
+}

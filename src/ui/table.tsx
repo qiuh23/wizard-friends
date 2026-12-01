@@ -193,7 +193,7 @@ export function TableScreen({ model }: { model: RoomModel }) {
       })}</div><div className="table-caption">已完成 {state.completedTricks} / {state.cardsPerRound} 墩</div>
     </section>
     <OwnStatus model={model} player={player} yourTurn={yourTurn} />
-    {done ? <Settlement model={model} /> : <section className={`action-panel bid-phase-${state.phase} ${ownAction ? 'your-action' : ''}`} data-your-turn={yourTurn && (state.phase === 'bid' || state.phase === 'trump') ? 'true' : undefined}>
+    {done ? <Settlement model={model} /> : <section className={`action-panel bid-phase-${state.phase} ${ownAction ? 'your-action' : ''}`} tabIndex={-1} data-your-turn={yourTurn && (state.phase === 'bid' || state.phase === 'trump') ? 'true' : undefined}>
       {state.phase === 'play' && !player && <span id="turn-countdown" role="timer" />}
       <div className="action-title"><h3>{star}{state.lifecycle?.paused ? '牌局已暂停' : turnPrompt}{star}</h3><small className="win-reason">{state.phase === 'play' ? followSuitHint(state, me) : ''}</small></div>
       {state.phase === 'bid' && <BidWorkbench model={model} />}

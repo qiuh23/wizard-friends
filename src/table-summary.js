@@ -6,6 +6,32 @@ const signed = value => `${value >= 0 ? '+' : ''}${value}`;
 const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
 export function seatColor(index) { return avatarColors[index % avatarColors.length]; }
 
+/**
+ * @template {{score: number}} T
+ * @param {readonly T[]} players
+ */
+export function rankPlayers(players) {
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  let rank = 1;
+  return sorted.map((player, index) => {
+    if (index && player.score !== sorted[index - 1].score) rank = index + 1;
+    return { player, rank, tiedFirst: rank === 1 && sorted[1]?.score === player.score };
+  });
+}
+
+export function scrollScorePanelToPlayer(panel, playerId) {
+  const scroller = panel?.querySelector('.score-ledger .history-scroll');
+  if (!scroller) return false;
+  const targetTh = [...scroller.querySelectorAll('th[data-player-col]')].find(th => th.dataset.playerCol === playerId);
+  if (!targetTh) return false;
+  const firstTh = scroller.querySelector('thead th:first-child');
+  const stickyWidth = firstTh?.offsetWidth || 0;
+  const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+  panel.scrollTop = 0;
+  scroller.scrollLeft = Math.max(0, Math.min(maxScroll, targetTh.offsetLeft - stickyWidth - 8));
+  return true;
+}
+
 export function leadInfo(state) {
   const count = state.players.length, first = (state.dealer + 1) % count;
   if (state.phase === 'finished') return null;

@@ -1,4 +1,5 @@
 import { chromium, webkit, expect } from '@playwright/test';
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 const base = process.env.GAME_URL || 'http://127.0.0.1:5184/';
 const stage = process.env.UI_STAGE || 'after';
@@ -18,18 +19,19 @@ try {
     await page.screenshot({path:`${output}/${stage}-${label}${engine==='webkit' ? '-webkit' : ''}.png`,fullPage:true});
     if(stage==='before') {await context.close();continue;}
     await expect(page.locator('#room-rules-panel')).toBeVisible();
-    await expect(page.locator('[data-lobby-panel="rules"]')).toHaveAttribute('aria-selected','true');
+    const tabsVisible = await page.locator('.room-tabs').isVisible();
+    if (tabsVisible) await expect(page.locator('[data-lobby-panel="rules"]')).toHaveAttribute('aria-selected','true');
     await page.locator('#room-rules-panel').focus();await page.keyboard.press('PageDown');
     if(width<=850) await expect.poll(()=>page.locator('.lobby-table').evaluate(n=>n.scrollTop)).toBeGreaterThan(0);
     await page.locator('.lobby-table').evaluate(n=>{n.scrollTop=0;});
-    await page.locator('[data-lobby-panel="players"]').click();
+    await showLobbyPanel(page, 'players');
     await expect(page.locator('#room-players-panel')).toBeVisible();
     await page.locator('#bot-difficulty').scrollIntoViewIfNeeded();
     await page.screenshot({path:`${output}/after-${label}-bots${engine==='webkit' ? '-webkit' : ''}.png`});
     const sizes=await page.locator('#bot-difficulty,#addbot').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
     expect(sizes[0].h).toBeGreaterThanOrEqual(44);expect(sizes[0].h).toBeLessThanOrEqual(48);expect(sizes[0].h).toBe(sizes[1].h);expect(sizes[0].y).toBe(sizes[1].y);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    expect(await page.locator('.seats').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(width<=850 ? 2 : 3);
+    expect(await page.locator('.seats').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(2);
     const seats=await page.locator('.seats .seat').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {w:r.width,h:r.height};}));
     expect(Math.max(...seats.map(s=>s.h))-Math.min(...seats.map(s=>s.h))).toBeLessThan(1);expect(Math.max(...seats.map(s=>s.w))-Math.min(...seats.map(s=>s.w))).toBeLessThan(1);
     await page.locator('#bot-difficulty').selectOption('simple');await page.locator('#addbot').click();
@@ -40,8 +42,7 @@ try {
     await expect(page.locator('.seat:not(.empty)')).toHaveCount(6);await expect(page.locator('#addbot')).toHaveCount(0);
     await page.locator('[data-remove]').last().click();await expect(page.locator('#addbot')).toBeVisible();
     await expect(page.locator('#start')).toBeEnabled();
-    await page.locator('[data-lobby-panel="rules"]').click();
-    await page.locator('#rule-extras > summary').click();
+    await showLobbyPanel(page, 'rules');
     for (const group of await page.locator('.rule-groups fieldset').all()) {
       await group.locator('label').first().scrollIntoViewIfNeeded();
       expect(await group.locator('label').first().evaluate(n=>{const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
@@ -52,14 +53,16 @@ try {
     const rememberedScroll=await page.locator('.lobby-table').evaluate(n=>n.scrollTop);
     if(width<=850) expect(rememberedScroll).toBeGreaterThan(0);
     for (const value of ['false','true']) {
-      await lastRule.locator(`input[value="${value}"]`).check();
+      await chooseLobbyRule(page, 'foresight', value);
       expect(Math.abs(await page.locator('.lobby-table').evaluate(n=>n.scrollTop)-rememberedScroll)).toBeLessThan(2);
     }
-    await page.locator('[data-lobby-panel="players"]').click();
-    await page.locator('[data-lobby-panel="rules"]').click();
-    expect(Math.abs(await page.locator('.lobby-table').evaluate(n=>n.scrollTop)-rememberedScroll)).toBeLessThan(2);
-    await page.locator('[data-lobby-panel="rules"]').press('ArrowLeft');await expect(page.locator('#room-players-panel')).toBeVisible();
-    await page.locator('[data-lobby-panel="players"]').press('ArrowRight');await expect(page.locator('#room-rules-panel')).toBeVisible();
+    if (tabsVisible) {
+      await showLobbyPanel(page, 'players');
+      await showLobbyPanel(page, 'rules');
+      expect(Math.abs(await page.locator('.lobby-table').evaluate(n=>n.scrollTop)-rememberedScroll)).toBeLessThan(2);
+      await page.locator('[data-lobby-panel="rules"]').press('ArrowLeft');await expect(page.locator('#room-players-panel')).toBeVisible();
+      await page.locator('[data-lobby-panel="players"]').press('ArrowRight');await expect(page.locator('#room-rules-panel')).toBeVisible();
+    }
     await page.locator('#start').scrollIntoViewIfNeeded();
     const clear=await page.locator('#start').evaluate(n=>{const r=n.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return n.contains(hit);});expect(clear).toBe(true);
     await page.screenshot({path:`${output}/after-${label}-bottom${engine==='webkit' ? '-webkit' : ''}.png`});
@@ -72,7 +75,7 @@ try {
     const longName='这是用于检查长昵称布局的巫师玩家'.slice(0,16);
     await page.locator('#rename-input').fill(longName);await page.locator('#rename-form button').click();
     await expect(page.locator('.seats .seat').first().locator('b')).toHaveText(longName);
-    await page.locator('[data-lobby-panel="players"]').click();
+    await showLobbyPanel(page, 'players');
     const clipped=await page.locator('.seats .seat').first().evaluate(seat=>{const name=seat.querySelector('b'),r=name.getBoundingClientRect(),card=seat.getBoundingClientRect();return getComputedStyle(name).textOverflow==='ellipsis'&&r.right<=card.right&&r.width<=card.width;});expect(clipped).toBe(true);
     checks.push({label,width,height,equalBotTargets:sizes[0].h,uniformSeats:seats[0],fullCapacityHidesAdd:true,startUnobscured:true,dynamicViewport:true,lowerRuleScrollPreserved:true,longNicknameClipped:true,hostDefaultsRules:true,panelsPreserved:true});
     await context.close();
