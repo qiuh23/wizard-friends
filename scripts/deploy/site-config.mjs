@@ -45,6 +45,7 @@ export function renderSite(config) {
   if (!config.tls) return `server {
     listen ${config.publicPort};
     server_name _;
+    server_tokens off;
 ${proxy(config.port)}
 }
 `;
@@ -52,6 +53,7 @@ ${proxy(config.port)}
 server {
     listen 80;
     server_name ${config.hostname};
+    server_tokens off;
     access_log off;
     error_log /var/log/nginx/wizard-friends-error.log warn;
     location ^~ /.well-known/acme-challenge/ {
@@ -64,15 +66,19 @@ server {
 server {
     listen 443 ssl;
     server_name ${config.hostname};
+    server_tokens off;
     ssl_certificate /etc/letsencrypt/live/${config.hostname}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${config.hostname}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
 ${proxy(config.port)}
 }
 ${config.legacy ? `# No redirect: the old origin retains its own browser identities and active rooms.
 server {
     listen ${config.legacy.port};
     server_name ${config.legacy.hostname};
+    server_tokens off;
 ${proxy(config.port)}
 }
 ` : ''}`;
@@ -83,6 +89,7 @@ export function renderAcmeSite(config) {
 server {
     listen 80;
     server_name ${config.hostname};
+    server_tokens off;
     access_log off;
     error_log /var/log/nginx/wizard-friends-error.log warn;
     location ^~ /.well-known/acme-challenge/ {

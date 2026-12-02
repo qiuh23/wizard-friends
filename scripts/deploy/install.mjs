@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +12,8 @@ import { siteConfig } from './site-config.mjs';
 
 const repo = 'qiuh23/wizard-friends';
 const base = '/opt/wizard-friends';
+const releases = `${base}/releases`;
+const releaseName = /^[0-9a-f]{40}-[1-9][0-9]*$/;
 const library = '/usr/local/lib/wizard-friends-deploy';
 const statePath = '/var/lib/wizard-friends-deploy-state/current.json';
 export function validateRequest(encoded, user) {
@@ -45,7 +47,24 @@ async function link(name, target) {
   await rm(temporary, { force: true }); await symlink(target, temporary); await rename(temporary, `${base}/${name}`);
 }
 async function active() { try { return await realpath(`${base}/current`); } catch (e) { if (e.code !== 'ENOENT') throw e; return null; } }
-function checkedRelease(path) { if (!new RegExp(`^${base}/releases/[a-f0-9]{40}-[1-9][0-9]*$`).test(path)) throw Error('Unexpected Wizard release path.'); return path; }
+function checkedRelease(path) { if (typeof path !== 'string' || !path.startsWith(`${releases}/`) || !releaseName.test(path.slice(releases.length + 1))) throw Error('Unexpected Wizard release path.'); return path; }
+export async function pruneReleases(directory, destination, previous) {
+  try {
+    if (await realpath(directory) !== directory) throw Error('Unexpected Wizard releases directory.');
+    const history = [];
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !releaseName.test(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (path === destination || path === previous) continue;
+      const info = await lstat(path);
+      if (info.isDirectory()) history.push({ path, mtimeMs: info.mtimeMs });
+    }
+    history.sort((a, b) => b.mtimeMs - a.mtimeMs || a.path.localeCompare(b.path));
+    for (const { path } of history.slice(1)) await rm(path, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`Warning: Wizard release cleanup failed: ${error.message}`);
+  }
+}
 async function settings() {
   const env = await readFile('/etc/wizard-friends/server.env', 'utf8');
   const get = key => env.split('\n').find(line => line.startsWith(`${key}=`))?.slice(key.length + 1);
@@ -80,7 +99,7 @@ export async function install(encoded, user) {
   const request = validateRequest(encoded, user);
   let state; try { state = JSON.parse(await readFile(statePath, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const current = await active();
-  const destination = `${base}/releases/${request.commit}-${request.runId}`;
+  const destination = `${releases}/${request.commit}-${request.runId}`;
   if (request.action === 'rollback') {
     if (current !== destination || state?.runId !== request.runId || state.commit !== request.commit) throw Error('Rollback requires this exact active attempt.');
     run('/bin/bash', [`${library}/backup.sh`]);
@@ -130,6 +149,7 @@ export async function install(encoded, user) {
       const next = `${statePath}.next`; await writeFile(next, JSON.stringify({ commit: request.commit, runId: request.runId, previous: current, active: destination, deployedAt: new Date().toISOString() }), { mode: 0o600 }); await rename(next, statePath);
       console.log(`Wizard release verified: ${request.commit}, run ${request.runId}, ${config.origin}`);
     } catch (e) { await restore(current); if (current) await waitProbe(`http://127.0.0.1:${config.port}`, current.split('/').pop().split('-')[0], config.origin); throw e; }
+    await pruneReleases(releases, destination, current);
   } finally { await rm(work, { recursive: true, force: true }); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
