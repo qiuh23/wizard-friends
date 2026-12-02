@@ -29,6 +29,25 @@ test('practice pause survives local save and refresh without starting a running 
   assert.equal(restored.game.turnDeadline,null);
 });
 
+test('active practice saves never read the old snapshot; a repeated departure keeps its first timestamp', () => {
+  let raw = '{broken legacy save', reads = 0;
+  const storage = { getItem() { reads++; return raw; }, setItem(_key, value) { raw = value; } };
+  const saved = { me: 'p0', game: { turnDeadline: 7000 } };
+  assert.equal(savePractice(storage, saved, 1000), true);
+  assert.equal(reads, 0);
+  assert.equal(JSON.parse(raw).leftAt, null);
+  assert.equal(JSON.parse(raw).remainingMs, 6000);
+  assert.equal(savePractice(storage, saved, 2000, true), true);
+  assert.equal(savePractice(storage, saved, 2100, true), true);
+  assert.equal(reads, 2);
+  assert.equal(JSON.parse(raw).leftAt, 2000);
+  savePractice(storage, { ...saved, me: 'new-practice' }, 2200, true);
+  assert.equal(JSON.parse(raw).leftAt, 2200);
+  raw = '{broken legacy save';
+  assert.equal(savePractice(storage, saved, 2300, true), true);
+  assert.equal(JSON.parse(raw).leftAt, 2300);
+});
+
 test('practice trick review emits a deadline, freezes across restore and resumes the same countdown', () => {
   const game = { phase: 'trickEnd', round: 2, completedTricks: 1, events: [
     { type: 'trickEnd', round: 2, completedTricks: 1, time: 1000 },

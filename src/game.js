@@ -118,7 +118,7 @@ export function allowedBids(g) {
       g.players.filter(p => p.bid === null).length === 1 &&
       g.players.reduce((s, p) => s + (p.bid ?? 0), 0) + n === size));
 }
-function canBid(g, id) {
+export function canBid(g, id) {
   const p = g.players.find(x => x.id === id);
   return g.phase === 'bid' && !!p?.online && p.bid === null &&
     ((g.options.predictionMode ?? 'public') !== 'public' || g.players[g.turn]?.id === id);

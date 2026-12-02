@@ -2701,13 +2701,13 @@ body[data-screen="game"] .hand.desktop-fan.large-hand {
 body[data-screen="game"] .hand.desktop-fan .card,
 body[data-screen="game"] .hand.desktop-fan.large-hand .card {
   position: absolute;
-  left: var(--fan-x);
-  top: var(--fan-y);
+  left: 0;
+  top: 0;
   margin: 0;
   transform: rotate(var(--hand-angle));
   transform-origin: 50% 85%;
-  translate: var(--hand-push, 0px) var(--hand-lift, 0px);
-  transition: left var(--duration-3) var(--ui-easing), top var(--duration-3) var(--ui-easing), transform var(--duration-3) var(--ui-easing), translate var(--duration-2) var(--ui-easing), box-shadow var(--duration-2) var(--ui-easing);
+  translate: calc(var(--fan-x, 0px) + var(--hand-push, 0px)) calc(var(--fan-y, 0px) + var(--hand-lift, 0px));
+  transition: transform var(--duration-3) var(--ui-easing), translate var(--duration-2) var(--ui-easing), box-shadow var(--duration-2) var(--ui-easing);
 }
 body[data-screen="game"] .hand.hand-grid .card.playable { translate: 0 -6px; }
 body[data-screen="game"] .hand.hand-grid .card.selected { translate: 0 -10px; z-index: 4; }

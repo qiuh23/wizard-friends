@@ -41,7 +41,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ name: 'continuation-local',
     const url = new URL(request.url);
     let filename = path.resolve('dist', `.${url.pathname}`);
     if (!filename.startsWith(path.resolve('dist') + path.sep) || !fs.existsSync(filename) || fs.statSync(filename).isDirectory()) filename = path.resolve('dist/index.html');
-    const type = {'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'}[path.extname(filename)] || 'application/octet-stream';
+    const type = {'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'}[path.extname(filename)] || 'application/octet-stream';
     return new Response(fs.readFileSync(filename), {headers:{'Content-Type':type}});
   } },
 }));

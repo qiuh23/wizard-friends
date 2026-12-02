@@ -46,10 +46,15 @@ export function restorePracticeClock(saved, now = Date.now()) {
   return remaining;
 }
 export function savePractice(storage, saved, now = Date.now(), leaving = false) {
+  let leftAt = leaving ? now : null;
+  if (leaving) {
+    try {
+      const previous = JSON.parse(storage.getItem(PRACTICE_SAVE_KEY) || 'null');
+      if (previous?.me === saved.me) leftAt = previous?.leftAt ?? now;
+    } catch { /* A malformed previous save cannot prevent saving the current game. */ }
+  }
   try {
-    const previous = JSON.parse(storage.getItem(PRACTICE_SAVE_KEY) || 'null');
-    storage.setItem(PRACTICE_SAVE_KEY, JSON.stringify({ ...saved, practiceVersion: 1,
-      leftAt: leaving ? (previous?.leftAt ?? now) : null,
+    storage.setItem(PRACTICE_SAVE_KEY, JSON.stringify({ ...saved, practiceVersion: 1, leftAt,
       remainingMs: Number.isFinite(saved.remainingMs) ? saved.remainingMs : Number.isFinite(saved.game?.turnDeadline) ? Math.max(0, saved.game.turnDeadline - now) : null }));
     return true;
   } catch { return false; }

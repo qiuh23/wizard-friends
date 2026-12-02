@@ -68,6 +68,10 @@ export default {
   },
 };
 
+function authorityFingerprint({ savedAt, alarmAt, ...record }) {
+  return JSON.stringify(record);
+}
+
 export class RoomRelay {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.edition = serverEdition(env); this.queue = Promise.resolve();
@@ -79,6 +83,7 @@ export class RoomRelay {
       // checkpoint, not at service startup. Count downtime toward retention and
       // reconnect grace instead of granting a fresh budget after every restart.
       const observedAt = Number.isFinite(record?.savedAt) ? Math.max(0, Math.min(now, record.savedAt)) : now;
+      const stored = record && authorityFingerprint(record);
       this.authority = record ? new RoomAuthority(record, observedAt, this.edition) : null;
       const room=await ctx.storage.get('room');
       if(room && this.authority) applyModeration(this.authority,await securityCall(this.env,'moderation',{room}));
@@ -88,6 +93,7 @@ export class RoomRelay {
         this.recoverClock(now);
         this.authority.tick(now);
       }
+      this.authorityNeedsPersistence = !!record && stored !== authorityFingerprint(this.authority.record);
     });
   }
   async serial(callback) {
@@ -212,25 +218,41 @@ export class RoomRelay {
       await this.persistAndPublish(info.room, () => {committed=true;send(ws, { type: 'ready', authority: true });});
     } catch (error) { if(!committed){this.authority=previous?new RoomAuthority(previous, Date.now(), this.edition):null;this.pendingOwner=null;}send(ws, { type: 'fatal', message: error.message }); await this.deny(ws,'security.auth-rejected'); }
   }
-  async persistAndPublish(room, committed = () => {}) {
-    if (!this.authority) return;
+  async preparePublication(room) {
     applyModeration(this.authority,await securityCall(this.env,'moderation',{room}));
     this.authority.enforcePolicy();
     const now = Date.now();
     this.authority.game.chat=(this.authority.game.chat || []).filter(message=>message.time>now-7*86400000);
     this.authority.game.publicEvents=(this.authority.game.publicEvents || []).filter(event=>event.time>now-7*86400000);
     this.authority.record.requests=(this.authority.record.requests || []).filter(entry=>{try{const social=['chat','rename'].includes(JSON.parse(entry.payload).action?.type);return !social || (entry.at || 0)>now-7*86400000;}catch{return false;}});
-    this.authority.record.savedAt = now;
+    return now;
+  }
+  roomMaintenance(room, now, sockets) {
     const g = this.authority.game;
-    const activeRoom = g.phase === 'lobby' && !this.authority.hostOnline() ? null : publicRoom({ room, hostName: g.players[0]?.name, players: g.players.length,
-      round: g.round, maxRounds: g.phase === 'lobby' ? 0 : g.maxRounds, phase: g.phase, spectators: 0 });
+    const spectatorCount = new Set(sockets.filter(ws => attachment(ws).spectator).map(ws => attachment(ws).playerId)).size;
+    const activeRoom = this.authority.closed || g.phase === 'lobby' && !this.authority.hostOnline() ? null :
+      publicRoom({ room, hostName: g.players[0]?.name, players: g.players.length,
+        round: g.round, maxRounds: g.phase === 'lobby' ? 0 : g.maxRounds, phase: g.phase, spectators: 0 });
     const next = this.authority.nextAlarm(now);
-    const alarm = activeRoom || this.sockets().length ? Math.min(next ?? Infinity, now + 30000) : next;
+    const alarm = activeRoom || sockets.length ? Math.min(next ?? Infinity, now + 30000) : next;
+    return { descriptor: activeRoom && { ...activeRoom, spectators: spectatorCount }, alarm, spectatorCount };
+  }
+  async setMaintenanceAlarm(alarm) {
+    if (alarm) await this.ctx.storage.setAlarm(alarm);
+    else if (this.ctx.storage.deleteAlarm) await this.ctx.storage.deleteAlarm();
+  }
+  async persistAndPublish(room, committed = () => {}, preparedAt) {
+    if (!this.authority) return;
+    const now = preparedAt ?? await this.preparePublication(room);
+    const sockets = this.sockets();
+    const { descriptor, alarm, spectatorCount } = this.roomMaintenance(room, now, sockets);
+    this.authority.record.savedAt = now;
     this.authority.record.alarmAt = alarm;
     await this.ctx.storage.put({ authority: this.authority.record, room,
       ...(this.pendingOwner ? { owner: this.pendingOwner } : {}),
       ...(this.authority.closed ? { closed: true } : {}) });
     this.pendingOwner = null;
+    this.authorityNeedsPersistence = false;
     committed();
     if (this.authority.closed) {
       for (const ws of this.sockets()) {
@@ -242,10 +264,7 @@ export class RoomRelay {
       if (this.ctx.storage.deleteAlarm) await this.ctx.storage.deleteAlarm();
       return;
     }
-    if (alarm) await this.ctx.storage.setAlarm(alarm);
-    else if (this.ctx.storage.deleteAlarm) await this.ctx.storage.deleteAlarm();
-    const sockets = this.sockets();
-    const spectatorCount = new Set(sockets.filter(ws => attachment(ws).spectator).map(ws => attachment(ws).playerId)).size;
+    await this.setMaintenanceAlarm(alarm);
     for (const ws of sockets) {
       const info = attachment(ws);
       send(ws, { type: 'data', data: {
@@ -253,7 +272,6 @@ export class RoomRelay {
         me: info.playerId, isHost: info.host, serverNow: now, serverTime: now,
       } });
     }
-    const descriptor = activeRoom ? { ...activeRoom, spectators: spectatorCount } : null;
     await this.advertise(room, descriptor);
     // The directory expires stale entries at 90s. Healthy authoritative rooms
     // refresh their descriptor without requiring a browser-host heartbeat.
@@ -365,9 +383,25 @@ export class RoomRelay {
     return this.serial(async () => {
       if (!this.authority) return;
       const now = Date.now();
+      const before = authorityFingerprint(this.authority.record);
+      const connections = this.sockets().length;
       this.advance(now);
+      const pendingWrite = this.authorityNeedsPersistence;
+      // Keep an unsaved advance eligible for publication if moderation or storage fails.
+      this.authorityNeedsPersistence = true;
       const room = await this.ctx.storage.get('room');
-      await this.persistAndPublish(room);
+      const preparedAt = await this.preparePublication(room);
+      const sockets = this.sockets();
+      if (pendingWrite || this.authority.closed || connections !== sockets.length ||
+        before !== authorityFingerprint(this.authority.record)) {
+        await this.persistAndPublish(room, undefined, preparedAt);
+        return;
+      }
+      this.authorityNeedsPersistence = false;
+      const { descriptor, alarm } = this.roomMaintenance(room, preparedAt, sockets);
+      await this.setMaintenanceAlarm(alarm);
+      this.authority.record.alarmAt = alarm;
+      await this.advertise(room, descriptor);
     });
   }
 }

@@ -151,6 +151,55 @@ test('waiting room is advertised by the authority, hidden while its owner is awa
   await s.message(returning, { type: 'close-room' });
   assert.equal(s.advertisements.at(-1).descriptor, null);
 });
+
+test('30-second maintenance refreshes the directory without writing or publishing the same room', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const s = setup(), host = s.add('host'), guest = s.add('guest');
+  await s.hello(host, true);
+  await s.hello(guest, false, otherToken);
+  const frames = [host.sent.length, guest.sent.length];
+  const advertisement = s.advertisements.at(-1), count = s.advertisements.length;
+  const put = t.mock.method(s.ctx.storage, 'put');
+  const rearm = t.mock.method(s.ctx.storage, 'setAlarm');
+  t.mock.timers.tick(30000);
+  await s.relay.alarm();
+  assert.deepEqual([host.sent.length, guest.sent.length], frames);
+  assert.equal(put.mock.callCount(), 0);
+  assert.equal(s.advertisements.length, count + 1);
+  assert.deepEqual(s.advertisements.at(-1), advertisement);
+  assert.deepEqual(rearm.mock.calls.at(-1).arguments, [160000]);
+
+  t.mock.timers.tick(50000);
+  s.ctx.getWebSocketAutoResponseTimestamp = ws => ws === host ? new Date(Date.now()) : null;
+  await s.relay.alarm();
+  assert.equal(guest.code, 1012);
+  assert.equal(host.sent.length, frames[0] + 1);
+  assert.equal(host.sent.at(-1).data.state.players.find(player => player.id === guest.data.playerId).online, false);
+  assert.equal(put.mock.callCount(), 1);
+});
+
+test('alarm publishes moderation changes once and leaves subsequent hibernated maintenance quiet', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const s = setup(), host = s.add('host');
+  await s.hello(host, true);
+  const hostId = host.sent.at(-1).data.me;
+  const moderation = { names: { [hostId]: '新昵称' } };
+  s.env.SECURITY = { getByName: () => ({ fetch: async () => Response.json(moderation) }) };
+  const put = t.mock.method(s.ctx.storage, 'put'), initialFrames = host.sent.length;
+  t.mock.timers.tick(30000);
+  await s.relay.alarm();
+  assert.equal(put.mock.callCount(), 1);
+  assert.equal(host.sent.length, initialFrames + 1);
+  assert.equal(host.sent.at(-1).data.state.players[0].name, '新昵称');
+  assert.equal(s.advertisements.at(-1).descriptor.hostName, '新昵称');
+
+  const stored = structuredClone(s.ctx.store.get('authority'));
+  t.mock.timers.tick(30000);
+  await new RoomRelay(s.ctx, s.env).alarm();
+  assert.equal(put.mock.callCount(), 1);
+  assert.equal(host.sent.length, initialFrames + 1);
+  assert.equal(s.ctx.store.get('authority').savedAt, stored.savedAt);
+});
 test('host departure retains guests and their reconnect remains independent of host availability', async () => {
   const s = setup(), host = s.add('host'), guest = s.add('guest');
   await s.hello(host, true); await s.hello(guest, false, otherToken);

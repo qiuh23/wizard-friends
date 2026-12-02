@@ -609,7 +609,7 @@ async function reviewTrump() {
   await beginReveal(page,wizard.lobby,wizard.record.game);await holdReveal(page);
   await expect(page.locator('.trump-reveal-label')).toHaveText('✦ 等待庄家选择主牌');
   await expect(page.locator('.table-trump')).toContainText('等待庄家选择主牌');
-  await expect(page.locator('.trump-reveal-front')).toHaveCSS('background-image',/wizard\.svg/);
+  await expect(page.locator('.trump-reveal-front')).toHaveCSS('background-image',/wizard\.webp/);
   for(const [width,height] of [[844,300],[844,390]]) {
     await page.setViewportSize({width,height});
     // Finish the real resize event/layout before injecting the next deal.
@@ -633,7 +633,7 @@ async function reviewTrump() {
   await assertSettled(page,'主牌：黄色');
   checks.push({wizardActualFace:true,pendingBeforeChoice:true,fastChoiceWithoutRedraw:true});
   await beginReveal(page,jester.lobby,jester.record.game);await holdReveal(page);
-  await expect(page.locator('.trump-reveal-front')).toHaveCSS('background-image',/jester\.svg/);
+  await expect(page.locator('.trump-reveal-front')).toHaveCSS('background-image',/jester\.webp/);
   await expect(page.locator('.trump-reveal-label')).toContainText('本轮无主牌');
   await holdReveal(page,TRUMP_REVEAL_MS);await page.evaluate(()=>{const r=window.__clarityReveal;r.clock=()=>r.pulseAt+321;r.draw();});
   await assertSettled(page,'本轮无主牌');checks.push({jesterRealFace:true,noTrump:true});

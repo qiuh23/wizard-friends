@@ -51,4 +51,7 @@ export function renderUI(model: UIModel) {
   root = initialRoot;
   flushSync(() => initialRoot.render(<Interface/>));
 }
-export function updateUIDraft(patch: Partial<UIModel>) { flushSync(() => patchDraft(patch)); }
+export function updateUIDraft(patch: Partial<UIModel>, { sync = false } = {}) {
+  if (sync) flushSync(() => patchDraft(patch));
+  else patchDraft(patch);
+}

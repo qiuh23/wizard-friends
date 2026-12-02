@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { WebSocket } from 'ws';
 import { createServer } from '../server/index.js';
 import { createRoomTransport } from '../src/room-transport.js';
-import { parseRoomCode } from '../src/backend-entry.js';
+import { normalizeJoinCode, parseRoomCode } from '../src/backend-entry.js';
 import { FOREIGN_INVITATION, migrateCNGame } from '../src/site-policy.js';
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const launchCode=source.slice(source.indexOf('function launch(host,'),source.indexOf('\nconst social ='));
@@ -33,9 +33,9 @@ for(const edition of ['global','cn']) test(`${edition}: modal submit enters a re
  const ctx={state:undefined,game:undefined,transport:null,roomEpoch:0,busy:false,joinOpen:false,joinNeedsNickname:false,joinDraft:null,rulesOpen:false,settingsOpen:false,
   practice:false,spectating:false,isHost:false,networkReady:false,me:'',room:'',roomFromURL:'',storedRoom:'',nickname:'访客',token:crypto.randomUUID(),domestic:edition==='cn',selectedNicknameId:'wizard-cn-02',automaticName:false,
   seenEventSeq:null,selectedCard:null,pendingPlay:null,pendingSettlement:null,serverClockOffset:0,crypto,Date,
-  saveName:()=>true,parseRoomCode:value=>parseRoomCode(value,currentBackend),backendId:()=>currentBackend,FOREIGN_INVITATION,migrateCNGame,
+  saveName:()=>true,normalizeJoinCode,parseRoomCode:value=>parseRoomCode(value,currentBackend),backendId:()=>currentBackend,FOREIGN_INVITATION,migrateCNGame,
   floatingLayers:{closeOthers(){}},updateUIDraft(){},resetRoomEffects(){},notify:message=>statuses.push(message),
-  updateEventEffects(){},persistRoom(){},trumpReveal:{finish(){}},scoreBubbles:{finish(){}},clearRuleDraft(){},syncRuleDraft(){},
+  updateEventEffects(){},schedulePersistRoom(){},trumpReveal:{finish(){}},scoreBubbles:{finish(){}},clearRuleDraft(){},syncRuleDraft(){},
   createRoomTransport:connect,stopRoomTransport(){ctx.roomEpoch++;ctx.transport?.stop();},
   render(){if(ctx.state)ctx.joinOpen=false;},
   leaveRoom(message){ctx.roomEpoch++;ctx.transport?.stop();ctx.state=undefined;ctx.busy=false;statuses.push(message);},

@@ -4,7 +4,7 @@ export function cardImage(card) {
   const artwork = card.kind === 'number'
     ? `${card.suit}-${String(card.rank).padStart(2, '0')}`
     : card.kind;
-  return new URL(`./assets/cards/${artwork}.svg`, import.meta.url).href;
+  return new URL(`./assets/cards/${artwork}.webp`, import.meta.url).href;
 }
 
 const imageLoads = new Map();

@@ -2,8 +2,97 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
+import { transformSync } from 'esbuild';
 import { mountUI, homeModel } from './ui-dom.js';
+import { sortCards } from '../src/hand-model.js';
 import { DEFAULT_OPTIONS, normalizeOptions, RULE_CHOICES } from '../src/rules-options.js';
+
+test('draft patches preserve the snapshot and skip subscribers when values are identical', () => {
+  const source = readFileSync(new URL('../src/ui/store.ts', import.meta.url), 'utf8');
+  const { code } = transformSync(source, { loader: 'ts', format: 'cjs' });
+  const module = { exports: {} };
+  let subscribe, notifications = 0;
+  runInNewContext(code, { module, require: () => ({
+    useSyncExternalStore(register, snapshot) { subscribe = register; return snapshot(); },
+  }) });
+  const { publish, patchDraft, useUIModel } = module.exports;
+  const model = { ...homeModel, status: '', hoveredCard: null };
+  publish(model);
+  assert.equal(useUIModel(), model);
+  const unsubscribe = subscribe(() => notifications++);
+  patchDraft({ status: '', hoveredCard: null });
+  assert.equal(useUIModel(), model);
+  assert.equal(notifications, 0);
+  patchDraft({ status: '已连接', hoveredCard: null });
+  assert.equal(useUIModel().status, '已连接');
+  assert.equal(notifications, 1);
+  unsubscribe();
+});
+
+test('closed scores retain their nodes and skip computing history until reopened', () => {
+  const { renderUI, find } = mountUI();
+  const state = {
+    phase: 'play', round: 1, completedTricks: 0, options: DEFAULT_OPTIONS, trick: [], legal: [], log: [],
+    players: [{ id: 'p0', name: '星河', online: true, bid: 0, won: 0, score: 0 }],
+    history: [],
+  };
+  const model = { ...homeModel, state, spectating: true, scoresOpen: false };
+  renderUI(model);
+  const panel = find('#table-score-panel'), scroll = find('.history-scroll');
+  let reads = 0;
+  const history = [];
+  history.map = function(...args) { reads++; return Array.prototype.map.apply(this, args); };
+  const next = { ...state, history };
+  renderUI({ ...model, state: next, hoveredCard: 'other' });
+  assert.equal(reads, 0);
+  assert.equal(find('#table-score-panel'), panel);
+  assert.equal(find('.history-scroll'), scroll);
+  renderUI({ ...model, state: next, scoresOpen: true });
+  assert.ok(reads > 0);
+  assert.equal(find('.history-scroll'), scroll);
+});
+
+test('opponent plays leave the local hand measurements alone and own plays capture their origin', () => {
+  const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const hand = {}, table = { getBoundingClientRect: () => ({ width: 1000, height: 700 }) };
+  const own = { id: 'own', kind: 'number', suit: 'red', rank: 1 };
+  const state = { phase: 'play', round: 1, trick: [], players: [{ id: 'p0', hand: [own] }], legal: [] };
+  const handPlayOrigins = new Map();
+  const handMotion = {
+    hand, nodes: [{ dataset: { card: own.id } }], fan: true, selected: null,
+    attach() { calls.push('attach'); }, layout() { calls.push('layout'); },
+  };
+  const calls = [];
+  const context = {
+    state, me: 'p0', roomEpoch: 1, networkReady: true, practice: false, room: 'ABCD2345',
+    renderedTableKey: null, renderedHandKey: null, renderedLegalKey: null, pendingSettlement: null,
+    lastTrickRound: 1, joinOpen: false, joinNeedsNickname: false, settlementBoardPeek: false, hoveredCard: null,
+    pendingBid: null, pendingTrump: null, pendingPlay: null, selectedCard: null, selectionAuto: false,
+    isHost: false, spectating: false, selectionContext: 'same', returnRooms: [],
+    handExpanded: false, handCollapsed: false, handSort: 'suit', sortCards, handPlayOrigins, handMotion,
+    document: { body: { dataset: {} }, documentElement: { clientWidth: 1000 } }, window: { innerHeight: 700 },
+    innerWidth: 1000, innerHeight: 700, qualityHint: { refresh() {} },
+    $: selector => ({ '.table': table, '.hand': hand })[selector],
+    captureHand() { calls.push('capture'); return { cards: new Map([[own.id, { rect: { left: 400, width: 100, top: 550, height: 100 } }]]) }; },
+    tableViewKey: value => JSON.stringify(value), tableLayoutMode: () => 'ring',
+    pendingContext: () => 'same', showTurnArrival() {}, uiModel() {}, renderUI() {}, syncPresence() {}, syncPresentation() {},
+  };
+  runInNewContext(source.slice(source.indexOf('function render()'), source.indexOf('function sameRuleOptions(')), context);
+  context.render();
+  assert.deepEqual(calls.splice(0), ['capture', 'attach']);
+  state.trick = [{ player: 1, card: { id: 'opponent-first' } }];
+  context.render();
+  assert.deepEqual(calls.splice(0), []);
+  state.legal = [own.id];
+  context.render();
+  assert.deepEqual(calls.splice(0), ['layout']);
+  state.trick.push({ player: 0, card: own });
+  state.players[0].hand = [];
+  context.render();
+  assert.deepEqual(calls.splice(0), ['capture', 'attach']);
+  assert.equal(handPlayOrigins.get(own.id).x, .45);
+  assert.equal(handPlayOrigins.get(own.id).y, 600 / 700);
+});
 
 test('rapid host edits survive earlier state snapshots and start uses the latest draft', () => {
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');

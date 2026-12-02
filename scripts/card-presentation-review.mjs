@@ -31,7 +31,7 @@ try {
   const page = await context.newPage(); page.on('pageerror',error=>errors.push(error.message));
   const requests = new Map(); let release;
   const held = new Promise(resolve=>{release=resolve;});
-  await page.route(/\/src\/assets\/cards\/[^/]+\.svg/,async route=>{
+  await page.route(/\/src\/assets\/cards\/[^/]+\.webp/,async route=>{
     if (route.request().resourceType() !== 'image') return route.continue();
     const url = new URL(route.request().url()).pathname;
     requests.set(url,(requests.get(url)||0)+1);
@@ -64,7 +64,7 @@ try {
   });
   const loaded = await inspectTexture(); expect(loaded.paper).not.toEqual(waiting.paper);
   expect(requests.size).toBe(3); expect([...requests.values()]).toEqual([1,1,1]);
-  await page.route('**/assets/cards/green-13.svg',route=>route.abort());
+  await page.route('**/assets/cards/green-13.webp',route=>route.abort());
   const unavailable = await page.evaluate(async()=>{
     const scene = window.__reviewScene, card = {kind:'number',suit:'green',rank:13};
     const texture = scene.face(card);

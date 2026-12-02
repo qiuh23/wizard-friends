@@ -164,3 +164,38 @@ test('default browser timers never receive the hint object as their native recei
   const hint=new GraphicsQualityHint({document:doc,once:new QualityHintOnce(storage()),canShow:()=>true});
   assert.equal(hint.suggest(0),true);callback();assert.equal(hint.node,null);assert.equal(cleared,true);
 });
+
+test('a game overlay sleeps when idle, finishes requested frames and wakes as soon as it closes', async t => {
+  const previous = globalThis.document;
+  globalThis.document = { hidden: false };
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  const { TableScene } = await import('../src/table-scene.js');
+  let animating = false, activeAura = false;
+  const render = t.mock.fn(), request = t.mock.fn();
+  const table = Object.assign(Object.create(TableScene.prototype), {
+    host: { isConnected: true }, mode: 'game', low: false, renderedScene: true,
+    motion: { snapshot: () => ({ animating }) },
+    figurines: { update() {}, get hasActiveAuras() { return activeAura; } },
+    assetLighting: {}, dust: new THREE.Object3D(), orb: { rotation: {} }, trump: { visible: false },
+    cards: new Map(), drawCards() {}, updateAssetLighting() {},
+    renderer: { render }, drawFrame: { request },
+  });
+  table.setGameOverlayOpen(true);
+  assert.equal(table.animate(1000), null);
+  assert.equal(render.mock.callCount(), 0);
+  table.requestDraw();
+  assert.equal(table.animate(1016), null);
+  assert.equal(render.mock.callCount(), 1);
+  animating = true;
+  assert.equal(table.animate(1032), 0);
+  animating = false;
+  assert.equal(table.animate(1048), null);
+  assert.equal(render.mock.callCount(), 3);
+  activeAura = true;
+  assert.equal(table.animate(1064), 0);
+  activeAura = false;
+  assert.equal(table.animate(1080), null);
+  table.setGameOverlayOpen(false);
+  assert.equal(request.mock.callCount(), 2);
+  assert.equal(table.animate(1100), 33);
+});

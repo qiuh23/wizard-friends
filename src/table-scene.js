@@ -66,9 +66,11 @@ export class TableScene {
     this.textures = new Map(); this.cards = new Map(); this.flames = []; this.candles = [];
     this.layoutSnapshot = null;
     this.refreshRenderCapabilities();
-    this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = false;
-    this.figurines = new SpecialFigurines({ onReady: () => {
+    this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = this.gameOverlayOpen = false;
+    this.proceduralTextures = {};
+    this.figurines = new SpecialFigurines({ sharedTextures: this.proceduralTextures, onReady: () => {
       this.syncFigurines();
+      void this.warmShaders();
       this.requestDraw();
     } });
     this.heroPointer = new THREE.Vector2();
@@ -88,7 +90,7 @@ export class TableScene {
         const delay = this.animate(time);
         // Advisory failure must never interrupt the table or its demand-driven queue.
         try {
-          const eligible = !this.low && this.mode === 'game' && !this.paused && !this.lost
+          const eligible = !this.low && this.mode === 'game' && !this.paused && !this.lost && !this.gameOverlayOpen
             && this.assets?.status === 'ready' && !document.hidden && document.hasFocus();
           if (this.qualityAdviser.sample(time, delay, eligible)) this.onQualitySuggestion?.(time);
         } catch { /* Optional advice only. */ }
@@ -116,8 +118,8 @@ export class TableScene {
     this.environment = createWizardEnvironment({ THREE, scene: this.scene, renderer: this.renderer });
     this.environment.setLow(this.low);
     this.ripples = createTableRipples({ THREE, scene: this.scene });
-    this.assets = new WizardTableAssets(this);
-    this.assetLoad = this.assets.load();
+    this.assets = new WizardTableAssets(this, { sharedTextures: this.proceduralTextures });
+    this.assetLoad = this.loadAssets();
     if (!this.low) this.figurineLoad = this.figurines.load();
     // A DPR/zoom/monitor change can leave the CSS content rectangle unchanged.
     this.onViewportResize = () => this.requestResize();
@@ -154,7 +156,7 @@ export class TableScene {
       this.environment.setLow(this.low);
       this.renderedScene = false;
       this.lost = false;
-      if (this.assets.status === 'fallback') this.assetLoad = this.assets.load();
+      if (this.assets.status === 'fallback') this.assetLoad = this.loadAssets();
       if (!this.low) this.figurineLoad = this.figurines.load();
       this.requestResize();
       this.onInvalidate?.();
@@ -171,6 +173,44 @@ export class TableScene {
       this.requestDraw();
     };
     motionMedia.addEventListener?.('change', this.onMotionChange);
+  }
+  async loadAssets() {
+    const installed = await this.assets.load();
+    if (installed) void this.warmShaders();
+    return installed;
+  }
+  async warmShaders() {
+    if (this.disposed || this.lost || typeof this.renderer.compileAsync !== 'function') return;
+    try {
+      const proxy = new THREE.Group();
+      const addMesh = mesh => {
+        const copy = new THREE.Mesh(mesh.geometry, mesh.material);
+        copy.receiveShadow = mesh.receiveShadow;
+        proxy.add(copy);
+      };
+      if (this.cardGeometry) {
+        this.warmCardRim ??= new THREE.Mesh(this.cardGeometry.rim, createCardRimMaterial(THREE));
+        this.warmCardRim.receiveShadow = true;
+        addMesh(this.warmCardRim);
+        addMesh(this.trumpEdge);
+        // The played-card edge does not receive shadows, unlike the hero edge.
+        proxy.add(new THREE.Mesh(this.trumpEdge.geometry, this.trumpEdge.material));
+      }
+      for (const mesh of this.ripples?.meshes ?? []) addMesh(mesh);
+      if (this.figurines) {
+        this.figurines.setEnvironment(this.scene.environment);
+        this.warmAura ??= this.figurines.createAura('wizard');
+        if (this.warmAura) addMesh(this.warmAura);
+        for (const [kind, source] of this.low ? [] : this.figurines.sources) {
+          const { root } = this.figurines.prepareTemplate(kind, source);
+          root.traverse(mesh => { if (mesh.isMesh) addMesh(mesh); });
+        }
+      }
+      await Promise.all([
+        this.renderer.compileAsync(this.scene, this.camera),
+        this.renderer.compileAsync(proxy, this.camera, this.scene),
+      ]);
+    } catch { /* The renderer can compile on demand, including after a context loss. */ }
   }
   refreshRenderCapabilities() {
     const context=this.renderer.getContext();
@@ -549,7 +589,11 @@ export class TableScene {
     this.cardsDirty = true;
     this.requestDraw();
   }
-  requestDraw() { if (!this.drawing) this.drawFrame?.request(); }
+  requestDraw() {
+    if (this.drawing) return;
+    if (this.gameOverlayOpen && this.mode === 'game') this.overlayDrawRequested = true;
+    this.drawFrame?.request();
+  }
   requestResize() { this.resizePending = true; this.requestDraw(); }
   canParallax() {
     return this.mode === 'hero' && !this.homePortrait && !this.low && !motionMedia.matches
@@ -589,6 +633,14 @@ export class TableScene {
     this.homeOverlayOpen = open;
     this.frame = 0;
     if (!open || this.resetHeroParallax()) this.requestDraw();
+  }
+  setGameOverlayOpen(open) {
+    if (this.gameOverlayOpen === open) return;
+    this.gameOverlayOpen = open;
+    if (!open) {
+      this.frame = 0;
+      this.requestDraw();
+    }
   }
   updateAssetLighting() {
     const trump = this.mode === 'game' && this.state ? trumpStyle(this.state) : null;
@@ -651,7 +703,9 @@ export class TableScene {
     this.backdrop.dispose();
     this.environment.dispose();
     this.ripples.dispose();
+    this.warmCardRim?.material.dispose();
     this.assets.dispose([...this.textures.values(), this.contactShadowTexture, ...this.cardGeometry.resources].filter(Boolean));
+    for (const texture of new Set(Object.values(this.proceduralTextures ?? {}))) texture.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove(); this.host = null;
   }
   deckScreenRect() {
@@ -917,6 +971,10 @@ export class TableScene {
     if(this.lost||document.hidden||!this.host?.isConnected)return null;
     const paused = this.paused || this.homeOverlayOpen;
     const sample = this.motion?.snapshot(time);
+    const covered = this.mode === 'game' && this.gameOverlayOpen;
+    if (covered && this.renderedScene && !sample?.animating && !this.cardsDirty && !this.cardsAnimating &&
+      !this.overlayDrawRequested && !this.figurines?.hasActiveAuras) return null;
+    this.overlayDrawRequested = false;
     let interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
     const elapsed = Math.max(0, Math.min(100, time - (this.frame || time)));
     this.frame=time;
@@ -972,14 +1030,17 @@ export class TableScene {
       if (userData.leading) userData.rim.material.opacity = (userData.rimOpacity ?? 1) * rimPulse;
     }
     const firstFrame = !this.renderedScene;
+    const previousEnvironment = this.scene?.environment;
     if (!firstFrame) try {
       this.environment?.ensure({ lowPower: this.low, paused, lost: this.lost });
     } catch (error) {
       console.warn('Wizard environment unavailable; keeping the tabletop lights.', error);
     }
     this.updateAssetLighting();
+    if (this.scene?.environment !== previousEnvironment) void this.warmShaders();
     this.renderer.render(this.scene,this.camera);
     this.renderedScene = true;
+    if (covered && !sample?.animating && !this.figurines?.hasActiveAuras) return null;
     if (!paused && !motionMedia.matches) return interval;
     if (firstFrame && this.environment && !paused && !this.low) return 0;
     return null;

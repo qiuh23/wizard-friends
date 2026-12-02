@@ -277,7 +277,7 @@ try {
     const requests = new Map();
     const {context,page} = await open(fixture(1,'roundEnd'),1440,900,true,async page=>{
       page.on('request',request=>{
-        if (request.resourceType() !== 'image' || !/\/assets\/cards\/.+\.svg(?:\?|$)/.test(request.url())) return;
+        if (request.resourceType() !== 'image' || !/\/assets\/cards\/.+\.webp(?:\?|$)/.test(request.url())) return;
         const path = new URL(request.url()).pathname; requests.set(path,(requests.get(path)||0)+1);
       });
     });

@@ -12,7 +12,7 @@ let app, context;
 try {
   const dist = join(root, 'dist'), profile = join(root, 'profile');
   const manifest = JSON.parse(await readFile('dist/asset-cache-manifest.json', 'utf8'));
-  const paths = ['.glb', '.svg', '.js', '.css'].map(extension => manifest.immutable.find(path => path.endsWith(extension)));
+  const paths = ['.glb', '.webp', '.js', '.css'].map(extension => manifest.immutable.find(path => path.endsWith(extension)));
   assert.ok(paths.every(Boolean));
   await mkdir(dist, { recursive: true });
   await writeFile(join(dist, 'index.html'), '<!doctype html><title>Browser cache check</title>');

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIGURINE_ASSETS, WizardAssetLibrary } from './wizard-assets.mjs';
-import { enhanceTablePBRMaterials } from './wizard-environment.mjs';
+import { enhanceTablePBRMaterials, setMaterialEnvironment } from './wizard-environment.mjs';
 
 export const SPECIAL_FIGURINE_SCALE = .8;
 export const FIGURINE_AURA_Y = .026;
@@ -122,18 +122,21 @@ const auraFragmentShader = `
 `;
 
 export class SpecialFigurines {
-  constructor({ loader, baseUrl, onReady } = {}) {
+  constructor({ loader, baseUrl, onReady, sharedTextures } = {}) {
     this.loader = loader;
     this.baseUrl = baseUrl;
     this.onReady = onReady;
+    this.ownedTextures = sharedTextures == null ? {} : null;
+    this.sharedTextures = sharedTextures ?? this.ownedTextures;
     this.geometries = new Map();
     this.sources = new Map();
+    this.templates = new Map();
     this.instances = new Map();
     this.auras = new Set();
     this.activeAuras = new Map();
     this.disposed = false;
   }
-  load() {
+  load({ lowPower = false } = {}) {
     if (this.disposed || this.sources.size === Object.keys(FIGURINE_ASSETS).length) return Promise.resolve(false);
     if (this.pending) return this.pending;
     this.library ??= new WizardAssetLibrary(this.loader, this.baseUrl);
@@ -148,6 +151,7 @@ export class SpecialFigurines {
       }
       if (this.disposed) return false;
       this.sources.set(kind, source);
+      if (!lowPower && kind === 'wizard') this.prepareTemplate(kind, source);
       this.onReady?.();
       return true;
     })).then(results => results.some(result => result.value === true))
@@ -173,14 +177,35 @@ export class SpecialFigurines {
     this.instances.set(mesh, null);
     return mesh;
   }
-  createGLB(kind, source) {
-    const group = new THREE.Group();
-    group.add(source.clone(true));
-    group.traverse(object => {
+  prepareTemplate(kind, source) {
+    if (this.templates.has(kind)) return this.templates.get(kind);
+    const root = source.clone(true);
+    root.traverse(object => {
       if (object.isMesh) object.castShadow = object.receiveShadow = false;
     });
-    const pbr = enhanceTablePBRMaterials({ THREE, props: [group], lowPower: false });
+    const pbr = enhanceTablePBRMaterials({ THREE, props: [root], sharedTextures: this.sharedTextures });
     pbr.setEnvironment(this.environmentTexture);
+    const template = { root, pbr };
+    this.templates.set(kind, template);
+    return template;
+  }
+  createGLB(kind, source) {
+    const { root, pbr } = this.prepareTemplate(kind, source);
+    const group = new THREE.Group(), clones = new Map();
+    group.add(root.clone(true));
+    const cloneMaterial = material => {
+      if (!pbr.materials.has(material)) return material;
+      if (!clones.has(material)) clones.set(material, material.clone());
+      return clones.get(material);
+    };
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cloneMaterial) : cloneMaterial(mesh.material);
+    });
+    const setEnvironment = texture => {
+      for (const [template, material] of clones) setMaterialEnvironment(material, texture ?? template.envMap);
+    };
+    setEnvironment(this.environmentTexture);
     const crystalMaterials = new Set();
     if (kind === 'wizard') group.getObjectByName('StaffCrystal')?.traverse(mesh => {
       if (!mesh.isMesh) return;
@@ -196,12 +221,15 @@ export class SpecialFigurines {
       // Three serializes enumerable userData when cloning Object3D.
       Object.defineProperty(group.userData, 'crystalMaterials', { value: crystalMaterials });
     }
-    this.instances.set(group, pbr);
+    this.instances.set(group, { setEnvironment, dispose() {
+      for (const material of clones.values()) material.dispose();
+    } });
     return group;
   }
   setEnvironment(texture) {
     if (this.disposed || this.environmentTexture === texture) return;
     this.environmentTexture = texture;
+    for (const { pbr } of this.templates.values()) pbr.setEnvironment(texture);
     for (const pbr of this.instances.values()) pbr?.setEnvironment(texture);
   }
   createAura(kind) {
@@ -286,6 +314,9 @@ export class SpecialFigurines {
     for (const geometry of this.geometries.values()) geometry.dispose();
     this.geometries.clear();
     this.auraGeometry?.dispose();
+    for (const { pbr } of this.templates.values()) pbr.dispose();
+    this.templates.clear();
+    for (const texture of new Set(Object.values(this.ownedTextures ?? {}))) texture.dispose();
     this.library?.dispose();
     this.sources.clear();
     this.environmentTexture = null;
