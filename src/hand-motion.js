@@ -48,11 +48,14 @@ export class HandMotion {
     this.layout();
     const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
     if(previous && !previous.hidden && !reduce && previous.expanded===hand.classList.contains('hand-grid')) {
-      for(const node of this.nodes) {
-        const was=previous.cards.get(node.dataset.card)?.rect;if(!was)continue;
-        node.style.transition='none';const now=node.getBoundingClientRect();
-        const dx=was.left-now.left,dy=was.top-now.top;
-        const translate=getComputedStyle(node).translate;
+      const retained = this.nodes.filter(node => previous.cards.has(node.dataset.card));
+      for (const node of retained) node.style.transition = 'none';
+      const positions = retained.map(node => {
+        const was = previous.cards.get(node.dataset.card).rect;
+        const now = node.getBoundingClientRect();
+        return { node, dx: was.left - now.left, dy: was.top - now.top, translate: getComputedStyle(node).translate };
+      });
+      for (const { node, dx, dy, translate } of positions) {
         node.style.transition='';
         if(Math.abs(dx)+Math.abs(dy)>1) {
           const base=translate==='none' ? [0,0] : translate.split(' ').map(parseFloat);
@@ -92,6 +95,7 @@ export class HandMotion {
     const fanEnabled = shouldUseDesktopFan({count:this.nodes.length, width:hand.clientWidth, desktop,
       landscape:this.landscape, fanLandscape, finePointer, expanded:hand.classList.contains('hand-grid')});
     if (this.fan && !fanEnabled) {
+      hand.style.removeProperty('--fan-card-width');
       for (const node of this.nodes) {
         node.style.zIndex = '';
         node.classList.remove('hovered');

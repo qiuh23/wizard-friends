@@ -53,6 +53,35 @@ test('instance removal never disposes geometry another card still uses; owner di
   assert.equal(library.create('wizard'),null);
 });
 
+test('high-quality wizard instances reuse the prewarmed walnut normal until its owner disposes it', async t => {
+  const owner = new SpecialFigurines({ loader: packagedLoader });
+  t.after(() => owner.dispose());
+  await owner.load();
+  const texture = owner.sharedTextures.woodNormal;
+  assert.ok(texture?.isDataTexture);
+  const disposed = disposalCount(texture);
+  for (let i = 0; i < 4; i++) {
+    const instance = owner.create('wizard');
+    assert.ok([...materialsOf(instance).values()].some(material => material.normalMap === texture));
+    owner.release(instance);
+    assert.equal(disposed(), 0);
+  }
+  owner.dispose();
+  owner.dispose();
+  assert.equal(disposed(), 1);
+
+  const sharedTextures = { woodNormal: new THREE.DataTexture() };
+  const borrower = new SpecialFigurines({ loader: packagedLoader, sharedTextures });
+  const sharedDisposed = disposalCount(sharedTextures.woodNormal);
+  await borrower.load();
+  const wizard = borrower.create('wizard');
+  assert.ok([...materialsOf(wizard).values()].some(material => material.normalMap === sharedTextures.woodNormal));
+  borrower.dispose();
+  assert.equal(sharedDisposed(), 0);
+  sharedTextures.woodNormal.dispose();
+  assert.equal(sharedDisposed(), 1);
+});
+
 test('new special play emerges after landing and settles back on its own card face', () => {
   const s=setup(); s.play('w1');
   assert.equal(s.motion.specialPose('w1').visible,false);
@@ -485,6 +514,28 @@ const playState = { phase: 'play', trick: playedWizard, options: { deckMode: 'st
 const transform = figure => [
   figure.position.toArray(), figure.quaternion.toArray(), figure.scale.toArray(), figure.visible,
 ];
+
+test('shader warmup sends hidden effects and reusable card materials through a detached proxy', async t => {
+  const table = await makeScene(t, { figurines: new SpecialFigurines({ loader: packagedLoader }) });
+  table.buildTrump();
+  await table.figurines.load();
+  const hidden = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.ShaderMaterial());
+  hidden.visible = false;
+  table.scene.add(hidden);
+  table.ripples.meshes = [hidden];
+  t.after(() => { hidden.geometry.dispose(); hidden.material.dispose(); });
+  table.renderer.compileAsync = t.mock.fn(async () => {});
+  await table.warmShaders();
+  const [scene, effects] = table.renderer.compileAsync.mock.calls.map(call => call.arguments);
+  assert.equal(scene[0], table.scene);
+  assert.equal(effects[2], table.scene);
+  assert.equal(effects[0].parent, null);
+  const materials = new Set(effects[0].children.map(mesh => mesh.material));
+  assert.ok(materials.has(hidden.material) && materials.has(table.warmAura.material));
+  assert.ok(materials.has(table.warmCardRim.material) && materials.has(table.trumpEdge.material));
+  assert.equal(hidden.visible, false);
+  assert.equal(table.warmAura.visible, false);
+});
 
 test('TableScene hot-swaps by role and quality while preserving the exact live card placement', async t => {
   const table = await makeScene(t, { low: true });

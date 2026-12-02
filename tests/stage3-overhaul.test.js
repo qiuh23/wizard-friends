@@ -10,7 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Group, Vector3 } from 'three';
 import { chooseLobbyRule, showLobbyPanel } from '../scripts/lobby-smoke-controls.mjs';
-import { loadRuntimeConfig, parseRoomCode } from '../src/backend-entry.js';
+import { loadRuntimeConfig, normalizeJoinCode, parseRoomCode } from '../src/backend-entry.js';
 import { act, createGame, addPlayer } from '../src/game.js';
 import { RoomSocial } from '../src/room-social.js';
 import { estimatedRoundsInfo, RULE_LABELS, ruleSetupHTML } from '../src/rule-ui.js';
@@ -229,10 +229,10 @@ test('join stays locked between ready and the first state, then enters with the 
     state: undefined, game: undefined, me: '', room: '', roomEpoch: 0, transport: null,
     isHost: false, practice: false, spectating: false, networkReady: false, token: 'fixture-token',
     seenEventSeq: null, selectedCard: null, pendingPlay: null, pendingSettlement: null, serverClockOffset: 0,
-    parseRoomCode, backendId: () => 'cloudflare',
+    normalizeJoinCode, parseRoomCode, backendId: () => 'cloudflare',
     persistName() {}, updateUIDraft: patch => Object.assign(ctx, patch),
     saveName() { return ctx.nickname === '星河'; },
-    resetRoomEffects() {}, stopRoomTransport() {}, notify() {}, updateEventEffects() {}, persistRoom() {},
+    resetRoomEffects() {}, stopRoomTransport() {}, notify() {}, updateEventEffects() {}, schedulePersistRoom() {},
     render() { if (ctx.state) ctx.joinOpen = ctx.joinNeedsNickname = false; },
     createRoomTransport(request) { requests.push(request); return { ready() {} }; },
   };

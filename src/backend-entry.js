@@ -51,6 +51,7 @@ export function gameLobbyURL(currentBackend = backendId()) {
 export function relayOrigin(legacy, location = globalThis.location) {
   return location.origin;
 }
+export function normalizeJoinCode(value) { return value.replace(/\s+/g, '').toUpperCase(); }
 export function parseRoomCode(value, currentBackend = backendId()) {
   const match = /^(?:([CA])-)?([A-Z2-9]{8})$/.exec(String(value || '').trim().toUpperCase());
   if (!match) return null;

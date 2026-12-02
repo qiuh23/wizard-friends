@@ -113,6 +113,8 @@ test('the real production bundle stays within the Cloudflare header rule budget 
     assert.equal(rules.length, immutable.length + 5);
     assert.ok(rules.length <= 100, `Cloudflare _headers has ${rules.length} rules`);
     assert.equal(immutable.filter(path => path.endsWith('.glb')).length, 18);
+    assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 54);
+    assert.equal(immutable.filter(path => path.endsWith('.svg')).length, 0);
     for (const kind of ['wizard', 'jester']) {
       assert.ok(rules.some(path => path.startsWith(`/assets/immutable/wizard_figurine_${kind}-`)));
     }

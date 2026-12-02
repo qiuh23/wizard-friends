@@ -449,3 +449,12 @@
 
 - 按用户要求，`src/main.js` 依次导入 `tokens.css`、`base.css`、`entry-lobby.css`、`table-stage.css`、`hand-actions.css` 和 `overlays.css`。规则保留顶层选择器，沿用已有的 PostCSS 设计系统检查。
 - 主题 token、动效偏好下的时长和字体定义保留原值。跨首页、大厅和对局共用的布局变量归 `base.css`。删除不可达选择器或覆盖定局的声明后，仍在 artwork fixture 保存其核准值。实现与验证见 [工作流 3 记录](HISTORY.md#stage4-css-consolidation-validation)。
+
+<a id="tier1-stutter-fixes"></a>
+## 2026-12-02 · 第一梯队性能优化
+
+- 状态为已实现，来源为用户在本工作树指定的五项优化。实测范围见 [验收记录](HISTORY.md#tier1-performance-validation)。
+- 牌桌和特效模型共享场景持有的程序贴图。独立微缩模型控制器拥有自己的贴图缓存。巫师模型加载时准备 PBR 模板，卡牌创建仍持有独立材质以驱动法杖动画。卡面资源从现有 SVG 生成 2× WebP，生产构建只走 WebP 路径。
+- 完整模型发布继续同步提交 React。草稿按字段短路，并在焦点与布局适配所需的路径同步提交。手牌运动根据本地有序牌 ID 和模式决定是否测量，计分板关闭时保留滚动节点。
+- 每个模型到达时准备节点，完成材质后再提交整桌替换，遮罩下只处理仍在进行的牌面和光环动画及显式请求的帧。
+- Worker 保活刷新目录并重新设闹钟，真实变化及冷启动恢复出的变化仍写入和广播。房间会话以 400 ms 合并存档，挂起、离开和暂停时同步写入。

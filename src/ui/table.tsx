@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { RoomModel, CardView, PlayerView, Suit } from './types';
 import { Card, Icon, IconButton, cardLabel } from './primitives';
 import { SUITS, SUIT_NAMES, winner } from '../game.js';
@@ -214,7 +214,7 @@ function TrumpOptions({ model }: { model: RoomModel }) {
   })}</div>;
 }
 
-export function LastTrickPeek({ model }: { model: RoomModel }) {
+export const LastTrickPeek = memo(function LastTrickPeek({ model }: { model: RoomModel }) {
   const last = parseLastTrick(model.state, model.me);
   if (!last) return null;
   const suitLabel = (suit: Suit | null, fallback: string) => suit ? SUIT_NAMES[suit].split(' · ')[0] : fallback;
@@ -236,7 +236,21 @@ export function LastTrickPeek({ model }: { model: RoomModel }) {
       <div className="last-trick-footer"><b>{last.winnerName} 赢得本墩</b><small>{last.reason}</small></div>
     </section>
   </>;
-}
+}, ({ model: prev }, { model: next }) => {
+  const before = prev.state, after = next.state;
+  if (prev.lastTrickOpen !== next.lastTrickOpen || prev.me !== next.me) return false;
+  if (!before.completedTricks && !after.completedTricks) return true;
+  if (before.round !== after.round || before.completedTricks !== after.completedTricks ||
+    before.trump !== after.trump || before.options?.deckMode !== after.options?.deckMode) return false;
+  if (before.players !== after.players && (before.players.length !== after.players.length ||
+    before.players.some((player, i) => player.id !== after.players[i].id || player.name !== after.players[i].name))) return false;
+  const count = after.players.length, trick = after.completedTricks;
+  const plays = (state: RoomModel['state']) => state.playedCards?.slice((trick - 1) * count, trick * count);
+  const events = (state: RoomModel['state']) => state.events?.filter(event => event.round === state.round &&
+    (event.type === 'play' && event.trick === trick || event.type === 'trickEnd' && (event.completedTricks ?? event.trick) === trick));
+  return (before.playedCards === after.playedCards || JSON.stringify(plays(before)) === JSON.stringify(plays(after))) &&
+    (before.events === after.events || JSON.stringify(events(before)) === JSON.stringify(events(after)));
+});
 
 export function TableScreen({ model }: { model: RoomModel }) {
   const { state, me, spectating, practice, networkReady, domestic } = model;

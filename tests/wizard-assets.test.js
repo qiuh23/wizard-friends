@@ -258,6 +258,49 @@ test('late load after disposal never installs and releases shared resources once
   assert.deepEqual(disposed, { geometry: 1, material: 1, texture: 1 });
 });
 
+test('model preparation starts as each GLB arrives and disposal at either yield keeps the fallback', async () => {
+  for (const stopAt of [1, 2]) {
+    const table = fakeTable(), surfaces = [...table.tableSurface], source = clonedLoader();
+    const original = source.loadAsync;
+    const cloned = Promise.withResolvers(), releaseLast = Promise.withResolvers(), yielded = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const textures = {};
+    let steps = 0;
+    const assets = new WizardTableAssets(table, {
+      sharedTextures: textures,
+      loader: { loadAsync: async url => {
+        if (url.endsWith('/wizard_table_felt.glb')) await releaseLast.promise;
+        const gltf = await original.call(source, url);
+        if (url.endsWith('/wizard_table_carved_frame.glb')) {
+          const clone = gltf.scene.clone.bind(gltf.scene);
+          gltf.scene.clone = (...args) => { cloned.resolve(); return clone(...args); };
+        }
+        return gltf;
+      } },
+      yieldStep: () => {
+        if (++steps !== stopAt) return;
+        yielded.resolve();
+        return resume.promise;
+      },
+    });
+    const pending = assets.load();
+    await cloned.promise;
+    assert.equal(steps, 0, 'a completed model was cloned while another download was held');
+    releaseLast.resolve();
+    await yielded.promise;
+    assert.equal(assets.status, 'loading');
+    assert.deepEqual(table.tableSurface, surfaces);
+    assert.equal(table.assetLighting, undefined);
+    assets.dispose();
+    resume.resolve();
+    assert.equal(await pending, false);
+    assert.equal(assets.status, 'disposed');
+    assert.deepEqual(table.tableSurface, surfaces);
+    assert.equal(table.resizeCount, undefined);
+    for (const texture of Object.values(textures)) texture.dispose();
+  }
+});
+
 test('shared texture bitmaps, geometry and materials are released only once', () => {
   const root = new THREE.Group(), geometry = new THREE.BoxGeometry(); let closed = 0;
   const bitmap = { close() { closed++; } }, map = new THREE.Texture(bitmap), normalMap = new THREE.Texture(bitmap);

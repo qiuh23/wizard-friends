@@ -134,8 +134,8 @@ const surfaceIntensity = {
 };
 const woodSurfaces = new Set(['Walnut', 'Dark_wood', 'Wood_recess']);
 
-export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPower = false }) {
-  const textures = {};
+export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPower = false, sharedTextures = null }) {
+  const textures = sharedTextures ?? {};
   const clones = new Map(), assignments = [], feltGeometries = new Map();
   let needsFeltNormal = false, needsFeltRoughness = false, needsWoodNormal = false;
   let low, disposed = false;
@@ -240,7 +240,7 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
     }
     for (const { clone } of clones.values()) clone.dispose();
     for (const geometry of feltGeometries.values()) geometry.dispose();
-    for (const texture of Object.values(textures)) texture.dispose();
+    if (!sharedTextures) for (const texture of Object.values(textures)) texture.dispose();
   }
 
   setLow(lowPower);
@@ -249,5 +249,6 @@ export function enhanceTablePBRMaterials({ THREE, frame, felt, props = [], lowPo
     for (const [original, { clone }] of clones) setMaterialEnvironment(clone, texture ?? original.envMap);
   }
 
-  return { textures, setLow, setEnvironment, dispose };
+  const materials = new Set([...clones.values()].map(({ clone }) => clone));
+  return { textures, materials, setLow, setEnvironment, dispose };
 }

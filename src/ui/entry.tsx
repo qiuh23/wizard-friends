@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { avatarCharacter } from '../graphemes.js';
+import { normalizeJoinCode } from '../backend-entry.js';
 import { estimatedRoundsInfo, RULE_LABELS, RULE_SETUP_CHOICES, ruleChipReason, ruleSetupLockReason, ruleSummary } from '../rule-ui.js';
 import type { UIModel, RoomModel, LobbyPanel, RuleOptions } from './types';
 import { Card, Icon, RoomCodeChip } from './primitives';
@@ -57,9 +58,11 @@ export function JoinRoomModal({ model }: { model: UIModel }) {
     <form id="join-form" className="join-room-form" noValidate onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
-      const code = form.querySelector<HTMLInputElement>('#room-input')?.value;
+      const input = form.querySelector<HTMLInputElement>('#room-input');
+      const code = normalizeJoinCode(input?.value ?? model.joinDraft ?? model.roomInput);
+      if (input && input.value !== code) input.value = code;
       const nickname = form.querySelector<HTMLInputElement>('#join-nickname')?.value;
-      actions?.submitJoin(code ?? model.joinDraft ?? model.roomInput, nickname);
+      actions?.submitJoin(code, nickname);
     }}>
       {!model.domestic && (model.joinNeedsNickname || !model.nickname.trim()) && <div className="join-nickname-field">
         <label htmlFor="join-nickname">你的昵称 <small>必填</small></label>

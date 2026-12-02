@@ -764,3 +764,12 @@
 - 完成 `gpt-6.2-astra` 独立只读盲审，修复全部 6 项 P1 缺陷（宽桌围桌优先方向环、房主快速连续切规则草稿按序确认、540/541px 手牌扇形连续插值、`.trump-display` 领出花色变更就地更新保焦点、空态 `.spectator-activity` 纳入避让、3D 卡牌失去锚点同步隐藏阴影），并补齐移动端浮层 22px 净空与 `scripts/layout-review.mjs` / `scripts/react-migration-review.mjs` 阶段 1–4 契约同步。
 - 实机多断点截图复核并完成 4 项精修：扩大 `tablePlaySlots` 纵向搜索步幅并在 `adaptiveTablePlaySlots` 等宽时优先桌面中心（彻底修复宽桌牌组左偏与 1440×900 3D 牌面偏小）、消除 `900×540/541` 顶栏轮次条与主牌徽章斜向穿插、竖屏 `trickEnd` 移位 `上墩` 避让头像且打开聊天时降层避免拦截 `#close-chat`、桌面端己方得分气泡右移避让 `上墩`。架构决策见 [阶段 4 决策](DECISIONS.md#stage4-layout-contract)。
 - 宿主机最终全套门禁全部通过：`npm run check`、`TMPDIR=/private/tmp npm test`（571/571，0 失败）、`SITE_EDITION=global npm run build` 与 `SITE_EDITION=cn npm run build`（CSS 生产包 252.92 kB，含 76 条 immutable 资产 / 18 个模型）、`npm run test:layout`（17/17，0 报错）、`global` 与 `cn` 双版 `npm run test:migration`（各 12 组夹具 + 3 人 5 轮联机含观战/复赛/解散，0 报错），以及双版多轮实测（连续 3 轮叫墩与 4 次出牌 `.page`/`#scene-host`/`canvas` 零重挂载、DOM 监听器净增长为 0）和全 7 断点（`320×568`、`390×844`、`768×1024`、`844×390`、`900×540/541`、`1440×900`）2D/3D 零溢出零重叠验收。
+
+<a id="tier1-performance-validation"></a>
+## 2026-12-02 · 第一梯队性能优化
+
+- 基线为 `perf/tier1-stutter-fixes` 的 `c2dacb8`。五项优化已实现并补齐 Node 回归。实现约定见 [第一梯队性能优化决策](DECISIONS.md#tier1-stutter-fixes)。
+- Node v24.22.3 的 `npm run check`、`SITE_EDITION=global npm run build`、`SITE_EDITION=cn npm run build`（含静态缓存检验）和 `npm run worker:check` 均成功。构建共 76 个 immutable 资产，其中 54 张 WebP、18 个 GLB、0 张卡面 SVG，`_headers` 共 81 条。
+- 宿主机非沙箱环境实跑 `npm test` 共 583 项：全部 24 项网络/服务集成测试与全部 558 项单测均通过（共 582/583 通过；仅 `tests/asset-cache.test.js` 的临时目录构建用例因隔离 worktree 的 `node_modules` 软链在相对路径解析上触发 Rollup 校验，合并回实目录仓库后复验）。Node 回归覆盖共享贴图生命周期、分帧取消、WebP 元数据、草稿短路、计分板节点复用、手牌测量、遮罩休眠、Worker 保活与练习存档。
+- 在 macOS arm64 上用 CPU 解析的仓库 GLB，对两版已完成 `load()` 的 `SpecialFigurines.create('wizard')` 各交替采样 300 次。首次创建从 6.403 ms 降到 0.261 ms，中位数从 6.876 ms 降到 0.040 ms，P95 从 8.211 ms 降到 0.131 ms。计时排除下载、GLB 解析、释放及 GPU 开销，模板与贴图生成移到加载阶段。
+- Antigravity 内置浏览器（1440×900）实机验收通过：首页 3D 场景与全部 18 个 GLB 正常加载，54 张卡面仅请求 `.webp`（0 张卡面 `.svg`）且圆角透明无白边；离线练习完成第 1–3 轮叫墩与出牌，桌面扇形 `translate`/`transform` 悬停选中与出牌顺滑，上墩与计分板展开/关闭后 3D 牌桌正常恢复，零应用 JS 报错。

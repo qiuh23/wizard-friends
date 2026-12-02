@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { RoomModel } from './types';
 import { Icon } from './primitives';
 import { playerTotals, rankPlayers } from '../table-summary.js';
@@ -19,7 +20,7 @@ function ScoreHistory({ model }: { model: RoomModel }) {
   </table></div></section>;
 }
 
-export function Scores({ model }: { model: RoomModel }) {
+export const Scores = memo(function Scores({ model }: { model: RoomModel }) {
   const { state, me, scoresOpen, scoreSource } = model;
   const roundEnd = ['roundEnd', 'finished'].includes(state.phase);
   return <aside id="table-score-panel" aria-label="计分表与玩家信息" hidden={!scoresOpen}>
@@ -35,4 +36,9 @@ export function Scores({ model }: { model: RoomModel }) {
     </section>
     <details className="journal-details"><summary>对局记录</summary><section className="panel journal"><div className="section-label">牌桌记事 <span>↙</span></div>{state.log.slice(-7).map((line, i) => <p key={i}>{line}</p>)}</section></details>
   </aside>;
-}
+}, ({ model: prev }, { model: next }) => {
+  if (!prev.scoresOpen && !next.scoresOpen) return true;
+  return prev.scoresOpen === next.scoresOpen && prev.scoreSource === next.scoreSource && prev.me === next.me &&
+    prev.state.phase === next.state.phase && prev.state.round === next.state.round &&
+    prev.state.players === next.state.players && prev.state.history === next.state.history && prev.state.log === next.state.log;
+});

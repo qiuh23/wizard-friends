@@ -20,6 +20,8 @@ export interface GameView {
   trump: Suit | null; reveal: CardView | null; legal: string[]; canBid: boolean; bids: number[];
   foresightActive: boolean; spectatorCount?: number; turnDeadline?: number;
   trick: {player: number; card: CardView}[];
+  playedCards?: {player: number; card: CardView}[];
+  events?: {type: string; round: number; trick?: number; completedTricks?: number}[];
   history: {round: number; cardsPerRound?: number; result: RoundResult[]}[];
   log: string[];
   lifecycle?: {

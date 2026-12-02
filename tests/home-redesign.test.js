@@ -7,6 +7,7 @@ import { buildSync } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import postcss from 'postcss';
+import { normalizeJoinCode } from '../src/backend-entry.js';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 mkdirSync('.local/component-tests', {recursive:true});
@@ -83,7 +84,7 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
  const ctx = {
   $:select, document:{addEventListener:(event,fn)=>listeners[event]=fn}, window:{addEventListener:(event,fn)=>listeners[event]=fn},
   state, room:'ABCD2345', me:'p0', isHost:true, spectating:false, practice, busy, game:{phase:'play',turnDeadline:1000}, identities:{},
-  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', confirmation:null, renderedTableKey:'previous',
+  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', persistTimer:undefined, pageSuspended:false, confirmation:null, renderedTableKey:'previous',
   lastTurnCue:'previous', pendingTurnArrival:false, continuationMinimized:false, trumpReveal:{finish(){}}, scoreBubbles:{finish(){}},
   transport:{send:value=>events.push(value.type),stop:()=>events.push('stop')}, clearTimeout:timer=>events.push(timer),
   sessionStore:session, localStore:Object.assign(local,{removeItem:key=>local.delete(key)}),
@@ -93,7 +94,7 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
   clearRoomSession:store=>{store.delete('session');events.push('clear-session');},
   removeRoomRecovery:store=>store.delete('resume'), readPractice:()=>null, token:'existing-token', PRACTICE_SAVE_KEY:'practice',
   gameLobbyURL:()=> 'https://lobby.test/', location:{assign:url=>events.push(url)}, history:{replaceState(){}},
-  presence:{stop(){}}, updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
+  syncPresence(){}, syncSceneOverlays(){}, updateUIDraft(){}, restoreDialogFocus:node=>events.push(`focus:${typeof node==='object' ? node.id || 'lobby-link' : node}`),
   roomControl:type=>events.push(type), clearRuleDraft(){}, notify(){}, render(){},
  };
  runInNewContext(main.slice(main.indexOf('function persistRoom()'),main.indexOf('function setContinuationMinimized(')),ctx);
@@ -130,6 +131,43 @@ test('practice lobby return saves one departure snapshot and stops local timers 
  assert.equal(f.local.get('practice').leftAt, f.session.get('session').leftAt);
  assert.deepEqual(f.events.slice(-4),['bot','turn','stop','https://lobby.test/']);
  assert.equal(f.ctx.renderedTableKey,null);
+});
+
+test('rapid room saves coalesce and an immediate departure flush cancels the queued write', () => {
+ const f = departureFixture();
+ const timers = new Map();
+ f.ctx.setTimeout = (callback, delay) => { assert.equal(delay,400); timers.set(1,callback); return 1; };
+ f.ctx.clearTimeout = id => timers.delete(id);
+ f.ctx.schedulePersistRoom();
+ f.ctx.state = {phase:'play',round:2};
+ f.ctx.schedulePersistRoom();
+ assert.equal(timers.size,1);
+ assert.equal(f.session.has('session'),false);
+ f.ctx.flushPersistRoom({leaving:true});
+ assert.equal(timers.size,0);
+ assert.equal(f.session.get('session').state.round,2);
+ assert.deepEqual(f.events,['online-save','session-save']);
+});
+
+test('presence only runs outside a joined room and stops when the page is suspended', () => {
+ const calls = [];
+ const context = {
+  state: null, pageSuspended: false, presence: null,
+  startPresence() { calls.push('start'); context.presence = { stop: () => calls.push('stop') }; },
+ };
+ runInNewContext(main.slice(main.indexOf('function syncPresence()'),main.indexOf('function restoreRoom(')),context);
+ context.syncPresence();
+ context.syncPresence();
+ context.state = {phase:'lobby'};
+ context.syncPresence();
+ assert.equal(context.presence,null);
+ context.state = null;
+ context.syncPresence();
+ context.pageSuspended = true;
+ context.syncPresence();
+ context.pageSuspended = false;
+ context.syncPresence();
+ assert.deepEqual(calls,['start','stop','start','stop','start']);
 });
 
 test('explicit exit and dissolve send their protocol only after confirmation', () => {
@@ -251,11 +289,11 @@ test('join form is a standalone existing shell, with draft, status and only one 
 function joinFixture(overrides={}) {
  const events = [], ui = mountUI();
  const ctx = {
-  $:ui.find, state:null, busy:false, domestic:false, nickname:'星河', automaticName:false, status:'',
+  $:ui.find, state:null, busy:false, domestic:false, nickname:'星河', automaticName:false, status:'', normalizeJoinCode,
   joinOpen:false, joinNeedsNickname:false, joinDraft:null, rulesOpen:false, settingsOpen:false,
   saveName:()=>true, persistName(){}, notify(status){ctx.status=status;ctx.updateUIDraft({status});},
   floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},
-  updateUIDraft:patch=>ui.updateUIDraft(patch),
+  updateUIDraft:(patch, options)=>ui.updateUIDraft(patch, options),
   launch:host=>events.push(['launch',host]), leaveRoom:()=>events.push('cancel'),
   restoreDialogFocus:selector=>ui.find(selector)?.focus(), ...overrides,
  };
@@ -271,13 +309,14 @@ function joinFixture(overrides={}) {
   submit:()=>ui.dispatch('submit', ui.find('#join-form')),
  };
 }
-test('join dialog returns focus and preserves the draft through native dismissals', () => {
+test('join dialog returns focus and preserves the draft through native dismissals', async () => {
  for(const dismissal of ['close','native']) {
   const f=joinFixture();f.click('#join-menu');
   assert.equal(f.ctx.joinOpen,true);assert.equal(f.ctx.rulesOpen,false);assert.equal(f.ctx.settingsOpen,false);
   const input = f.find('#room-input');
   assert.equal(f.document.activeElement,input);
   f.ctx.changeRoomCode(' a- abcd\t2345 ');
+  await Promise.resolve();
   assert.equal(input.value,'A-ABCD2345');
   assert.equal(f.document.activeElement,input);
   if(dismissal==='close')f.click('#close-join');else f.find('dialog').close();
@@ -287,10 +326,11 @@ test('join dialog returns focus and preserves the draft through native dismissal
   assert.equal(f.document.activeElement,f.find('#room-input'));
   f.find('#room-input').value=' a-            abcd            2345 ';
   f.submit(); assert.deepEqual(f.events.find(Array.isArray),['launch',false]);
+  await Promise.resolve();
   assert.equal(f.find('#room-input').value,'A-ABCD2345');
  }
 });
-test('busy join cannot submit twice and overseas nickname validation preserves the dialog and room draft', () => {
+test('busy join cannot submit twice and overseas nickname validation preserves the dialog and room draft', async () => {
  const f=joinFixture();f.click('#join-menu');f.ctx.busy=true;f.refresh();f.submit();
  assert.equal(f.events.filter(Array.isArray).length,0);
  f.click('#close-join');assert.equal(f.document.activeElement,f.find('#cancel-connect'));
@@ -305,6 +345,7 @@ test('busy join cannot submit twice and overseas nickname validation preserves t
  assert.equal(missing.ctx.joinDraft,'C-ABCD2345');assert.equal(missing.ctx.status,'请先填写昵称。');
  assert.equal(missing.events.filter(Array.isArray).length,0);
  missing.ctx.changeNickname('星河');
+ await Promise.resolve();
  assert.equal(missing.find('#nickname').value,'星河');
  assert.equal(missing.find('#join-nickname'), name);
  assert.equal(missing.document.activeElement, name);

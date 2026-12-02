@@ -54,7 +54,7 @@ async function open(width,height,{webgl=true,reduced=false,record=fixture(),hold
   },{record,webgl});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   let imagesReleased=!holdImages;const pendingImages=[];
-  if(holdImages)await page.route(/\.svg(?:\?|$)/,route=>{
+  if(holdImages)await page.route(/\.webp(?:\?|$)/,route=>{
     if(route.request().resourceType()!=='image'||imagesReleased)return route.continue();
     pendingImages.push(route);
   });
