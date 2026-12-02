@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { verifyDeployment } from '../scripts/verify-deployment.mjs';
 
 const revision = 'a'.repeat(40);
 const health = { transport: 'cloudflare-websocket', version: 2, siteEdition:'global' };
 const response = data => new Response(JSON.stringify(data));
 const options = { revision, attempts: 1, retryDelay: 0 };
+
+test('Cloudflare captures Worker logs without automatic invocation logs', async () => {
+  const { observability } = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.deepEqual(observability, {
+    enabled: true,
+    head_sampling_rate: 1,
+    logs: { enabled: true, invocation_logs: false },
+  });
+});
 
 test('deployment verification requires both the expected frontend revision and Worker protocol', async () => {
   const result = await verifyDeployment({ ...options, fetcher: async url => {

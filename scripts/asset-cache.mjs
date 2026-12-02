@@ -20,12 +20,16 @@ export function cacheArtifacts(fileNames) {
   const immutable = [...new Set(fileNames.filter(name => name.startsWith(ASSET_PREFIX)))].sort().map(name => `/${name}`);
   if (immutableAssetSet({ version: 1, immutable }).size !== immutable.length) throw Error('Only fingerprinted static files belong in immutable asset output.');
   const fixed = [['/', 'no-cache'], ['/index.html', 'no-cache'], ['/runtime-config.json', 'no-store'], ['/build-info.json', 'no-store'], ['/asset-cache-manifest.json', 'no-store']];
+  // Vite copies public/, then the generated _headers replaces that copy.
+  const securityHeaders = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').trimEnd();
+  const securityRuleCount = (securityHeaders.match(/^(?:\/|https:\/\/)/gm) ?? []).length;
   // Cloudflare permits 100 static rules. Exact entries, rather than a blanket
   // /assets/* rule, keep missing/old asset URLs and SPA fallbacks out of the
   // immutable cache. Fail closed if the future asset set outgrows this limit.
-  if (immutable.length + fixed.length > 100) throw Error('Asset cache headers exceed Cloudflare\'s 100 static-rule limit.');
-  const headers = [...fixed, ...immutable.map(path => [path, IMMUTABLE_CACHE])]
-    .map(([path, policy]) => `${path}\n  Cache-Control: ${policy}`).join('\n\n') + '\n';
+  if (immutable.length + fixed.length + securityRuleCount > 100) throw Error('Asset cache headers exceed Cloudflare\'s 100 static-rule limit.');
+  const cacheHeaders = [...fixed, ...immutable.map(path => [path, IMMUTABLE_CACHE])]
+    .map(([path, policy]) => `${path}\n  Cache-Control: ${policy}`);
+  const headers = [securityHeaders, ...cacheHeaders].join('\n\n') + '\n';
   return { headers, manifest: JSON.stringify({ version: 1, immutable }, null, 2) + '\n' };
 }
 

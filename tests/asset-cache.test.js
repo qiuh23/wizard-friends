@@ -39,16 +39,20 @@ test('model loader uses versioned module-relative URLs, retaining explicit custo
   assert.equal(wizardAssetURL('candle'), '/assets/wizard-v5/candle.glb');
 });
 
-test('generated Cloudflare headers match only current fingerprinted files, never whole asset folders', () => {
+test('Cloudflare applies security headers globally and immutable caching to exact fingerprinted files', () => {
   const path = 'assets/immutable/candle-abcdef12.glb';
   const { headers, manifest } = cacheArtifacts([path, path, 'index.html', 'assets/wizard-v5/candle.glb']);
   assert.deepEqual(JSON.parse(manifest).immutable, [`/${path}`]);
   assert.ok(headers.includes(`/${path}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
   assert.ok(headers.includes('/index.html\n  Cache-Control: no-cache'));
   for (const name of ['runtime-config', 'build-info', 'asset-cache-manifest']) assert.ok(headers.includes(`/${name}.json\n  Cache-Control: no-store`));
-  assert.doesNotMatch(headers, /\*|wizard-v5|api\//);
+  const [security, ...cacheRules] = headers.trimEnd().split('\n\n');
+  assert.equal(security, '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY');
+  assert.doesNotMatch(cacheRules.join('\n'), /\*|wizard-v5|api\//);
   for (const file of ['index-abcdef12.html', 'runtime-abcdef12.json', 'fixed.glb']) assert.throws(() => cacheArtifacts([`assets/immutable/${file}`]), /Only fingerprinted/);
-  assert.throws(() => cacheArtifacts(Array.from({ length: 96 }, (_, i) => `assets/immutable/${i}-abcdef12.js`)), /100/);
+  const files = Array.from({ length: 95 }, (_, i) => `assets/immutable/${i}-abcdef12.js`);
+  assert.equal(cacheArtifacts(files.slice(1)).headers.match(/^\/.*$/gm).length, 100);
+  assert.throws(() => cacheArtifacts(files), /100/);
 });
 
 test('manifest cannot turn HTML, dynamic configuration or unversioned files into immutable assets', () => {
@@ -110,7 +114,7 @@ test('the real production bundle stays within the Cloudflare header rule budget 
     const files = new Map(output.filter(item => item.type === 'asset').map(item => [item.fileName, item.source]));
     const rules = files.get('_headers').match(/^\/.*$/gm);
     const { immutable } = JSON.parse(files.get('asset-cache-manifest.json'));
-    assert.equal(rules.length, immutable.length + 5);
+    assert.equal(rules.length, immutable.length + 6);
     assert.ok(rules.length <= 100, `Cloudflare _headers has ${rules.length} rules`);
     assert.equal(immutable.filter(path => path.endsWith('.glb')).length, 18);
     assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 54);

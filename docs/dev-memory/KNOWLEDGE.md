@@ -158,6 +158,8 @@
 
 `asset-cache.mjs` 生成模型路径、国内清单及海外 `_headers`；`check-asset-cache.mjs` 在每次 build 后核对字节、引用、规则一致性。Cloudflare 精确规则上限 100，实测数量见 [阶段三记录](HISTORY.md#stage3-figurines-validation)。`test:cache` 使用真实 HTTP 和持久浏览器配置，不使用 Playwright 路由（路由会关闭浏览器 HTTP 缓存）。现有服务器按原子 release 目录运行，HTML 的 no-cache/ETag 与资源 immutable 配合使用。
 
+Vite 生成的 `dist/_headers` 会覆盖从 `public/` 复制的同名文件。由 `asset-cache.mjs` 合并 `public/_headers` 中的静态资源安全头，并将它们计入 100 条规则上限。验证结果见 [运维加固记录](HISTORY.md#ops-hardening-2026-12-02)。
+
 ## 2026-11-30 · 归航预保存与模态跨重建
 
 - 在跨页导航前写练习离开快照时，让紧接着的 `pagehide` 跳过第二次保存。该事件仍负责停止在线人数连接。
