@@ -9,15 +9,19 @@ export const RULE_LABELS = {
   short: { title: '局长', values: { false: '完整局', true: '快速局 · 5 轮' }, hint: '标准完整局 10–20 轮，单色完整局 12 轮。' },
 };
 export const RULE_SETUP_CHOICES = {
-  deckMode: RULE_CHOICES.deckMode,
   short: RULE_CHOICES.short,
+  deckMode: RULE_CHOICES.deckMode,
   predictionMode: RULE_CHOICES.predictionMode,
   strict: RULE_CHOICES.strict,
   foresight: RULE_CHOICES.foresight,
 };
-export function ruleSummary(options) {
+export function variantSummary(options) {
   return [RULE_LABELS.deckMode.values[options.deckMode], RULE_LABELS.predictionMode.values[options.predictionMode],
-    ...(options.strict ? ['加减预估'] : []), ...(options.foresight ? ['先见之明'] : []), RULE_LABELS.short.values[options.short]].join(' · ');
+    ...(options.strict ? ['加减预估'] : []), ...(options.foresight ? ['先见之明'] : [])].join(' · ');
+}
+
+export function ruleSummary(options) {
+  return variantSummary(options) + ' · ' + RULE_LABELS.short.values[options.short];
 }
 
 export function estimatedRoundsInfo(options, playerCount) {
@@ -64,5 +68,5 @@ export function ruleSetupHTML(state, isHost, connection) {
       return `<label class="rule-chip${checked ? ' is-selected' : ''}${reason ? ' is-unavailable' : ''}${lockReason ? ' is-readonly' : ''}"><input type="radio" name="${key}" value="${value}" ${checked ? 'checked' : ''} ${lockReason || reason ? 'disabled' : ''}><span>${labels.values[value]}</span>${reason ? `<small class="rule-chip-reason">${reason}</small>` : ''}</label>`;
     }).join('')}</div><p class="rule-hint">${labels.hint}</p></fieldset>`;
   };
-  return `<section class="rules-setup" aria-label="整局玩法${isHost ? '，房主选择' : '，由房主选择'}"><header class="salon-card-header rules-card-header"><h2 class="salon-card-title"><span class="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span class="salon-round-estimate"${estimate.invalid ? ' data-invalid="true"' : ''} role="status">${estimate.label}</span></header>${lockNote}<form id="rules-form"><div class="rule-groups">${Object.entries(RULE_SETUP_CHOICES).map(field).join('')}</div></form></section>`;
+  return `<section class="rules-setup" aria-label="整局玩法${isHost ? '，房主选择' : '，由房主选择'}"><header class="salon-card-header rules-card-header"><h2 class="salon-card-title"><span class="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span class="salon-round-estimate"${estimate.invalid ? ' data-invalid="true"' : ''} role="status">${estimate.label}</span></header>${lockNote}<form id="rules-form"><div class="rule-groups">${field(['short', RULE_CHOICES.short])}<details class="advanced-variants"><summary>进阶变体 ▾ <small>${variantSummary(state.options)}</small></summary>${Object.entries(RULE_SETUP_CHOICES).filter(([key]) => key !== 'short').map(field).join('')}</details></div></form></section>`;
 }

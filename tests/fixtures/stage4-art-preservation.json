@@ -230,7 +230,8 @@
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(#181b1ad9,#181b1a70)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -238,7 +239,8 @@
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(#484131ec,#292a21b0)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -954,7 +956,8 @@
     "property": "border-color",
     "nth": 0,
     "value": "var(--gold)",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1037,7 +1040,8 @@
     "property": "border",
     "nth": 0,
     "value": "1.5px solid color-mix(in srgb, var(--gold) 68%, var(--avatar-color))",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1045,7 +1049,8 @@
     "property": "background",
     "nth": 0,
     "value": "radial-gradient(circle at 32% 24%, #2a3a33, #0f1815)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1053,7 +1058,8 @@
     "property": "color",
     "nth": 0,
     "value": "var(--avatar-color)",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1109,7 +1115,8 @@
     "property": "mask-image",
     "nth": 0,
     "value": "linear-gradient(to right,#000 calc(100% - 13px),transparent)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/hand-actions.css",
@@ -1117,7 +1124,8 @@
     "property": "mask-image",
     "nth": 0,
     "value": "linear-gradient(to right,transparent,#000 13px)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/hand-actions.css",
@@ -1125,7 +1133,8 @@
     "property": "mask-image",
     "nth": 0,
     "value": "linear-gradient(to right,transparent,#000 13px,#000 calc(100% - 13px),transparent)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1165,7 +1174,8 @@
     "property": "border",
     "nth": 0,
     "value": "1px solid #a9986e",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1173,7 +1183,8 @@
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(135deg,#344a3c,#182a27)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1189,7 +1200,8 @@
     "property": "background",
     "nth": 0,
     "value": "#33493a",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1197,7 +1209,8 @@
     "property": "border",
     "nth": 0,
     "value": "2px solid #b8a178",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1205,7 +1218,8 @@
     "property": "color",
     "nth": 0,
     "value": "#ffe7b5",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/hand-actions.css",
@@ -1263,7 +1277,8 @@
     "property": "filter",
     "nth": 0,
     "value": "none",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/hand-actions.css",
@@ -1271,7 +1286,8 @@
     "property": "box-shadow",
     "nth": 0,
     "value": "0 0 0 2px var(--table-selection), 0 8px 30px rgba(0, 0, 0, .53)",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1311,7 +1327,8 @@
     "property": "border",
     "nth": 0,
     "value": "1px solid #c4a66e44",
-    "reason": "card/prop/scene/game-color"
+    "reason": "card/prop/scene/game-color",
+    "retired": "selector"
   },
   {
     "file": "src/styles/hand-actions.css",
@@ -1367,7 +1384,8 @@
     "property": "background",
     "nth": 0,
     "value": "linear-gradient(90deg,#28241feb,#1b2020eb)",
-    "reason": "gradient/image"
+    "reason": "gradient/image",
+    "retired": "selector"
   },
   {
     "file": "src/styles/table-stage.css",
@@ -1456,5 +1474,157 @@
     "nth": 1,
     "value": "linear-gradient(90deg,#101516 0%,#101516cc 27%,transparent 80%),linear-gradient(0deg,#101516,transparent 40%)",
     "reason": "gradient/image"
+  },
+  {
+    "file": "src/styles/base.css",
+    "context": "body[data-screen=\"game\"] #notice",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(12, 20, 17, .88)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"] button.own-badge",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .58)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "property": "border",
+    "nth": 0,
+    "value": "1px solid rgba(216, 186, 128, .3)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .88)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/overlays.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"] :is(.game-toolbar .table-icon-button, #hand-expand)",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .56)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/overlays.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"] :is(.game-toolbar .table-icon-button, #hand-expand)",
+    "property": "border",
+    "nth": 0,
+    "value": "1px solid rgba(216, 186, 128, .22)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/overlays.css",
+    "context": ".rank[data-rank=\"2\"]",
+    "property": "color",
+    "nth": 0,
+    "value": "#c6d3d1",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/overlays.css",
+    "context": ".rank[data-rank=\"3\"]",
+    "property": "color",
+    "nth": 0,
+    "value": "#d29670",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".north-badge",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .62)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".bid-wait-pill",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .62)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".opponents .player",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .56)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".opponents .player",
+    "property": "border",
+    "nth": 0,
+    "value": "1px solid rgba(216, 186, 128, .22)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.seat-details, .own-badge) .avatar",
+    "property": "color",
+    "nth": 0,
+    "value": "var(--avatar-color)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.seat-details, .own-badge) .avatar",
+    "property": "border",
+    "nth": 0,
+    "value": "1px solid var(--avatar-color)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.opponents .player, .own-badge):is([data-target-state=\"matched\"], [data-target-state=\"success\"])",
+    "property": "background",
+    "nth": 0,
+    "value": "linear-gradient(rgba(124, 203, 160, .14), rgba(124, 203, 160, .14)), rgba(10, 17, 15, .56)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.opponents .player, .own-badge):is([data-target-state=\"matched\"], [data-target-state=\"success\"])",
+    "property": "border-color",
+    "nth": 0,
+    "value": "rgba(124, 203, 160, .52)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.opponents .player, .own-badge)[data-target-state=\"over\"]",
+    "property": "background",
+    "nth": 0,
+    "value": "linear-gradient(rgba(224, 130, 114, .14), rgba(224, 130, 114, .14)), rgba(10, 17, 15, .56)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] :is(.opponents .player, .own-badge)[data-target-state=\"over\"]",
+    "property": "border-color",
+    "nth": 0,
+    "value": "rgba(224, 130, 114, .56)",
+    "reason": "compact table HUD"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "body[data-screen=\"game\"] .opponents .player.active[data-target-state]",
+    "property": "box-shadow",
+    "nth": 0,
+    "value": "0 0 7px rgba(230, 196, 134, .4)",
+    "reason": "compact table HUD"
   }
 ]

@@ -8,7 +8,7 @@ test('lead suit updates preserve the trump island and the focused reveal button'
     dataset = {};
     style = { setProperty() {} };
     constructor(tag) { this.tagName = tag.toUpperCase(); }
-    setAttribute() {}
+    setAttribute(name, value) { this[name] = value; }
     append(child) { child.parent = this; this.children.push(child); }
     remove() {
       if (document.activeElement === this || this.children.includes(document.activeElement)) {
@@ -24,9 +24,11 @@ test('lead suit updates preserve the trump island and the focused reveal button'
   globalThis.document = { createElement: tag => new Element(tag), activeElement: null };
   t.after(() => previous ? Object.defineProperty(globalThis, 'document', previous) : delete globalThis.document);
   const table = new Element('section');
+  const root = new Element('div');
+  root.className = 'trump-display';
+  table.append(root);
   const state = { phase: 'play', trump: 'blue', reveal: { kind: 'number', suit: 'blue', rank: 9 }, trick: [] };
   renderTrumpDisplay(table, state);
-  const root = table.querySelector('.trump-display');
   const button = root.querySelector('.table-trump');
   assert.equal(button.tagName, 'BUTTON');
   document.activeElement = button;
@@ -34,11 +36,11 @@ test('lead suit updates preserve the trump island and the focused reveal button'
   state.trick = [{ card: { kind: 'number', suit: 'red', rank: 2 } }];
   renderTrumpDisplay(table, state);
   const lead = root.querySelector('.table-lead-suit');
-  assert.match(lead.innerHTML, /红/);
+  assert.match(lead['aria-label'], /红/);
   state.trick[0].card.suit = 'green';
   renderTrumpDisplay(table, state);
   assert.equal(root.querySelector('.table-lead-suit'), lead);
-  assert.match(lead.innerHTML, /绿/);
+  assert.match(lead['aria-label'], /绿/);
   renderTrumpDisplay(table, { ...state, trick: [] });
   assert.equal(root.querySelector('.table-lead-suit'), null);
   assert.equal(table.querySelector('.trump-display'), root);
@@ -51,30 +53,30 @@ test('trump display uses the actual turned card, including a wizard after its su
   const numbered = trumpPresentation({ phase: 'bid', trump: 'blue', reveal });
   assert.equal(numbered.card, reveal);
   assert.equal(numbered.label, '本轮主牌：蓝色');
-  assert.equal(numbered.compactLabel, '主牌：蓝色');
+  assert.equal(numbered.compactLabel, '蓝主');
   const wizard = { id: 'wizard-0', kind: 'wizard' };
   assert.equal(trumpPresentation({ phase: 'trump', trump: null, reveal: wizard }).status, 'pending');
-  assert.equal(trumpPresentation({ phase: 'trump', trump: null, reveal: wizard }).compactLabel, '等待庄家选择主牌');
+  assert.equal(trumpPresentation({ phase: 'trump', trump: null, reveal: wizard }).compactLabel, '待选');
   const chosen = trumpPresentation({ phase: 'bid', trump: 'red', reveal: wizard });
   assert.equal(chosen.card, wizard);
   assert.equal(chosen.suit, 'red');
   assert.match(chosen.label, /巫师指定/);
-  assert.equal(chosen.compactLabel, '主牌：红色');
+  assert.equal(chosen.compactLabel, '红主');
 });
 
 test('no-trump states distinguish jester, exhausted deck and monochrome without inventing a card', () => {
   const jester = { id: 'jester-0', kind: 'jester' };
   assert.equal(trumpPresentation({ phase: 'bid', trump: null, reveal: jester }).status, 'jester');
-  assert.equal(trumpPresentation({ phase: 'bid', trump: null, reveal: jester }).compactLabel, '本轮无主牌');
+  assert.equal(trumpPresentation({ phase: 'bid', trump: null, reveal: jester }).compactLabel, '无主');
   const exhausted = trumpPresentation({ phase: 'bid', trump: null, reveal: null });
   assert.equal(exhausted.status, 'exhausted');
   assert.equal(exhausted.card, null);
   assert.match(exhausted.label, /牌库已用尽/);
-  assert.equal(exhausted.compactLabel, '本轮无主牌');
+  assert.equal(exhausted.compactLabel, '无主');
   const mono = trumpPresentation({ phase: 'bid', trump: null, reveal: null, options: { deckMode: 'mono' } });
   assert.equal(mono.card, null);
   assert.equal(mono.label, '本轮无主牌 · 单色牌库');
-  assert.equal(mono.compactLabel, '本轮无主牌');
+  assert.equal(mono.compactLabel, '无主');
 });
 
 function setup() {
@@ -123,7 +125,7 @@ test('wizard reveals the real wizard and pending label; selection emphasizes onc
   s.sync(); assert.equal(s.reveal.effect.display.card.kind,'wizard');
   assert.equal(s.reveal.effect.display.label,'等待庄家选择主牌');
   s.advance(120); Object.assign(s.state,{phase:'bid',trump:'red',eventSeq:3}); s.sync();
-  assert.equal(s.reveal.effect,null); assert.equal(s.reveal.display.compactLabel,'主牌：红色');
+  assert.equal(s.reveal.effect,null); assert.equal(s.reveal.display.compactLabel,'红主');
   const at = s.reveal.pulseAt; assert.notEqual(at,null);
   s.advance(80); s.sync(); assert.equal(s.reveal.pulseAt,at);
 });

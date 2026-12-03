@@ -8,15 +8,15 @@ import { icon } from './ui-icons.js';
 export function trumpPresentation(state) {
   const appearance = trumpStyle(state);
   if (state.options?.deckMode === 'mono') {
-    return { ...appearance, card: null, cardLabel: '', status: 'mono', label: '本轮无主牌 · 单色牌库', compactLabel: '本轮无主牌' };
+    return { ...appearance, card: null, cardLabel: '', status: 'mono', label: '本轮无主牌 · 单色牌库', compactLabel: '无主' };
   }
   const card = state.reveal || null;
   const cardLabel = !card ? '' : card.kind === 'number' ? `${SUIT_NAMES[card.suit]} ${card.rank}` : card.kind === 'wizard' ? '巫师' : '小丑';
-  if (appearance.pending) return { ...appearance, card, cardLabel, status: 'pending', label: '等待庄家选择主牌', compactLabel: '等待庄家选择主牌' };
+  if (appearance.pending) return { ...appearance, card, cardLabel, status: 'pending', label: '等待庄家选择主牌', compactLabel: '待选' };
   if (state.trump) return { ...appearance, card, cardLabel, status: 'suit', label: `本轮主牌：${SUIT_NAMES[state.trump].split(' · ')[0]}色${card?.kind === 'wizard' ? '（巫师指定）' : ''}`,
-    compactLabel: `主牌：${SUIT_NAMES[state.trump].split(' · ')[0]}色` };
+    compactLabel: `${SUIT_NAMES[state.trump].split(' · ')[0]}主` };
   return { ...appearance, card, cardLabel, status: card?.kind === 'jester' ? 'jester' : 'exhausted', label: card?.kind === 'jester' ? '本轮无主牌 · 翻开小丑' : '本轮无主牌 · 牌库已用尽',
-    compactLabel: '本轮无主牌' };
+    compactLabel: '无主' };
 }
 
 function symbol(display) {
@@ -36,16 +36,8 @@ export function renderTrumpDisplay(table, state) {
   const display = trumpPresentation(state);
   table.style.setProperty('--trump-color', display.color);
   table.dataset.trumpSuit = display.suit;
-  let root = table.querySelector('.trump-display');
-  if (!root) {
-    root = document.createElement('div');
-    root.className = 'trump-display';
-    root.dataset.occluded = 'true';
-    root.setAttribute('role', 'status');
-    root.setAttribute('aria-live', 'polite');
-    root.setAttribute('aria-atomic', 'true');
-    table.append(root);
-  }
+  const root = table.querySelector('.trump-display');
+  if (!root) return;
   root.style.setProperty('--trump-aura-color', ['wizard', 'jester'].includes(display.card?.kind) ? 'var(--accent)' : display.color);
   root.dataset.state = display.status;
   root.dataset.presentation = 'badge';
@@ -60,7 +52,7 @@ export function renderTrumpDisplay(table, state) {
     else root.append(label);
   }
   label.title = display.label;
-  const labelHTML = `<span class="trump-suit-icon" aria-hidden="true">${icon(display.suit === 'none' ? display.status === 'pending' ? 'target' : 'none' : display.suit)}</span><span>${display.compactLabel.replace('等待庄家选择主牌', '主牌待选').replace('本轮无主牌', '无主牌')}</span>`;
+  const labelHTML = `<span class="trump-suit-icon" aria-hidden="true">${icon(display.suit === 'none' ? display.status === 'pending' ? 'target' : 'none' : display.suit)}</span><span>${display.compactLabel}</span>`;
   if (label.innerHTML !== labelHTML) label.innerHTML = labelHTML;
   if (display.card) {
     label.type = 'button';
@@ -91,19 +83,9 @@ export function renderTrumpDisplay(table, state) {
       root.append(lead);
     }
     lead.style.setProperty('--lead-suit-color', `var(--suit-${currentLead})`);
-    lead.innerHTML = `<span>跟：</span><span class="trump-suit-icon" aria-hidden="true">${icon(currentLead)}</span><span>${SUIT_NAMES[currentLead].split(' · ')[0]}</span>`;
+    lead.setAttribute('aria-label', `跟${SUIT_NAMES[currentLead]}`);
+    lead.innerHTML = `<span>· 跟</span><span class="trump-suit-icon" aria-hidden="true">${icon(currentLead)}</span>`;
   } else lead?.remove();
-}
-
-export function layoutTrumpDisplay(table) {
-  const root = table?.querySelector('.trump-display');
-  if (!root) return;
-  const box = table.getBoundingClientRect();
-  const round = document.querySelector('.roundbar')?.getBoundingClientRect();
-  if (round) {
-    root.style.left = `${round.left - box.left}px`;
-    root.style.top = `${round.bottom + 4 - box.top}px`;
-  }
 }
 
 const EXTRACT_MS = 300, FLIP_MS = 400, HOLD_MS = 1200, RETURN_MS = 500;

@@ -84,7 +84,7 @@ export class RoomSocial {
     if (!this.chatButton) return;
     const unread = (this.messages || []).filter(m => m.seq > this.seen && m.player !== this.me).length;
     const count = this.chat.hidden ? unread : 0;
-    setIconButton(this.chatButton, 'chat', '聊天', `聊天${count ? `，${count} 条未读消息` : ''}`);
+    setIconButton(this.chatButton, 'chat', document.body.dataset.screen === 'game' ? '' : '聊天', `聊天${count ? `，${count} 条未读消息` : ''}`);
     if (count) {
       const badge = document.createElement('span'); badge.className = 'chat-unread';
       badge.textContent = count > 99 ? '99+' : count; badge.setAttribute('aria-hidden', 'true'); this.chatButton.append(badge);
@@ -109,7 +109,7 @@ export class RoomSocial {
   }
   positionNotices() {
     if(this.disabled)return;
-    anchorChatPreview(this.noticeRegion,this.chatButton,[...document.querySelectorAll('.player,.own-status,.hand-section,.action-panel,.roundbar,.trump-display,.game-toolbar > :not(#chat-toggle)')]);
+    anchorChatPreview(this.noticeRegion,this.chatButton,[...document.querySelectorAll('.player,.own-badge,.hand-section,.action-panel,.roundbar,.trump-display,.game-toolbar > :not(#chat-toggle)')]);
   }
   renderNotices() {
     clearTimeout(this.noticeTimer);
@@ -155,7 +155,7 @@ export class RoomSocial {
     this.latestChat = state.chatSeq || 0;
     const own = state.players.find(p => p.id === me);
     if (this.nameDraft !== null && own?.name === this.nameDraft.trim()) this.nameDraft = null;
-    this.root.querySelector('.chat-context').textContent = own ? `${own.name} · 预测 ${own.bid ?? '—'} / 实赢 ${own.won} · ${own.score} 分` : '观战中 · 仅公开信息';
+    this.root.querySelector('.chat-context').textContent = own ? `${own.name} · 赢/估 ${own.won}/${own.bid ?? '—'} · ${own.score} 分` : '观战中 · 仅公开信息';
     this.notices.syncCurrent(this.messages);
     this.notices.update(this.messages, me, connected && !document.hidden, Date.now(), matchMedia('(max-width:850px)').matches ? 4 : 6);
     if (!this.chat.hidden) this.notices.items = [];

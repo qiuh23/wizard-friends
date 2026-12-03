@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { avatarCharacter } from '../graphemes.js';
 import { normalizeJoinCode } from '../backend-entry.js';
-import { estimatedRoundsInfo, RULE_LABELS, RULE_SETUP_CHOICES, ruleChipReason, ruleSetupLockReason, ruleSummary } from '../rule-ui.js';
+import { estimatedRoundsInfo, RULE_LABELS, RULE_SETUP_CHOICES, ruleChipReason, ruleSetupLockReason, variantSummary, ruleSummary } from '../rule-ui.js';
 import type { UIModel, RoomModel, LobbyPanel, RuleOptions } from './types';
 import { Card, Icon, RoomCodeChip } from './primitives';
 import { closeModal, ModalFrame } from './modal';
@@ -112,28 +112,32 @@ export function RuleSetup({ model }: { model: RoomModel }) {
   const options = model.ruleDraft ?? state.options;
   const estimate = estimatedRoundsInfo(options, state.players.length);
   const lockReason = ruleSetupLockReason(state, isHost, model);
+  function field(ruleKey: RuleKey) {
+    const labels = RULE_LABELS[ruleKey];
+    const valueLabels: Record<string, string> = labels.values;
+    return <fieldset key={ruleKey} data-rule={ruleKey}>
+      <legend><Icon name={ruleMarks[ruleKey]} />{labels.title}</legend>
+      <div className="rule-choices">{RULE_SETUP_CHOICES[ruleKey].map(value => {
+        const checked = options[ruleKey] === value;
+        const reason = ruleChipReason(ruleKey, value, { ...state, options });
+        return <label key={String(value)} className={`rule-chip${checked ? ' is-selected' : ''}${reason ? ' is-unavailable' : ''}${lockReason ? ' is-readonly' : ''}`}>
+          <input type="radio" name={ruleKey} value={String(value)} checked={checked} disabled={!!(lockReason || reason)}
+            onChange={() => actions?.configureRules(ruleKey, value as RuleOptions[RuleKey])} />
+          <span>{valueLabels[String(value)]}</span>
+          {reason && <small className="rule-chip-reason">{reason}</small>}
+        </label>;
+      })}</div>
+      <p className="rule-hint">{labels.hint}</p>
+    </fieldset>;
+  }
   return <section className="rules-setup" aria-label={`整局玩法${isHost ? '，房主选择' : '，由房主选择'}`}>
     <header className="salon-card-header rules-card-header"><h2 className="salon-card-title"><span className="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span className="salon-round-estimate" data-invalid={estimate.invalid ? 'true' : undefined} role="status">{estimate.label}</span></header>
     {lockReason && <p className="rules-lock-note" role="note">{lockReason}</p>}
     <form id="rules-form" onSubmit={event => { event.preventDefault(); if (!lockReason) actions?.startGame(); }}><div className="rule-groups">
-      {Object.entries(RULE_SETUP_CHOICES).map(([key, values]) => {
-        const ruleKey = key as RuleKey;
-        const labels = RULE_LABELS[ruleKey];
-        const valueLabels: Record<string, string> = labels.values;
-        return <fieldset key={key} data-rule={key}>
-          <legend><Icon name={ruleMarks[ruleKey]} />{labels.title}</legend>
-          <div className="rule-choices">{values.map(value => {
-            const checked = options[ruleKey] === value;
-            const reason = ruleChipReason(ruleKey, value, { ...state, options });
-            return <label key={String(value)} className={`rule-chip${checked ? ' is-selected' : ''}${reason ? ' is-unavailable' : ''}${lockReason ? ' is-readonly' : ''}`}>
-              <input type="radio" name={key} value={String(value)} checked={checked} onChange={() => actions?.configureRules(ruleKey, value as RuleOptions[RuleKey])} disabled={!!(lockReason || reason)} />
-              <span>{valueLabels[String(value)]}</span>
-              {reason && <small className="rule-chip-reason">{reason}</small>}
-            </label>;
-          })}</div>
-          <p className="rule-hint">{labels.hint}</p>
-        </fieldset>;
-      })}
+      {field('short')}
+      <details className="advanced-variants"><summary>进阶变体 ▾ <small>{variantSummary(options)}</small></summary>
+        {(Object.keys(RULE_SETUP_CHOICES) as RuleKey[]).filter(key => key !== 'short').map(field)}
+      </details>
     </div></form>
   </section>;
 }
@@ -165,7 +169,6 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
         {isHost && state.players.length < 6 && <div className="lobby-options bot-controls" role="group" aria-label="添加机器人">
           <label className="sr-only" htmlFor="bot-difficulty">机器人难度</label>
           <select id="bot-difficulty" value={preferredBotDifficulty} onChange={event => actions?.changeBotDifficulty(event.currentTarget.value)}><option value="smart">策略陪练</option><option value="simple">简单陪练</option></select>
-          <button id="addbot" type="button" disabled={locked} onClick={() => actions?.addBot(false)}>＋ 添加机器人</button>
         </div>}
       </section>
       <section id="room-rules-panel" className="lobby-panel" role="tabpanel" tabIndex={0} aria-labelledby="room-rules-tab" hidden={lobbyPanel !== 'rules'}><RuleSetup model={model} /></section>
@@ -174,7 +177,7 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
 }
 
 export function LobbyStart({ model }: { model: RoomModel }) {
-  const { state, isHost, practice, actions } = model;
+  const { state, isHost, actions } = model;
   const options = model.ruleDraft ?? state.options;
   const locked = !!ruleSetupLockReason(state, isHost, model);
   const startHint = state.players.length < 3 ? `还差 ${3 - state.players.length} 人` : state.players.some(player => !player.online) ? '等待玩家重连' : options.deckMode === 'mono' && state.players.length > 4 ? '单色限 3–4 人，请选择标准牌库' : '';
@@ -182,8 +185,7 @@ export function LobbyStart({ model }: { model: RoomModel }) {
     {isHost ? <>
       {startHint && <span className="start-hint">{startHint}</span>}
       {state.players.length < 3 && <div className="start-quick-actions">
-        <button type="button" className="start-quick-btn" data-quick-fill-bot="" disabled={locked} onClick={() => actions?.addBot(true)}>＋ 补机器人</button>
-        {!practice && <button type="button" className="start-quick-btn" data-quick-invite="" onClick={event => actions?.invite(event.currentTarget)}>复制邀请</button>}
+        <button type="button" className="start-quick-btn" data-quick-fill-bot="" disabled={locked} onClick={() => actions?.addBot(true)}>一键补齐电脑</button>
       </div>}
       <button id="start" className="primary" disabled={locked || !!startHint} onClick={actions?.startGame}>开始游戏</button>
     </> : <span className="start-hint">等待 {state.players[0]?.name} 开始游戏</span>}

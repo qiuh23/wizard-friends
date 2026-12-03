@@ -457,3 +457,16 @@ test('round completion waits for offline seats and resumes automatically without
   s.room.join('a-hash',{},s.now()); s.advance(1);
   assert.equal(s.room.game.round,2); assert.ok(['trump','bid'].includes(s.room.game.phase));
 });
+
+test('fill seats to three uses the live roster and can be retried', () => {
+  const now = 100000;
+  const room = new RoomAuthority(undefined, now);
+  const host = room.join('host-hash', { host: true, name: '房主' }, now);
+  const fill = () => room.handle(host, { type: 'addbot', fill: true, difficulty: 'simple' }, now);
+  fill();
+  assert.deepEqual(room.game.players.slice(1).map(p => [p.bot, p.botDifficulty]), [[true, 'simple'], [true, 'simple']]);
+  fill();
+  assert.equal(room.game.players.length, 3);
+  room.handle(host, { type: 'addbot' }, now);
+  assert.equal(room.game.players.length, 4);
+});

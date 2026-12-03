@@ -1,9 +1,10 @@
 import { useEffect, type CSSProperties, type ButtonHTMLAttributes } from 'react';
 import { icon } from '../ui-icons.js';
 import { cardImage, loadCardImage } from '../card-art.js';
+import { predictionState } from '../hand-model.js';
 import { cardMark } from '../card-face.js';
 import { SUIT_NAMES } from '../game.js';
-import type { CardView } from './types';
+import type { CardView, RoundResult } from './types';
 
 // The only HTML bridge is the existing, closed vocabulary of static SVG paths.
 export function Icon({name}: {name: string}) {
@@ -33,4 +34,13 @@ export function Card({card, inspectable = false, legal = false, selected = false
     <span className="corner"><span className="card-value">{mark.value}</span><small>{mark.symbol}</small></span>
     {card.kind === 'number' && <span className="suit-mark" aria-hidden="true">{mark.symbol}</span>}
   </button>;
+}
+
+export function Prediction({ player, target = predictionState(player) }: { player: Pick<RoundResult, 'bid' | 'won' | 'bidSubmitted'>; target?: string }) {
+  const { bid, won } = player;
+  const mark = target === 'matched' ? '✓' : target === 'over' ? '✕' : '';
+  return <span className="prediction" data-target-state={target}
+    aria-label={`实赢 ${won}，预测 ${bid ?? (player.bidSubmitted ? '已锁定' : '未提交')}`}>
+    {won}/{bid ?? '—'}{mark && <i aria-hidden="true">{mark}</i>}
+  </span>;
 }

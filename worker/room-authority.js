@@ -282,8 +282,11 @@ export class RoomAuthority {
     if (this.life.continuationVote && !social) throw new Error('请先完成续赛投票。');
     if (this.life.paused && !social) throw new Error('房间已暂停，牌局和剩余时间已保留。');
     if (message.type === 'addbot') {
-      addPlayer(this.game, crypto.randomUUID(), '', true, true);
-      this.game.players.at(-1).botDifficulty = message.difficulty === 'simple' ? 'simple' : 'smart';
+      const count = message.fill === true ? Math.max(0, 3 - this.game.players.length) : 1;
+      for (let i = 0; i < count; i++) {
+        addPlayer(this.game, crypto.randomUUID(), '', true, true);
+        this.game.players.at(-1).botDifficulty = message.difficulty === 'simple' ? 'simple' : 'smart';
+      }
     } else if (message.type === 'remove') {
       if (this.game.phase !== 'lobby' || message.id === this.record.hostId) throw new Error('只能在大厅移除其他玩家。');
       const index = this.game.players.findIndex(p => p.id === message.id);

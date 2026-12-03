@@ -71,13 +71,13 @@ test('shared competition ranking is stable and identical in all three score view
     const scoreboard = render(Scores, model);
     const final = render(Settlement, model);
     const legacy = settlementHTML(state, { me: model.me, isHost: true });
-    assert.deepEqual([...scoreboard.matchAll(/data-player-row="([^"]+)"[^>]*><span class="rank">(\d+)/g)]
-      .map(match => match.slice(1)), order.map((id, index) => [id, String(expected[index]).padStart(2, '0')]));
+    assert.deepEqual([...scoreboard.matchAll(/data-player-row="([^"]+)"[^>]*><span class="rank" data-rank="\d+">(\d+)/g)]
+      .map(match => match.slice(1)), order.map((id, index) => [id, String(expected[index])]));
     for (const html of [final, legacy]) {
       assert.deepEqual([...html.matchAll(/data-player="([^"]+)"[^>]*><td class="final-rank[^"]*">(\d+)<\/td>/g)]
         .map(match => [match[1], Number(match[2])]), order.map((id, index) => [id, expected[index]]));
     }
-    assert.equal((scoreboard.match(/score-row-first/g) || []).length, expected.filter(rank => rank === 1).length);
+    assert.equal((scoreboard.match(/data-rank="1">1<\/span>/g) || []).length, expected.filter(rank => rank === 1).length);
   }
   assert.deepEqual(rankPlayers([]), []);
 });
@@ -136,6 +136,10 @@ test('both rule views render concise hints and explain every read-only state', (
       }
       const radios = [...html.matchAll(/<input type="radio"[^>]*>/g)];
       assert.equal(radios.length, 11);
+      const advanced = html.match(/<details class="advanced-variants"><summary>进阶变体[\s\S]*?<\/details>/)?.[0];
+      assert.equal((advanced?.match(/<input type="radio"/g) || []).length, 9);
+      assert.doesNotMatch(advanced, /name="short"|<details[^>]*open/);
+      assert.match(html.slice(0, html.indexOf(advanced)), /name="short"/);
       assert(radios.every(([radio]) => /\bdisabled\b/.test(radio) === Boolean(reason)));
       for (const { hint } of Object.values(RULE_LABELS)) {
         assert(hint.length <= 25);
@@ -156,8 +160,14 @@ test('salon panels expose seat fill, synchronized rule chips and the wide two-co
   assert.doesNotMatch(guest, /data-quick-add-bot|id="addbot"/);
   assert.match(guest, /等待入座/);
   assert.match(guest, /rule-chip is-selected is-readonly/);
-  assert.match(render(LobbyStart, host), /还差 1 人.*data-quick-fill-bot=""[^>]*>＋ 补机器人.*data-quick-invite=""[^>]*>复制邀请/);
-  assert.doesNotMatch(render(LobbyStart, { ...host, practice: true }), /data-quick-invite/);
+  const underfilled = render(LobbyStart, host);
+  assert.match(underfilled, /还差 1 人.*data-quick-fill-bot=""[^>]*>一键补齐电脑/);
+  assert.match(underfilled, /id="start"[^>]*disabled/);
+  assert.doesNotMatch(underfilled, /data-quick-invite/);
+  assert.match(lobby, /id="room-players-panel"[^>]*aria-labelledby="room-players-tab">/);
+  assert.match(lobby, /id="room-rules-panel"[^>]*hidden=""/);
+  assert.match(render(LobbyScreen, { ...host, lobbyPanel:'rules' }), /id="room-players-panel"[^>]*hidden=""/);
+  assert.match(render(LobbyScreen, { ...host, lobbyPanel:'rules' }), /id="room-rules-panel"[^>]*aria-labelledby="room-rules-tab">/);
   assert.doesNotMatch(render(LobbyStart, { ...host, isHost: false }), /data-quick-fill-bot/);
   assert.doesNotMatch(render(LobbyStart, roomModel(gameView([0, 0, 0]))), /data-quick-fill-bot/);
 
@@ -179,34 +189,48 @@ test('salon panels expose seat fill, synchronized rule chips and the wide two-co
   assert.deepEqual([radio.position, radio.opacity, radio.width, radio.height], ['absolute', '0', '1px', '1px']);
 });
 
-test('quick fill uses the current difficulty and returns a small-screen host to the seats', () => {
-  const state = gameView([0, 0]);
+test('lobby seats add one bot and one-click fill sends one request with the selected difficulty', () => {
+  const state = gameView([0]);
   const calls = [];
-  const tab = { focus(options) { assert.equal(options.preventScroll, true); calls.push('focus'); } };
+  const ui = mountUI();
   const ctx = {
-    state, isHost: true, practice: false, networkReady: true, lobbyPanel: 'rules',
+    state, isHost: true, practice: false, networkReady: true, lobbyPanel: 'players',
     preferredBotDifficulty: 'simple', matchMedia: () => ({ matches: true }),
-    $: selector => ({ '#room-players-tab': tab })[selector],
-    roomControl(type, data) { calls.push([type, data.difficulty]); return true; },
-    render() { calls.push('render'); },
+    $: ui.find,
+    roomControl(type, data) { calls.push([type, data.difficulty, data.fill]); return true; },
+    render: () => ui.renderUI({ ...homeModel, ...ctx, me:'p0', actions:{addBot: ctx.addBotToLobby} }),
   };
   runInNewContext(between('function addBotToLobby(', 'function toggleSettlementPeek('), ctx);
-  ctx.addBotToLobby({ showPlayers: true });
+  ctx.render();
+  assert.equal(ui.find('#room-players-tab').getAttribute('aria-selected'), 'true');
+  ui.dispatch('click', ui.find('[data-quick-add-bot=""]'));
+  assert.deepEqual(calls, [['addbot', 'simple', false]]);
+  ui.dispatch('click', ui.find('[data-quick-fill-bot=""]'));
+  assert.deepEqual(calls.at(-1), ['addbot', 'simple', true]);
+
+  ctx.lobbyPanel = 'rules';
+  ctx.render();
+  ui.dispatch('click', ui.find('[data-quick-fill-bot=""]'));
   assert.equal(ctx.lobbyPanel, 'players');
-  assert.deepEqual(calls, [['addbot', 'simple'], 'render', 'focus']);
+  assert.equal(ui.document.activeElement, ui.find('#room-players-tab'));
+  assert.deepEqual(calls, [['addbot', 'simple', false], ['addbot', 'simple', true], ['addbot', 'simple', true]]);
   for (const gate of ['paused', 'reconnecting', 'continuationVote']) {
     state.lifecycle = { [gate]: true };
-    ctx.addBotToLobby();
+    ctx.addBotToLobby(true);
   }
   assert.equal(calls.length, 3);
   delete state.lifecycle;
   ctx.practice = true;
   ctx.game = createGame();
+  addPlayer(ctx.game, 'p0', '星河');
   ctx.addPlayer = addPlayer;
-  ctx.uuidV4 = () => 'bot';
+  let bot = 0;
+  ctx.uuidV4 = () => 'bot-' + ++bot;
   ctx.broadcast = () => calls.push('broadcast');
-  ctx.addBotToLobby();
-  assert.equal(ctx.game.players.at(-1).botDifficulty, 'simple');
+  ctx.addBotToLobby(true);
+  ctx.addBotToLobby(true);
+  assert.equal(ctx.game.players.length, 3);
+  assert.deepEqual(ctx.game.players.slice(1).map(player => player.botDifficulty), ['simple', 'simple']);
   assert.equal(calls.at(-1), 'broadcast');
 });
 
@@ -258,40 +282,54 @@ test('join stays locked between ready and the first state, then enters with the 
   assert.equal(ctx.busy, false);
 });
 
-test('avatar click scrolls the committed ledger precisely and highlights both score views', () => {
+test('avatar click opens the ranking and switching to history scrolls to the selected player', () => {
   const playerId = 'id:with["punctuation"]';
-  const state = gameView([25, 15, 10]);
+  const state = gameView([25, 15, 10], { phase:'play', trick:[], legal:[] });
   state.players[1].id = playerId;
-  const encoded = 'id:with[&quot;punctuation&quot;]';
-  const html = render(Scores, roomModel(state, { scoreSource: playerId }));
-  assert(html.includes(`<th scope="col" data-player-col="${encoded}" class="ledger-focus">`));
-  assert(html.includes(`<td data-player-col="${encoded}" class="ledger-focus">`));
-  assert(html.includes(`class="score-row score-row-focus" data-player-row="${encoded}"`));
-  assert.match(html, /class="ledger-self"|score-row-self/);
-  const targetTh = { dataset: { playerCol: playerId }, offsetLeft: 410 };
-  const scroller = {
-    scrollLeft: 0, scrollWidth: 1000, clientWidth: 300,
-    querySelectorAll: () => [targetTh],
-    querySelector: () => ({ offsetWidth: 84 }),
-  };
-  const panel = { scrollTop: 470, querySelector: () => scroller };
-  const buttons = Object.fromEntries(['.close-scores', '#table-menu', '#close-table-menu', '#table-scores'].map(id => [id, {}]));
-  const events = [];
-  buttons['.close-scores'].focus = () => events.push('focus');
+  const ui = mountUI();
   const ctx = {
-    $: selector => buttons[selector] || (selector === '#table-score-panel' ? panel : undefined),
+    $: ui.find,
     floatingLayers: { closeOthers() {} },
     scoresOpen: false, menuOpen: false, scoreSource: null, lastTrickOpen: false,
-    updateUIDraft(patch) { if (patch.scoresOpen) events.push('commit'); },
-    scrollScorePanelToPlayer(node, id) {
-      assert.equal(events.at(-1), 'commit');
-      assert.equal(scrollScorePanelToPlayer(node, id), true);
-      events.push('scroll');
-    },
+    updateUIDraft(patch) { ui.renderUI({ ...model, ...patch }); },
   };
   runInNewContext(between('function toggleTableMenu()', 'function saveName('), ctx);
-  ctx.showPlayerDetails(playerId);
-  assert.deepEqual(events, ['commit', 'scroll', 'focus']);
+  const model = {
+    ...homeModel, ...roomModel(state, { scoresOpen:false }),
+    practice:true, actions:{showPlayerDetails:ctx.showPlayerDetails},
+  };
+  ui.renderUI(model);
+  const avatar = ui.find('.seat-details');
+  assert.equal(avatar.dataset.playerDetails, playerId);
+  ui.dispatch('click', avatar);
+  assert.equal(ui.document.activeElement, ui.find('.close-scores'));
+  assert.equal(avatar.getAttribute('aria-expanded'), 'true');
+  assert.equal(ui.find('#tab-ranking').getAttribute('aria-selected'), 'true');
+  assert.equal(ui.find('.score-row-focus').dataset.playerRow, playerId);
+  assert.equal(ui.find('.history-scroll'), undefined);
+
+  const panel = ui.find('#table-score-panel');
+  const targetTh = { dataset:{playerCol:playerId}, offsetLeft:410 };
+  const scroller = {
+    scrollLeft:0, scrollWidth:1000, clientWidth:300,
+    querySelectorAll: () => [targetTh],
+    querySelector: () => ({ offsetWidth:84 }),
+  };
+  const querySelector = panel.querySelector.bind(panel);
+  panel.querySelector = selector => selector === '.score-ledger .history-scroll' ? scroller : querySelector(selector);
+  panel.scrollTop = 470;
+  const rankingTab = ui.find('#tab-ranking'), historyTab = ui.find('#tab-history');
+  rankingTab.focus();
+  assert.equal(ui.dispatch('keydown', rankingTab, { key:'ArrowRight' }).defaultPrevented, true);
+  ui.renderUI({ ...model, scoresOpen:true, scoreSource:playerId });
+  assert.equal(ui.document.activeElement, historyTab);
+  assert.equal(historyTab.getAttribute('aria-selected'), 'true');
+  assert.equal(ui.find('#panel-ranking').getAttribute('hidden'), '');
+  for (const tag of ['th', 'td']) {
+    const column = ui.find('.history-scroll').find(tag === 'th' ? 'thead' : 'tbody').find('.ledger-focus');
+    assert.equal(column.localName, tag);
+    assert.equal(column.dataset.playerCol, playerId);
+  }
   assert.equal(scroller.scrollLeft, 318);
   assert.equal(panel.scrollTop, 0);
   panel.scrollTop = 340;
@@ -306,21 +344,34 @@ test('avatar click scrolls the committed ledger precisely and highlights both sc
   assert.equal(scroller.scrollLeft, 0);
 });
 
-test('authority updates preserve ledger scroll and focus for each score control', () => {
-  const { renderUI, find, document } = mountUI();
+test('authority updates preserve scroll and focus for the active score tab', () => {
+  const { renderUI, find, document, dispatch } = mountUI();
   const state = gameView([0, 0, 0], {phase:'play', trick:[], legal:[]});
   const model = {...homeModel, ...roomModel(state), practice:true, spectating:true};
   renderUI(model);
-  const panel = find('#table-score-panel'), ledger = find('.history-scroll');
-  for (const focus of [find('.close-scores'), ledger, find('.journal-details').find('summary'), find('#table-scores')]) {
-    focus.focus();
-    Object.assign(panel, {scrollTop:175});
-    Object.assign(ledger, {scrollLeft:320, scrollTop:85});
-    renderUI({...model, state:{...state, log:['牌桌已更新']}});
-    assert.equal(find('#table-score-panel'), panel);
-    assert.equal(find('.history-scroll'), ledger);
-    assert.deepEqual([panel.scrollTop, ledger.scrollLeft, ledger.scrollTop], [175, 320, 85]);
-    assert.equal(document.activeElement, focus);
+  const panel = find('#table-score-panel'), rankingTab = find('#tab-ranking'), historyTab = find('#tab-history');
+  for (const [tab, controlSelectors] of [
+    [rankingTab, ['.close-scores', '#tab-ranking', '.journal-details', '#table-scores']],
+    [historyTab, ['.close-scores', '#tab-history', '.history-scroll', '#table-scores']],
+  ]) {
+    dispatch('click', tab);
+    renderUI(model);
+    const ledger = find('.history-scroll');
+    assert.equal(Boolean(ledger), tab === historyTab);
+    for (const selector of controlSelectors) {
+      const control = find(selector);
+      const focus = selector === '.journal-details' ? control.find('summary') : control;
+      focus.focus();
+      panel.scrollTop = 175;
+      if (ledger) Object.assign(ledger, {scrollLeft:320, scrollTop:85});
+      renderUI({...model, state:{...state, log:['牌桌已更新']}});
+      assert.equal(find('#table-score-panel'), panel);
+      assert.equal(find('.history-scroll'), ledger);
+      assert.equal(panel.scrollTop, 175);
+      if (ledger) assert.deepEqual([ledger.scrollLeft, ledger.scrollTop], [320, 85]);
+      assert.equal(tab.getAttribute('aria-selected'), 'true');
+      assert.equal(document.activeElement, focus);
+    }
   }
 });
 
@@ -486,7 +537,7 @@ test('narrow game chat uses viewport bounds at every orientation, with a separat
   assert.match(compact.bottom, /--chat-keyboard-offset/);
 });
 
-test('chat return focuses the current bid page or the workbench when no bid is available', () => {
+test('chat return focuses an enabled bid choice or the workbench when no bid is available', () => {
   const document = { activeElement: null };
   const focusable = properties => ({
     ...properties,
@@ -520,8 +571,7 @@ test('global chat alerts on each actionable phase and closes before returning fo
   const state = gameView([0, 0, 0], { turn: 0, canBid: true, bids: [0], legal: ['card'] });
   const calls = [];
   const ctx = {
-    state, handCollapsed: true,
-    refreshHand() { calls.push('expand'); },
+    state,
     $: selector => ({
       '.hand .card.selected': { focus: () => calls.push('play') },
       '.bid-options .bid:not(:disabled):not([hidden])': { focus: () => calls.push('bid') },
@@ -547,7 +597,7 @@ test('global chat alerts on each actionable phase and closes before returning fo
     assert.match(social.turnAlert.attributes['aria-label'], new RegExp(action));
     social.turnAlert.onclick();
   }
-  assert.deepEqual(calls, ['expand', 'play', 'bid', 'trump']);
+  assert.deepEqual(calls, ['play', 'bid', 'trump']);
   for (const [view, me, options] of [
     [state, 'p1', {}], [state, 'p0', { spectating: true }], [state, 'p0', { connected: false }],
     [{ ...state, lifecycle: { paused: true } }, 'p0', {}],

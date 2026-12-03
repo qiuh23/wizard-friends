@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { createGame, addPlayer, viewFor } from '../src/game.js';
+import { applyPublicAction } from '../src/spectator-events.js';
+import { validateName } from '../src/player-names.js';
 import { mountUI, homeModel } from './ui-dom.js';
 import { buildSync } from 'esbuild';
 import { createElement } from 'react';
@@ -13,7 +16,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 mkdirSync('.local/component-tests', {recursive:true});
 const modulePath = new URL('../.local/component-tests/home-redesign.mjs', import.meta.url);
 writeFileSync(modulePath, buildSync({stdin:{contents:`export * from './src/ui/entry.tsx'; export * from './src/ui/chrome.tsx'; export * from './src/ui/rules-modal.tsx'; export * from './src/ui/table.tsx';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',packages:'external',write:false,jsx:'automatic'}).outputFiles[0].contents);
-const {HomeScreen, JoinRoomModal, RoomHeading, LobbyOperations, GameMenu, GameToolbar, LobbyNavigation, RoomConfirmation, ContinuationModal, LobbyStart, RulesModal, TableScreen, HandTools} = await import(modulePath.href);
+const {HomeScreen, JoinRoomModal, RoomHeading, LobbyOperations, GameMenu, GameToolbar, LobbyNavigation, RoomConfirmation, ContinuationModal, LobbyStart, RulesModal, TableScreen} = await import(modulePath.href);
 const model = overrides => ({domestic:false,busy:false,nickname:'星河',lobbyURL:'https://magical-athlete.qiuh23.workers.dev/lobby/',joinOpen:false,joinDraft:'C-ABCD2345',roomInput:'',returnRooms:[],practiceSaved:false,publicCode:'C-ABCD2345',lobbyPanel:'players',isHost:true,practice:false,spectating:false,state:{phase:'lobby',players:[{id:'p0',name:'星河',online:true},{id:'p1',name:'玩家二',online:true},{id:'p2',name:'玩家三',online:true}],options:{deckMode:'standard',predictionMode:'public',strict:false,foresight:false,short:false},trick:[]},...overrides});
 const render = (Component, value=model(),children) => renderToStaticMarkup(createElement(Component,{model:value},children));
 const ids = html => [...html.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -201,19 +204,22 @@ test('home return is direct and unavailable during a pending connection', () => 
 test('room code and room actions expose the same public vocabulary', () => {
  for(const practice of [false,true]) {
   const waiting=model({practice}), playing=model({practice,state:{...waiting.state,phase:'play'}});
-  for (const [Component,value] of [[RoomHeading,waiting],[GameToolbar,playing]]) {
+  for (const [Component,value] of [[RoomHeading,waiting],[GameMenu,playing]]) {
    const html=render(Component,value);
    assert.equal(/aria-label="复制房间码" title="复制房间码">C-ABCD2345/.test(html),!practice);
   }
   const menu=render(GameMenu,playing);
+  const toolbar=render(GameToolbar,playing);
   assert.doesNotMatch(menu,/房间 ABCD2345/);
+  assert.doesNotMatch(toolbar,/id="room-code-chip"|id="room-pause"|id="hand-sort"/);
+  assert.match(menu,/id="hand-sort"[^>]*>手牌排序/);
   assert.deepEqual(ids(menu).filter(id=>['invite','leave','room-dissolve'].includes(id)),practice?['leave','room-dissolve']:['invite','leave','room-dissolve']);
   assert.match(menu,/aria-label="退出房间" title="退出房间"/);
   assert.match(menu,/aria-label="玩法规则" title="玩法规则"/);
-  assert.match(menu,/<button type="button" id="close-table-menu" aria-label="关闭" title="关闭">×<\/button>/);
+  assert.match(menu,/<button type="button" id="close-table-menu"[^>]*aria-label="关闭菜单" title="关闭菜单"/);
   for(const [paused,label] of [[false,'暂停对局'],[true,'继续对局']]) {
    assert.match(render(LobbyOperations,{...waiting,state:{...waiting.state,lifecycle:{paused}}}),new RegExp(`id="room-pause"[^>]*aria-label="${label}" title="${label}"`));
-   assert.match(render(GameToolbar,{...playing,state:{...playing.state,lifecycle:{paused}}}),new RegExp(`id="room-pause"[^>]*aria-label="${label}" title="${label}".*?<span class="control-label">${label}</span>`));
+   assert.match(render(GameMenu,{...playing,state:{...playing.state,lifecycle:{paused}}}),new RegExp(`id="room-pause"[^>]*>${label}</button>`));
   }
  }
  assert.match(render(LobbyStart),/>开始游戏<\/button>/);
@@ -265,8 +271,8 @@ test('only the visible bottom action receives the turn marker across play, bid a
   assert.match(highlighted[0],phase==='play'?/hand-section/:/action-panel/);
   assert.doesNotMatch(render(TableScreen,{...value,state:{...value.state,lifecycle:{paused:true}}}),/data-your-turn/);
   if (phase==='play') {
-   assert.doesNotMatch(render(TableScreen,{...value,handCollapsed:true}),/data-your-turn/);
-   assert.match(render(HandTools,{...value,handCollapsed:true}),/id="hand-collapse"[^>]+data-your-turn="true"/);
+   assert.match(highlighted[0],/data-hand-peek="false"/);
+   assert.match(render(TableScreen,{...value,handExpanded:true}),/class="hand-section expanded [^"]*"[^>]+data-your-turn="true"/);
   }
  }
 });
@@ -295,9 +301,12 @@ function joinFixture(overrides={}) {
   floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},
   updateUIDraft:(patch, options)=>ui.updateUIDraft(patch, options),
   launch:host=>events.push(['launch',host]), leaveRoom:()=>events.push('cancel'),
-  restoreDialogFocus:selector=>ui.find(selector)?.focus(), ...overrides,
+  validateName, restoreDialogFocus:selector=>ui.find(selector)?.focus(), ...overrides,
  };
  runInNewContext(main.slice(main.indexOf('function changeNickname('),main.indexOf('function setRulesOpen(')),ctx);
+ if (overrides.useRealNameValidation) {
+  runInNewContext(main.slice(main.indexOf('function saveName('),main.indexOf('function updateSpectatorActivity(')),ctx);
+ }
  const refresh = () => ui.renderUI({...homeModel, nickname:ctx.nickname, joinOpen:ctx.joinOpen, busy:ctx.busy,
   joinDraft:ctx.joinDraft, roomInput:'C-ABCD2345',
   actions:{openJoin:()=>ctx.setJoinOpen(true), closeJoin:()=>ctx.setJoinOpen(false), submitJoin:ctx.submitJoin,
@@ -351,6 +360,65 @@ test('busy join cannot submit twice and overseas nickname validation preserves t
  assert.equal(missing.document.activeElement, name);
  missing.submit();
  assert.deepEqual(missing.events.filter(Array.isArray),[['launch',false]]);
+});
+
+test('overseas directory joining validates the nickname and carries the chosen room into the join dialog', () => {
+ const selected = 'C-BCDE3456';
+ for (const nickname of ['', '名字\u200B', '星河']) {
+  const f = joinFixture({nickname, useRealNameValidation:true});
+  runInNewContext(main.slice(main.indexOf('const directory = new RoomDirectory('),main.indexOf('const spectatorActivity =')), {
+   RoomDirectory: function ({onJoin}) { onJoin(selected); },
+   get busy() { return f.ctx.busy; },
+   get state() { return f.ctx.state; },
+   get joinDraft() { return f.ctx.joinDraft; },
+   get joinNeedsNickname() { return f.ctx.joinNeedsNickname; },
+   set joinNeedsNickname(value) { f.ctx.joinNeedsNickname = value; },
+   domestic:false, $:f.find, changeRoomCode:f.ctx.changeRoomCode, saveName:f.ctx.saveName,
+   setJoinOpen:f.ctx.setJoinOpen, updateUIDraft:f.ctx.updateUIDraft, launch:f.ctx.launch,
+  });
+  assert.equal(f.ctx.joinDraft, selected);
+  if (nickname === '星河') {
+   assert.deepEqual(f.events.filter(Array.isArray), [['launch',false]]);
+   assert.equal(f.ctx.joinOpen, false);
+   continue;
+  }
+  assert.equal(f.ctx.joinOpen, true);
+  assert.equal(f.find('#room-input').value, selected);
+  assert.equal(f.document.activeElement, f.find('#join-nickname'));
+  assert.match(f.ctx.status, nickname ? /不能包含换行或隐藏字符/ : /请先填写昵称/);
+  assert.equal(f.events.filter(Array.isArray).length, 0);
+  f.find('#join-nickname').value = '星河';
+  f.submit();
+  assert.deepEqual(f.events.filter(Array.isArray), [['launch',false]]);
+  assert.equal(f.ctx.joinDraft, selected);
+ }
+});
+
+test('the home practice action deals a five-round game with two bots in its first published state', () => {
+ const ui = mountUI(), published = [];
+ const ctx = {
+  domestic:false, nickname:'星河', automaticName:false, sessionStore:{},
+  saveName:()=>true, stopRoomTransport(){}, resetRoomEffects(){}, clearRoomSession(){}, notify(){},
+  uuidV4:(() => { let id = 0; return () => 'p' + id++; })(),
+  createGame, addPlayer, viewFor, applyPublicAction,
+  updateEventEffects(initial) { assert.equal(initial, true); assert.equal(ctx.state.phase, 'lobby'); },
+  broadcast() {
+   const state = viewFor(ctx.game, ctx.me);
+   published.push(state);
+   ui.renderUI({...homeModel, state, practice:ctx.practice, isHost:ctx.isHost, me:ctx.me});
+  },
+ };
+ runInNewContext(main.slice(main.indexOf('function startPractice('),main.indexOf('function launch(host,')),ctx);
+ ui.renderUI({...homeModel, actions:{startPractice:ctx.startPractice}});
+ ui.dispatch('click', ui.find('#practice'));
+ assert.equal(published.length, 1);
+ const [state] = published;
+ assert.match(state.phase, /^(bid|trump)$/);
+ assert.equal(state.round, 1);
+ assert.equal(state.maxRounds, 5);
+ assert.deepEqual(state.players.map(player => !!player.bot), [false,true,true]);
+ assert.equal(ui.find('.page').getAttribute('data-screen-node'), 'game');
+ assert.equal(ui.find('#rules-form'), undefined);
 });
 
 test('online summary reflects room count and retains current presence status', () => {

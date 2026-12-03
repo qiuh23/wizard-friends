@@ -81,7 +81,7 @@ export function mountUI() {
       dispatch('close', this);
     }
     find(selector) {
-      const attribute = selector.match(/^\[([^=\]]+)="([^"]+)"\]$/);
+      const attribute = selector.match(/^\[([^=\]]+)="([^"]*)"\]$/);
       const matches = node => attribute ? node.getAttribute?.(attribute[1]) === attribute[2]
         : selector.startsWith('#') ? node.id === selector.slice(1)
         : selector === '[data-modal-initial]:not(:disabled)' ? node.getAttribute?.('data-modal-initial') != null && !node.disabled
@@ -96,7 +96,10 @@ export function mountUI() {
       }
       return null;
     }
-    get dataset() { return { card: this.getAttribute('data-card') ?? undefined }; }
+    get dataset() {
+      return Object.fromEntries([...this.attributes].filter(([name]) => name.startsWith('data-'))
+        .map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+    }
   }
   document = new Element('#document');
   document.nodeType = 9;
@@ -141,7 +144,7 @@ export function mountUI() {
 
 export const homeModel = {
   state: null, domestic: false, nickname: '星河', busy: false, joinOpen: false,
-  returnRooms: [], practiceSaved: false, lobbyURL: '/lobby/', lobbyPanel: 'rules',
+  returnRooms: [], practiceSaved: false, lobbyURL: '/lobby/', lobbyPanel: 'players', quickPlay: false,
   publicCode: '', preferredBotDifficulty: 'smart', handSort: 'suit', roomEpoch: 1,
   cardTiming: () => ({ enterMs: 1000, collectMs: null }),
 };

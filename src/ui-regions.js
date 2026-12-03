@@ -27,19 +27,6 @@ export function updateHandSelection(root, { id, card, label, faceHTML, reason, p
     const text = node.getAttribute('aria-label').replace(/，已选中$/, '');
     node.setAttribute('aria-label', text + (selected ? '，已选中' : ''));
   }
-  const preview = root.querySelector('.selected-preview');
-  if (preview) {
-    const key = JSON.stringify([id, reason]);
-    if (preview.dataset.selection !== key) {
-      preview.dataset.selection = key;
-      preview.innerHTML = card ? faceHTML(card) : '';
-      if (card) {
-        const text = document.createElement('span'); text.textContent = `已选 ${label}`; preview.append(text);
-        if (reason) { const hint = document.createElement('small'); hint.textContent = reason; preview.append(hint); }
-      }
-    }
-    preview.hidden = !card;
-  }
   const hover = root.querySelector('.hover-preview');
   if (hover) hover.hidden = true;
   // The preview is deliberately hidden in expanded/short/fine-pointer layouts.

@@ -518,3 +518,13 @@ test('physical cards consume current snapshot geometry without accessing the pla
   TableScene.prototype.alignCardSeats.call(scene);
   assert.equal(domReads, 2, 'a stale snapshot falls back to the live canvas and played DOM');
 });
+
+test('390 × 844 uses the one-line header and releases the full hand reserve while peeking', () => {
+  const screen = {width:390, height:844, phase:'play', headerBottom:44};
+  const raised = computeTableZones({...screen, handRect:tableRect(10, 676, 380, 792)});
+  const peek = computeTableZones({...screen, handPeeking:true, handRect:tableRect(88, 808, 338, 844)});
+  assert.equal(peek.headerRect.bottom, 44);
+  assert.equal(peek.handRect.height, 36);
+  assert.ok(peek.stageRect.bottom - raised.stageRect.bottom > 80);
+  assert.ok(peek.stageRect.bottom < peek.handRect.top);
+});

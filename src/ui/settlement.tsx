@@ -24,10 +24,10 @@ export function Settlement({ model }: { model: RoomModel }) {
     const wait = state.lifecycle?.paused ? '已暂停' : !roundEnd ? '下一墩'
       : state.lifecycle?.closeAfterRound ? '等待玩家确认结果'
       : state.players.some(p => !p.online) ? '等待重连' : '下轮自动发牌';
-    const label = roundEnd ? `第 ${state.round} 轮结算${own ? `，预测 ${own.bid}，实赢 ${own.won}，得分 ${signed(own.delta)}，累计 ${own.total}` : ''}` : `${lastWinner} 赢得本墩`;
+    const label = roundEnd ? `第 ${state.round} 轮结算${own ? `，实赢 ${own.won}，预测 ${own.bid}，得分 ${signed(own.delta)}，累计 ${own.total}` : ''}` : `${lastWinner} 赢得本墩`;
     return <div className={`table-result${roundEnd && own ? own.bid === own.won ? ' result-hit' : ' result-miss' : ''}`} role="status" aria-label={label} data-has-deltas={roundEnd && finalRound?.result?.length ? 'true' : undefined}>
       <div className="table-result-headline">
-        {roundEnd ? own && <><span className="result-icon"><Icon name={own.bid === own.won ? 'check' : 'miss'} />{own.bid === own.won ? '命中' : '未中'}</span><strong>{signed(own.delta)}</strong></> : <span className="result-icon"><Icon name="trophy" />{lastWinner} · 赢墩</span>}
+        {roundEnd ? own && <><span className="result-icon"><Icon name={own.bid === own.won ? 'check' : 'miss'} />{own.bid === own.won ? '命中' : '未中'}</span><strong>{signed(own.delta)}</strong></> : <span className="result-icon"><Icon name="trophy" /><span className="trick-winner-name" title={lastWinner}>{lastWinner}</span> 赢墩</span>}
         <small id={roundEnd ? undefined : 'trick-review-timer'} role={roundEnd ? undefined : 'timer'}>{wait}</small>
       </div>
       {roundEnd && !!finalRound?.result?.length && <div className="round-delta-chips" aria-label="全桌本轮得分">
@@ -60,12 +60,12 @@ export function Settlement({ model }: { model: RoomModel }) {
   return <section className={`action-panel settlement-panel${finished ? '' : ' round-settlement'}`} data-board-peek={boardPeek ? 'true' : undefined} aria-label={finished ? '整局结果' : '本轮结果确认'}>
     {finished && <section className="final-results" hidden={boardPeek} tabIndex={0} aria-label="最终分数播报，可滚动" aria-live="polite"><h4>最终分数 · 共 {state.round} 轮</h4><table>
       <colgroup><col className="final-col-rank" /><col className="final-col-player" /><col className="final-col-bid" /><col className="final-col-delta" /><col className="final-col-total" /></colgroup>
-      <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col" aria-label="末轮预测 / 实赢">预测 / 实赢</th><th scope="col">末轮得分</th><th scope="col">总分</th></tr></thead>
+      <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col" aria-label="末轮实赢 / 预测">赢 / 估</th><th scope="col">末轮得分</th><th scope="col">总分</th></tr></thead>
       <tbody>{ranking.map(({ player: p, rank }) => {
         const result = finalRound?.result.find(r => r.id === p.id);
         return <tr key={p.id} className={`final-score-row${p.id === me ? ' settlement-self' : ''}${rank === 1 ? ' final-row-first' : ''}`} data-player={p.id}>
           <td className={rank === 1 ? 'final-rank final-rank-first' : 'final-rank'}>{rank}</td><th scope="row" className="final-player">{p.name}{p.id === me ? ' · 你' : ''}</th>
-          <td className="final-bid-won">{result ? `${result.bid} / ${result.won}` : '—'}</td><td className={`final-delta${result ? result.delta >= 0 ? ' positive' : ' negative' : ''}`}>{result ? signed(result.delta) : '—'}</td><td className="final-total">{p.score}</td>
+          <td className="final-bid-won">{result ? `${result.won}/${result.bid}` : '—'}</td><td className={`final-delta${result ? result.delta >= 0 ? ' positive' : ' negative' : ''}`}>{result ? signed(result.delta) : '—'}</td><td className="final-total">{p.score}</td>
         </tr>;
       })}</tbody>
     </table></section>}

@@ -42,7 +42,7 @@ export function icon(name) {
 
 export function setIconButton(button, name, label, accessibleName = label) {
   button.classList.add('table-icon-button');
-  const content = `${icon(name)}<span class="control-label">${label}</span>`;
+  const content = `${icon(name)}${label ? `<span class="control-label">${label}</span>` : ''}`;
   if (button.innerHTML !== content) button.innerHTML = content;
   button.setAttribute('aria-label', accessibleName);
   button.title = accessibleName;

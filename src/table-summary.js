@@ -1,3 +1,5 @@
+import { predictionState } from './hand-model.js';
+import { shortSeatName } from './table-layout.js';
 import { winner, SUIT_NAMES } from './game.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,12 +64,25 @@ export function winnerReason(trick, trump, deckMode = 'standard') {
   const suit = SUIT_NAMES[winning.suit].split(' · ')[0];
   return winning.suit === trump ? `本墩没有巫师，最大的${suit}色主牌 ${winning.rank} 获胜。` : `本墩没有巫师或主牌，首攻${suit}色中最大的 ${winning.rank} 获胜。`;
 }
-export function scoreHistoryHTML(state, me) {
+/** @param {import('./ui/types').GameView} state */
+export function scoreHistoryRows(state) {
   const rows = state.history.map(h => ({ ...h, settled: true }));
-  if (state.round && !rows.some(h => h.round === state.round)) rows.push({ round: state.round, settled: false, result: state.players.map(p => ({ id: p.id, bid: p.bid, won: p.won, total: p.score, bidSubmitted: p.bidSubmitted })) });
-  return `<section class="score-ledger" aria-labelledby="ledger-title"><h3 id="ledger-title">逐轮计分表</h3><p class="ledger-hint">每轮预测 / 实赢以墩计；得分按预测偏差计算。横向滑动查看所有玩家。</p><div class="history-scroll" tabindex="0" aria-label="逐轮计分表，可横向滚动"><table><caption class="sr-only">每轮每人的预测墩数、实际赢墩、轮次得分和累计分</caption><thead><tr><th scope="col">轮次</th>${state.players.map(p => `<th scope="col" class="${p.id === me ? 'ledger-self' : ''}">${escape(p.name)}${p.id === me ? ' · 你' : ''}</th>`).join('')}</tr></thead><tbody>${rows.map(h => `<tr class="${h.settled ? '' : 'in-progress'}"><th scope="row">第 ${h.round} 轮${h.settled ? '' : '<small>进行中</small>'}</th>${state.players.map(p => {
-    const r = h.result.find(row => row.id === p.id);
-    if (!r) return '<td>—</td>';
-    return `<td class="${p.id === me ? 'ledger-self' : ''}"><div class="ledger-cell"><span>预测 <b>${r.bid ?? (r.bidSubmitted ? '未公开' : '—')}</b></span><span>实赢 <b>${r.won}</b></span><span>得分 <b class="${h.settled ? r.delta >= 0 ? 'positive' : 'negative' : ''}">${h.settled ? signed(r.delta) : '待结算'}</b></span><span>累计 <b>${r.total}</b></span></div></td>`;
-  }).join('')}</tr>`).join('') || `<tr><td colspan="${state.players.length + 1}">开始游戏后记录每轮成绩</td></tr>`}</tbody></table></div></section>`;
+  if (state.round && !rows.some(h => h.round === state.round)) rows.push({ round: state.round, settled: false, result: state.players.map(p => ({ id: p.id, bid: p.bid, won: p.won, total: p.score, bidSubmitted: p.bidSubmitted, delta: 0 })) });
+  return rows;
+}
+export function scoreHistoryHTML(state, me, focusId) {
+  const columnClass = id => [id === me && 'ledger-self', id === focusId && 'ledger-focus'].filter(Boolean).join(' ');
+  const headings = state.players.map((p, i) => `<th scope="col" class="${columnClass(p.id)}" data-player-col="${escape(p.id)}" title="${escape(p.name)}">${escape(shortSeatName(p.name, i, p.id === me, false))}</th>`);
+  const rows = scoreHistoryRows(state).map(h => {
+    const cells = state.players.map(p => {
+      const r = h.result.find(row => row.id === p.id);
+      if (!r) return '<td>—</td>';
+      const target = predictionState(r);
+      const mark = target === 'matched' ? '✓' : target === 'over' ? '✕' : '';
+      const delta = h.settled ? signed(r.delta) : '…';
+      return `<td class="${columnClass(p.id)}" data-player-col="${escape(p.id)}" title="累计 ${r.total} 分" aria-label="实赢 ${r.won}，预测 ${r.bid ?? '未公开'}，得分 ${delta}，累计 ${r.total}"><div class="ledger-cell"><span class="prediction" data-target-state="${target}">${r.won}/${r.bid ?? '—'}<i aria-hidden="true">${mark}</i></span><b>${delta}</b></div></td>`;
+    });
+    return `<tr><th scope="row">R${h.round}</th>${cells.join('')}</tr>`;
+  });
+  return `<section class="score-ledger"><p class="ledger-hint">上行实赢/预测，下行本轮得分。</p><div class="history-scroll" role="region" tabindex="0" aria-label="逐轮明细，可横向滚动"><table><thead><tr><th scope="col">轮次</th>${headings.join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }

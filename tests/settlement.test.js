@@ -21,7 +21,7 @@ test('trick results stay on the felt for the shared review with no manual next b
 test('round results use a labelled outcome and signed score; the ledger owns details', () => {
   const html=settlementHTML(game('roundEnd'),{me:'a',isHost:true});
   assert.match(html,/命中<\/span><strong>\+20/);
-  assert.match(html,/预测 0，实赢 0，得分 \+20，累计 20/);
+  assert.match(html,/实赢 0，预测 0，得分 \+20，累计 20/);
   assert.match(html,/下轮自动发牌/);
   assert.doesNotMatch(html,/id="next"|settlement-panel|settlement-details|settlement-actions|20 \+ 10/);
   assert.match(settlementHTML(game('roundEnd'),{me:'c'}),/未中<\/span><strong>-10/);
@@ -67,7 +67,9 @@ test('finished results show final ranking and last-round scores outside folded d
   const final = html.slice(html.indexOf('class="final-results"'), html.indexOf('<div class="settlement-summary">'));
   assert.match(final, /最终分数 · 共 2 轮/);
   assert.match(final, /青山&lt;长名&gt; · 你/);
-  assert.match(final, /class="final-bid-won">0 \/ 0/);
+  assert.match(final, /class="final-bid-won">0\/0/);
+  assert.match(final, /aria-label="末轮实赢 \/ 预测">赢 \/ 估/);
+  assert.match(final, /class="final-bid-won">0\/1/);
   assert.match(final, /class="final-delta">\+20/);
   assert.match(final, /class="final-total">30/);
   assert.deepEqual([...final.matchAll(/class="final-rank">(\d+)/g)].map(match => Number(match[1])), [1,1,3]);
@@ -98,7 +100,7 @@ test('a completed quick match announces actual fifth-round results and final tot
   assert.match(final, /最终分数 · 共 5 轮/);
   for (const result of g.history.at(-1).result) {
     const row = final.split(`data-player="${result.id}">`)[1].split('</tr>')[0];
-    assert.ok(row.includes(`class="final-bid-won">${result.bid} / ${result.won}`));
+    assert.ok(row.includes(`class="final-bid-won">${result.won}/${result.bid}`));
     assert.ok(row.includes(`class="final-delta">${result.delta >= 0 ? '+' : ''}${result.delta}`));
     assert.ok(row.includes(`class="final-total">${result.total}`));
   }

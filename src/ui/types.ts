@@ -52,7 +52,7 @@ export interface UIActions {
   configureRules<K extends keyof RuleOptions>(key: K, value: RuleOptions[K]): void;
   startGame(): void;
   changeBotDifficulty(value: string): void;
-  addBot(showPlayers: boolean): void;
+  addBot(fill: boolean): void;
   removePlayer(id: string): void;
   invite(trigger: HTMLElement): void;
   copyRoomCode(trigger: HTMLElement): void;
@@ -83,9 +83,10 @@ export interface UIActions {
   selectHandCard(id: string): void;
   submitPlay(id: string): void;
   inspectHandCard(id: string | null): void;
+  handTransitionEnd(): void;
   scrollHand(hand: HTMLDivElement): void;
   toggleHandExpanded(): void;
-  toggleHandCollapsed(): void;
+  setHandPeekOpen(open: boolean): void;
   toggleHandSort(): void;
   toggleForesightSort(): void;
   toggleSettlementPeek(): void;
@@ -97,7 +98,7 @@ export interface UIModel {
   nickname: string; busy: boolean; joinOpen: boolean; joinNeedsNickname: boolean; joinDraft: string | null; roomInput: string;
   returnRooms: {room: string; role: string}[]; practiceSaved: boolean;
   lobbyPanel: LobbyPanel; preferredBotDifficulty: string; status: string;
-  selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handCollapsed: boolean;
+  selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handPeekOpen: boolean;
   pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
