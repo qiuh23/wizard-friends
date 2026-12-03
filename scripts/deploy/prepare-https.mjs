@@ -5,7 +5,7 @@ import { renderAcmeSite, renderSite, siteConfig } from './site-config.mjs';
 
 const output = process.argv[2];
 if (!output) throw Error('Usage: node scripts/deploy/prepare-https.mjs <new local output directory>');
-const config = siteConfig({ origin: process.env.PUBLIC_ORIGIN || 'https://wizard.magical-athlete-online.cn', port: process.env.PORT || '3002', legacyOrigin: process.env.LEGACY_PUBLIC_ORIGIN || 'http://115.29.188.62:8081' });
+const config = siteConfig({ origin: process.env.PUBLIC_ORIGIN || 'https://wizard.magical-athlete-online.cn', port: process.env.PORT || '3002', legacyOrigin: process.env.LEGACY_PUBLIC_ORIGIN || '' });
 if (!config.tls) throw Error('Preparation requires HTTPS.');
 const directory = resolve(output);
 // Refuse to overwrite an existing review bundle.

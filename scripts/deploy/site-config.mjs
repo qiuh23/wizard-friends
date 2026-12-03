@@ -85,7 +85,7 @@ ${proxy(config.port)}
 }
 export function renderAcmeSite(config) {
   if (!config.tls) throw Error('ACME bootstrap requires HTTPS target.');
-  return `# Temporary companion to the existing Wizard 8081 site; no game redirects.
+  return `# Temporary Wizard HTTP-01 site for initial certificate issuance.
 server {
     listen 80;
     server_name ${config.hostname};

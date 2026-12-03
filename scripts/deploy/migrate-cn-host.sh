@@ -6,7 +6,7 @@ set -euo pipefail
 SOURCE=$(cd -- "$(dirname -- "$0")" && pwd)
 export PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-https://wizard.magical-athlete-online.cn}
 export PORT=${PORT:-3002}
-export LEGACY_PUBLIC_ORIGIN=${LEGACY_PUBLIC_ORIGIN:-http://115.29.188.62:8081}
+export LEGACY_PUBLIC_ORIGIN=${LEGACY_PUBLIC_ORIGIN:-}
 # bootstrap validates exact-host TLS, backs up Wizard config and online SQLite,
 # checks existing ports/data paths, patches the env, updates fixed
 # tools, stops this game's audit jobs and validates its own Nginx replacement.
