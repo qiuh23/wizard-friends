@@ -1,5 +1,5 @@
 import { desktopFan, shouldUseDesktopFan } from './hand-model.js';
-import { lerp, tableLayoutProfile } from './table-layout.js';
+import { tableLayoutProfile } from './table-layout.js';
 
 export function captureHand(hand) {
   if (!hand) return null;
@@ -117,7 +117,7 @@ export class HandMotion {
       const pose=fan.poses[i];
       set(node,'--fan-x',`${pose.x}px`);set(node,'--fan-y',`${pose.y}px`);
       set(node,'--hand-angle',`${pose.angle}deg`);set(node,'--hand-push',`${pose.push}px`);
-      const lift = pose.lift || (node.classList.contains('playable') ? lerp(-6, -4, fanLandscape) : 0);
+      const lift = pose.lift || (node.classList.contains('playable') ? -8 : 0);
       set(node,'--hand-lift',`${lift}px`);if(node.style.zIndex!==String(pose.z))node.style.zIndex=String(pose.z);
       node.classList.toggle('hovered',node.dataset.card===this.hovered);
     });

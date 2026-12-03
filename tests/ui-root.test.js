@@ -29,8 +29,8 @@ test('draft patches preserve the snapshot and skip subscribers when values are i
   unsubscribe();
 });
 
-test('closed scores retain their nodes and skip computing history until reopened', () => {
-  const { renderUI, find } = mountUI();
+test('the score panel is retained and only computes history when the details tab is active', () => {
+  const { renderUI, find, dispatch } = mountUI();
   const state = {
     phase: 'play', round: 1, completedTricks: 0, options: DEFAULT_OPTIONS, trick: [], legal: [], log: [],
     players: [{ id: 'p0', name: '星河', online: true, bid: 0, won: 0, score: 0 }],
@@ -38,7 +38,9 @@ test('closed scores retain their nodes and skip computing history until reopened
   };
   const model = { ...homeModel, state, spectating: true, scoresOpen: false };
   renderUI(model);
-  const panel = find('#table-score-panel'), scroll = find('.history-scroll');
+  const panel = find('#table-score-panel');
+  assert.equal(panel.getAttribute('hidden'), '');
+  assert.equal(find('.history-scroll'), undefined);
   let reads = 0;
   const history = [];
   history.map = function(...args) { reads++; return Array.prototype.map.apply(this, args); };
@@ -46,10 +48,49 @@ test('closed scores retain their nodes and skip computing history until reopened
   renderUI({ ...model, state: next, hoveredCard: 'other' });
   assert.equal(reads, 0);
   assert.equal(find('#table-score-panel'), panel);
-  assert.equal(find('.history-scroll'), scroll);
-  renderUI({ ...model, state: next, scoresOpen: true });
+  assert.equal(find('.history-scroll'), undefined);
+  const open = { ...model, state: next, scoresOpen: true };
+  renderUI(open);
+  assert.equal(reads, 0);
+  assert.equal(find('#tab-ranking').getAttribute('aria-selected'), 'true');
+  assert.equal(find('#panel-ranking').getAttribute('hidden'), null);
+  assert.equal(find('#panel-history').getAttribute('hidden'), '');
+  assert.equal(find('.history-scroll'), undefined);
+  dispatch('click', find('#tab-history'));
+  renderUI(open);
   assert.ok(reads > 0);
-  assert.equal(find('.history-scroll'), scroll);
+  assert.equal(find('#tab-history').getAttribute('aria-selected'), 'true');
+  assert.equal(find('#panel-history').getAttribute('hidden'), null);
+  assert.ok(find('.history-scroll'));
+  renderUI({ ...open, scoresOpen:false });
+  const readsAfterClosing = reads;
+  assert.equal(find('#table-score-panel'), panel);
+  assert.equal(find('.history-scroll'), undefined);
+  renderUI(open);
+  assert.equal(find('#tab-ranking').getAttribute('aria-selected'), 'true');
+  assert.equal(reads, readsAfterClosing);
+});
+
+test('quick play defaults off and preserves only an explicitly enabled preference', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const source = main.slice(main.indexOf('let quickPlay ='), main.indexOf('let pendingBid')) +
+    main.slice(main.indexOf('function toggleQuickPlay('), main.indexOf('const observedLayoutNodes'));
+  for (const stored of [null, 'false', 'true']) {
+    const ui = mountUI(), preference = new Map([['wizard-quick-play', stored]]);
+    const context = {
+      localStore:{ getItem:key => preference.get(key), setItem:(key, value) => preference.set(key, value) },
+      document:{body:{dataset:{}}}, updateUIDraft:patch => ui.updateUIDraft(patch, {sync:true}),
+    };
+    const quickPlay = runInNewContext(source + '\nquickPlay', context);
+    assert.equal(quickPlay, stored === 'true');
+    ui.renderUI({...homeModel, quickPlay, actions:{toggleQuickPlay:context.toggleQuickPlay}});
+    const toggle = ui.find('#quick-play');
+    assert.equal(toggle.getAttribute('aria-pressed'), String(quickPlay));
+    ui.dispatch('click', toggle);
+    assert.equal(preference.get('wizard-quick-play'), String(!quickPlay));
+    assert.equal(context.document.body.dataset.quickPlay, String(!quickPlay));
+    assert.equal(toggle.getAttribute('aria-pressed'), String(!quickPlay));
+  }
 });
 
 test('opponent plays leave the local hand measurements alone and own plays capture their origin', () => {
@@ -69,7 +110,7 @@ test('opponent plays leave the local hand measurements alone and own plays captu
     lastTrickRound: 1, joinOpen: false, joinNeedsNickname: false, settlementBoardPeek: false, hoveredCard: null,
     pendingBid: null, pendingTrump: null, pendingPlay: null, selectedCard: null, selectionAuto: false,
     isHost: false, spectating: false, selectionContext: 'same', returnRooms: [],
-    handExpanded: false, handCollapsed: false, handSort: 'suit', sortCards, handPlayOrigins, handMotion,
+    handExpanded: false, handPeekOpen: false, handSort: 'suit', sortCards, handPlayOrigins, handMotion,
     document: { body: { dataset: {} }, documentElement: { clientWidth: 1000 } }, window: { innerHeight: 700 },
     innerWidth: 1000, innerHeight: 700, qualityHint: { refresh() {} },
     $: selector => ({ '.table': table, '.hand': hand })[selector],
@@ -126,9 +167,36 @@ test('rapid host edits survive earlier state snapshots and start uses the latest
   assert.equal(context.pendingRuleSync.length, 0);
 });
 
+test('a host starts on the players tab and a new room resets the tab selection', () => {
+  const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const init = source.slice(source.indexOf('let lobbyPanelRoom'), source.indexOf('const pendingRuleSync'));
+  const reset = source.slice(source.indexOf("  if (state.phase === 'lobby' && lobbyPanelRoom"), source.indexOf('  renderUI(uiModel());\n  syncPresentation();'));
+  const ui = mountUI();
+  const model = { ...homeModel, isHost:true, me:'p0', state:{
+    phase:'lobby', players:[{ id:'p0', name:'星河', online:true }], options:DEFAULT_OPTIONS,
+  } };
+  const context = {
+    state:model.state, backendId:() => 'cloudflare', room:'ABCD2345', me:'p0',
+    render: lobbyPanel => ui.renderUI({ ...model, lobbyPanel, actions:{selectLobbyPanel:context.selectPanel} }),
+  };
+  runInNewContext(init + '\nthis.renderLobby = () => {' + reset +
+    'render(lobbyPanel); }; this.selectPanel = panel => { lobbyPanel = panel; renderLobby(); };', context);
+  context.renderLobby();
+  assert.equal(ui.find('#room-players-tab').getAttribute('aria-selected'), 'true');
+  assert.equal(ui.find('#room-rules-panel').getAttribute('hidden'), '');
+  ui.dispatch('click', ui.find('#room-rules-tab'));
+  context.renderLobby();
+  assert.equal(ui.find('#room-rules-tab').getAttribute('aria-selected'), 'true');
+  assert.equal(ui.find('.advanced-variants').getAttribute('open'), null);
+  context.room = 'BCDE3456';
+  context.renderLobby();
+  assert.equal(ui.find('#room-players-tab').getAttribute('aria-selected'), 'true');
+  assert.equal(ui.find('#room-rules-panel').getAttribute('hidden'), '');
+});
+
 test('React preserves page identity within a screen and replaces it at screen transitions', () => {
   assert.doesNotMatch(readFileSync(new URL('../src/ui/root.tsx', import.meta.url), 'utf8'), /renderEpoch/);
-  const { renderUI, find, document } = mountUI();
+  const { renderUI, find, document, dispatch } = mountUI();
   renderUI(homeModel);
   const home = find('.page'), nickname = find('#nickname'), homeHost = find('#scene-host');
   const canvas = homeHost.appendChild(document.createElement('canvas'));
@@ -142,7 +210,7 @@ test('React preserves page identity within a screen and replaces it at screen tr
   assert.equal(document.activeElement, nickname);
 
   const lobbyState = { phase: 'lobby', players: [{id:'p0', name:'青山', online:true}], options: DEFAULT_OPTIONS };
-  const lobby = { ...homeModel, state: lobbyState, practice: true, isHost: true, me: 'p0' };
+  const lobby = { ...homeModel, state: lobbyState, practice: true, isHost: true, me: 'p0', lobbyPanel:'rules' };
   renderUI(lobby);
   const lobbyPage = find('.page');
   assert.notEqual(lobbyPage, home);
@@ -164,6 +232,8 @@ test('React preserves page identity within a screen and replaces it at screen tr
     trick: [{player:1, card:{id:'r7', kind:'number', suit:'red', rank:7}}],
   };
   const game = { ...lobby, state, scoresOpen: true, spectating: true };
+  renderUI(game);
+  dispatch('click', find('#tab-history'));
   renderUI(game);
   const tablePage = find('.page'), tableHost = find('#scene-host'), ledger = find('.history-scroll');
   const ledgerClose = find('.close-scores'), playedLinks = find('.played-links');

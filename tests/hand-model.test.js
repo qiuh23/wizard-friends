@@ -20,13 +20,13 @@ test('target status distinguishes overbids, deficits and exact predictions withi
   assert.deepEqual(targetStatus({ bid: undefined, won: 0 }), { text: '等待预估', value: '—', state: 'unknown' });
   assert.equal(visibleTargetState({ phase: 'play' }, { bid: 0, won: 0 }), 'matched');
   assert.equal(visibleTargetState({ phase: 'trickEnd' }, { bid: 0, won: 1 }), 'over');
-  assert.equal(visibleTargetState({ phase: 'roundEnd' }, { bid: 1, won: 1 }), 'success');
-  assert.equal(visibleTargetState({ phase: 'finished' }, { bid: 1, won: 0 }), 'pending');
+  assert.equal(visibleTargetState({ phase: 'roundEnd' }, { bid: 1, won: 1 }), 'matched');
+  assert.equal(visibleTargetState({ phase: 'finished' }, { bid: 1, won: 0 }), 'under');
   for (const phase of ['bid', 'trump']) {
-    assert.equal(visibleTargetState({ phase }, { bid: 0, won: 0 }), 'unknown');
+    assert.equal(visibleTargetState({ phase }, { bid: 0, won: 0 }), 'pending');
   }
   for (const bid of [null, undefined]) {
-    assert.equal(visibleTargetState({ phase: 'play' }, { bid, won: 3, bidSubmitted: true }), 'unknown');
+    assert.equal(visibleTargetState({ phase: 'play' }, { bid, won: 3, bidSubmitted: true }), 'pending');
   }
 });
 test('drag threshold rejects swipes and sorting does not mutate authoritative hand', () => {
@@ -177,10 +177,10 @@ test('HandMotion remeasures the mounted hand, lifts only playable faces and main
   motion.attach(hand,null,null);
   assert.ok(hand.classList.contains('desktop-fan'));
   assert.equal(nodes[0].style.getPropertyValue('--hand-lift'),'0px');
-  assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-6px');
+  assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-8px');
   window.innerHeight = 390;
   document.body.dataset.tableLayout = 'strip'; resize();
-  assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-4px');
+  assert.equal(nodes[1].style.getPropertyValue('--hand-lift'),'-8px');
   hand.clientWidth = 220; resize();
   assert.equal(hand.classList.contains('desktop-fan'),false);
   assert.equal(hand.dataset.scrollBefore,'false'); assert.equal(hand.dataset.scrollAfter,'true');

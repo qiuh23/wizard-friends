@@ -1,14 +1,12 @@
 import { closeModal, ModalFrame } from './modal';
-import { ruleSummary } from '../rule-ui.js';
-import { winnerReason } from '../table-summary.js';
+import { parseLastTrick } from '../last-trick.js';
 import { Icon, IconButton, RoomCodeChip } from './primitives';
 import type { UIModel, RoomModel, UIActions } from './types';
 
-function RoomOperations({model, toolbar = false}: {model: RoomModel; toolbar?: boolean}) {
+function RoomOperations({model}: {model: RoomModel}) {
   const {state, isHost, spectating, actions} = model;
   const pauseIcon = state.lifecycle?.paused ? 'play' : 'pause';
   const pauseLabel = state.lifecycle?.paused ? '继续对局' : '暂停对局';
-  if (toolbar) return isHost && !spectating ? <IconButton id="room-pause" onClick={actions?.togglePause} name={pauseIcon} label={pauseLabel}>{pauseLabel}</IconButton> : null;
   return <nav className="room-operations" aria-label="房间操作">
     {state.phase === 'lobby' && isHost && !spectating && <button type="button" id="room-pause" onClick={actions?.togglePause} className="visual-icon-button" aria-label={pauseLabel} title={pauseLabel}><Icon name={pauseIcon}/></button>}
     {state.phase !== 'lobby' && !model.practice && <button type="button" id="invite" onClick={event => actions?.invite(event.currentTarget)} aria-label="邀请朋友" title="邀请朋友"><Icon name="invite"/>邀请朋友</button>}
@@ -46,24 +44,28 @@ export function QuickSettings({model}: {model: UIModel}) {
 }
 export function GameToolbar({model}: {model: RoomModel}) {
   return <nav className="game-toolbar" aria-label="对局工具">
-    {(!model.practice || model.continuationMinimized) && <div className="game-room-controls">
-      {!model.practice && <RoomCodeChip code={model.publicCode} onCopy={model.actions?.copyRoomCode}/>}
-      <ContinuationResume model={model}/>
-    </div>}
-    <span className="control-host" data-chat-host=""/><RoomOperations model={model} toolbar/>
-    <IconButton id="table-scores" onClick={model.actions?.toggleScores} name="scores" label="计分表与玩家信息" aria-controls="table-score-panel" aria-expanded={model.scoresOpen}>记分</IconButton>
-    <IconButton id="table-menu" onClick={model.actions?.toggleTableMenu} name="menu" label="菜单与设置" aria-controls="table-menu-panel" aria-expanded={model.menuOpen}>菜单</IconButton>
+    {parseLastTrick(model.state, model.me) && <IconButton id="last-trick-toggle" onClick={model.actions?.toggleLastTrick}
+      name="history" label="回看上一墩" aria-expanded={model.lastTrickOpen} aria-controls="last-trick-panel" />}
+    <IconButton id="table-scores" onClick={model.actions?.toggleScores} name="scores" label="记分簿" aria-controls="table-score-panel" aria-expanded={model.scoresOpen}/>
+    {!model.domestic && <span className="control-host" data-chat-host=""/>}
+    <IconButton id="table-menu" onClick={model.actions?.toggleTableMenu} name="menu" label="菜单与设置" aria-controls="table-menu-panel" aria-expanded={model.menuOpen}/>
+    <ContinuationResume model={model}/>
   </nav>;
 }
 export function GameMenu({model}: {model: RoomModel}) {
-  const reason = winnerReason(model.state.trick, model.state.trump, model.state.options.deckMode);
   return <section id="table-menu-panel" className="table-menu-panel" aria-label="菜单与设置" hidden={!model.menuOpen}>
-    <button type="button" id="close-table-menu" onClick={model.actions?.closeTableMenu} aria-label="关闭" title="关闭">×</button>
-    {model.practice && <p>离线练习</p>}
-    <p className="menu-result-info">预测命中：20 + 10 × 实赢；未中：每差 1 墩扣 10 分。轮末自动发牌，离线时等待重连。</p>
-    {reason && <p>{reason}</p>}<p className="current-rules">{ruleSummary(model.state.options)}</p>
-    <RulesButton showLabel actions={model.actions}/><SettingsContents model={model}/>
-    <span className="control-host" data-rename-host=""/><RoomOperations model={model}/>
+    <header className="table-menu-header">
+      {!model.practice && <RoomCodeChip code={model.publicCode} onCopy={model.actions?.copyRoomCode}/>}
+      {model.isHost && !model.spectating && <button type="button" id="room-pause" onClick={model.actions?.togglePause}>{model.state.lifecycle?.paused ? '继续对局' : '暂停对局'}</button>}
+      <IconButton id="close-table-menu" name="close" label="关闭菜单" onClick={model.actions?.closeTableMenu}/>
+    </header>
+    <div className="menu-preferences">
+      <SettingsContents model={model}/>
+      {!model.spectating && <button id="hand-sort" onClick={model.actions?.toggleHandSort}>手牌排序 · {model.handSort === 'suit' ? '花色' : '点数'}</button>}
+      {!model.domestic && <span className="control-host" data-rename-host=""/>}
+      <RulesButton showLabel actions={model.actions}/>
+    </div>
+    <RoomOperations model={model}/>
   </section>;
 }
 export function Lifecycle({model}: {model: RoomModel}) {

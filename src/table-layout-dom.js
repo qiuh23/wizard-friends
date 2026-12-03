@@ -45,7 +45,6 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const visualViewport = viewport && { width: viewport.width, height: viewport.height, offsetTop: viewport.offsetTop, offsetLeft: viewport.offsetLeft };
   const body = document.body;
   const handExpanded = body.classList.contains('hand-expanded');
-  const handCollapsed = body.classList.contains('hand-collapsed');
   const foresightActive = !!state.foresightActive;
   const profile = tableLayoutProfile(rect.width, rect.height);
   const host = table.querySelector('.scene-host');
@@ -57,63 +56,33 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const felt = physical && tableRect(frame.left + physical.left + 8, frame.top + physical.top + 8,
     frame.left + physical.right - 8, frame.top + physical.bottom - 8);
 
-  const round = read('.roundbar'), toolbar = read('.game-toolbar'), roomControls = read('.game-room-controls');
-  const trump = table.querySelector('.trump-display'), trumpBox = measure(trump);
-  let trumpRect = trumpBox;
-  if (round && trumpBox) {
-    const left = round.right + 6;
-    const inline = (!toolbar || left + trumpBox.width + 8 <= toolbar.left) && profile.landscape >= .5;
-    const stackedTop = roomControls && round.bottom + 4 < roomControls.bottom &&
-      round.left < roomControls.right && round.left + trumpBox.width > roomControls.left ? roomControls.bottom + 4 : round.bottom + 4;
-    const x = inline ? left : round.left;
-    const y = inline ? Math.max(rect.top + 4, round.top + (round.height - trumpBox.height) / 2) : stackedTop;
-    trumpRect = tableRect(x, y, x + trumpBox.width, y + trumpBox.height);
-  }
-  const headerBottom = Math.max(rect.top, ...[round, toolbar, roomControls, trumpRect].filter(Boolean).map(box => box.bottom));
+  const badge = read('.north-badge'), toolbar = read('.game-toolbar');
+  const headerBottom = Math.max(rect.top, ...[badge, toolbar, read('[data-lobby-navigation]')].filter(Boolean).map(box => box.bottom));
   const actionPanel = read('.action-panel'), settlement = $('.settlement-panel');
   const settlementRect = measure(settlement);
   const confirmNode = $('.play-confirm'), confirmBox = measure(confirmNode), result = read('.table-result');
   const handNode = $('.hand-section');
-  const handRect = (handNode?.querySelector('.hand > .muted') ? null : measure(handNode)) ?? read('.concealed-hand');
-  let confirm = confirmBox, confirmTranslate = '';
-  if (confirmBox && handRect && rect.width >= 851 && profile.landscape > 0 && profile.landscape < 1 && !handExpanded) {
-    // Raise the button above the hand before moving it from the side dock
-    // into the centre. Its native CSS changes containing block at 541px.
-    const towardRing = (1 - profile.landscape) * 2;
-    const sideX = rect.right - Math.max(8, safeArea.right) - confirmBox.width;
-    const centerX = rect.left + rect.width / 2 + 75 - confirmBox.width / 2;
-    const sideY = rect.bottom - safeArea.bottom - 60 - confirmBox.height;
-    const x = lerp(sideX, centerX, Math.max(0, towardRing - 1));
-    const y = lerp(sideY, handRect.top - 54, Math.min(1, towardRing));
-    confirm = tableRect(x, y, x + confirmBox.width, y + confirmBox.height);
-  }
-  if (confirmBox) {
-    const [previousX = 0, previousY = 0] = (confirmNode.style.getPropertyValue('translate') || '')
-      .split(' ').map(value => parseFloat(value) || 0);
-    if (confirm !== confirmBox) {
-      const dx = Math.round((confirm.left - confirmBox.left + previousX) * 100) / 100;
-      const dy = Math.round((confirm.top - confirmBox.top + previousY) * 100) / 100;
-      confirmTranslate = `${dx}px ${dy}px`;
-    } else if (previousX || previousY) {
-      confirm = tableRect(confirmBox.left - previousX, confirmBox.top - previousY,
-        confirmBox.right - previousX, confirmBox.bottom - previousY);
-    }
-  }
+  const measuredHand = (handNode?.querySelector('.hand > .muted') ? null : measure(handNode)) ?? read('.concealed-hand');
+  const handPeeking = !!handNode?.classList.contains('is-peeking');
+  const handRect = measuredHand && handPeeking
+    ? tableRect(measuredHand.left, rect.bottom - 36, measuredHand.right, rect.bottom) : measuredHand;
+  const confirm = confirmBox;
   const actionBoxes = [actionPanel, confirm, result].filter(Boolean);
   const actionRect = actionBoxes.length ? tableRect(
     Math.min(...actionBoxes.map(box => box.left)), Math.min(...actionBoxes.map(box => box.top)),
     Math.max(...actionBoxes.map(box => box.right)), Math.max(...actionBoxes.map(box => box.bottom))) : null;
   const fanHeight = parseFloat(body.style.getPropertyValue('--fan-height')) || 194;
   const handCount = parseFloat(body.style.getPropertyValue('--hand-count')) || 1;
-  const ownStatusRect = read('.own-status'), ownAvatar = $('.own-status .avatar');
+  const ownStatusRect = read('.own-badge'), ownAvatar = $('.own-badge .avatar');
   const ownAvatarRect = measure(ownAvatar);
   const banner = $('.spectator-banner'), activity = $('.spectator-activity');
   const spectatorBannerRect = banner?.textContent.trim() ? measure(banner) : null;
   const spectatorActivityRect = measure(activity);
   const lifecycleBanner = read('.lifecycle-banner');
   const foresightPanel = table.querySelector('.foresight-hands');
-  const docks = [ownStatusRect, ...actionBoxes, handExpanded && !handCollapsed ? null : handRect];
-  const obstacles = [trumpRect, measure(foresightPanel), lifecycleBanner, read('.hand-tools'), read('.last-trick-anchor')];
+  const docks = [ownStatusRect, ...actionBoxes, handExpanded ? null : handRect];
+  const waitPill = read('.bid-wait-pill'), notice = read('#notice');
+  const obstacles = [badge, waitPill, notice, measure(foresightPanel), lifecycleBanner, read('.hand-tools')];
   const chat = $('#room-chat'), chatRect = measure(chat);
   const overlayDocks = [ownStatusRect, handRect, confirm, read('.action-panel:not(.settlement-panel)'), read('.settlement-actions')].filter(Boolean);
   const seats = new Map(all('.opponents [data-player]').map(node => {
@@ -132,18 +101,18 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   }));
   const key = JSON.stringify([rect, safeArea, visualViewport, felt, canvasRect, mode, table.dataset.lowHeight,
     headerBottom, actionBoxes, confirmBox, handRect, ownStatusRect, ownAvatarRect, spectatorBannerRect, spectatorActivityRect,
-    docks, obstacles, chatRect, overlayDocks, settlementRect, handExpanded, handCollapsed, foresightActive, fanHeight, handCount,
+    docks, obstacles, chatRect, overlayDocks, settlementRect, handExpanded, handPeeking, foresightActive, fanHeight, handCount,
     state.phase, state.round, state.completedTricks, !!state.lifecycle?.paused, spectating, me, reducedMotion,
     window.innerWidth, window.innerHeight, state.players.map(player => [player.id, player.name]),
     [...seats.values()].map(({ height, avatarOffset, details }) => [height, avatarOffset, details]),
     cards.map(({ id, player, winner }) => [id, player, winner])]);
   const nodes = [canvas, played, links, ...[...seats.values()].flatMap(({ node, avatar }) => [node, avatar]),
-    ownAvatar, chat, settlement, handNode, trump, confirmNode, ...cards.flatMap(({ node, name, face }) => [node, name, face])];
-  return { key, nodes, rect, safeArea, visualViewport, handExpanded, handCollapsed, foresightActive, felt,
-    host, canvas, canvasRect, trump, trumpRect, roomControls, headerBottom, actionRect, actionPanel, handNode, handRect,
+    ownAvatar, chat, settlement, handNode, confirmNode, ...cards.flatMap(({ node, name, face }) => [node, name, face])];
+  return { key, nodes, rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, felt,
+    host, canvas, canvasRect, waitPill, notice, headerBottom, actionRect, actionPanel, handNode, handRect,
     ownStatusRect, ownAvatar, ownAvatarRect, spectatorBannerRect, spectatorActivityRect, lifecycleBanner, foresightPanel,
     docks, obstacles, chat, chatRect, overlayDocks, settlement, settlementRect, seats, played, links, cards, mode,
-    fanHeight, handCount, confirm, confirmNode, confirmTranslate, result };
+    fanHeight, handCount, confirm, confirmNode, result };
 }
 
 function sameInputs(a, b) {
@@ -152,20 +121,20 @@ function sameInputs(a, b) {
 
 function computeSeats(input, zones, ordered, me) {
   const { rect, safeArea, handExpanded, foresightActive } = input;
-  const { stageRect, landscape, tallPortrait, lowLandscape } = zones;
+  const { stageRect, landscape, tallPortrait } = zones;
   const narrow = rect.width < 600;
   const row = narrow || foresightActive || (rect.width <= 850 && rect.height > rect.width && handExpanded);
   const seatCount = ordered.length - Number(ordered.some(player => player.id === me));
   const hasOwnSeat = seatCount !== ordered.length;
   const compactCount = lerp(Math.max(1, seatCount), ordered.length, landscape);
-  const left = Math.max(stageRect.left, rect.left + 10);
-  const right = Math.max(left, Math.min(stageRect.right, rect.right - 10));
+  const left = row ? rect.left + Math.max(10, safeArea.left) : Math.max(stageRect.left, rect.left + 10);
+  const right = row ? rect.right - Math.max(10, safeArea.right) : Math.max(left, Math.min(stageRect.right, rect.right - 10));
   const width = right - left;
-  const seatWidth = Math.max(0, Math.min(width / Math.max(1, compactCount) - lerp(narrow ? lerp(6, 4, tallPortrait) : 6, 8, landscape),
-    lerp(narrow ? lerp(68, 72, tallPortrait) : foresightActive ? 140 : 96, 116, landscape)));
-  const top = rect.top + Math.max(narrow ? lerp(110, 132, tallPortrait) : 98, safeArea.top + (narrow ? 94 : 98));
+  const seatWidth = Math.max(0, Math.min(width / Math.max(1, compactCount) - 4,
+    ordered.length >= 5 ? 64 : 80));
+  const top = Math.max(input.headerBottom + 26, (input.waitPill?.bottom ?? 0) + 21, (input.notice?.bottom ?? 0) + 21);
   const bottom = rect.bottom - (narrow ? lerp(250, 290, tallPortrait) : 300);
-  const rowY = rect.top + Math.max(lerp(84, 92, lowLandscape), safeArea.top + 76);
+  const rowY = top;
   const avatars = new Map();
   if (me && input.ownAvatarRect) {
     const box = input.ownAvatarRect;
@@ -177,9 +146,7 @@ function computeSeats(input, zones, ordered, me) {
     const measured = input.seats.get(player.id);
     if (!measured) return [];
     const { node, avatar, avatarOffset, details } = measured;
-    // Keep space for the taller seat presentation as the CSS hooks change.
-    const transitionHeight = narrow ? lerp(0, 84, Math.min(1, tallPortrait * 3))
-      : lerp(0, 96, Math.min(1, (1 - landscape) * 3));
+    const transitionHeight = ordered.length >= 5 ? 28 : 32;
     const height = Math.max(measured.height, transitionHeight);
     const rowIndex = player.seat + (hasOwnSeat ? -.5 : .5);
     const ringX = left + width * player.position.x / 100;
@@ -189,10 +156,10 @@ function computeSeats(input, zones, ordered, me) {
     const targetX = lerp(row ? left + width * rowIndex / Math.max(1, seatCount) : ringX, stripX, landscape);
     const x = Math.max(insetX, Math.min(right - seatWidth / 2, targetX));
     const halfHeight = height / 2;
-    const minY = stageRect.top + halfHeight + 6;
+    const minY = (row || landscape >= .5 ? input.headerBottom : stageRect.top) + halfHeight + 6;
     const maxY = stageRect.bottom - halfHeight;
     const blocked = seatObstacles.filter(box => box.left < x + seatWidth / 2 && box.right > x - seatWidth / 2);
-    const preferredY = foresightActive ? minY + 2 : lerp(row ? top : ringY, rowY, landscape);
+    const preferredY = lerp(row ? top : ringY, rowY, landscape);
     const candidates = [Math.max(minY, Math.min(maxY, preferredY)),
       ...blocked.flatMap(box => [box.top - 4 - halfHeight, box.bottom + 4 + halfHeight])];
     candidates.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
@@ -220,9 +187,9 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (!table || !state) return false;
   const input = layoutInputs(table, state, me, spectating, reducedMotion, feltBounds);
   if (!input || (!force && sameInputs(layouts.get(table), input))) return false;
-  const { rect, safeArea, visualViewport, handExpanded, handCollapsed, foresightActive, cards, played, host, canvas, canvasRect } = input;
+  const { rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, cards, played, host, canvas, canvasRect } = input;
   const zones = computeTableZones({ ...rect, safeArea, visualViewport, phase: state.phase, spectating, handExpanded,
-    handCollapsed, foresightActive, feltBounds: input.felt, headerBottom: input.headerBottom, actionRect: input.actionRect,
+    handPeeking, foresightActive, feltBounds: input.felt, headerBottom: input.headerBottom, actionRect: input.actionRect,
     handRect: input.handRect, ownStatusRect: input.ownStatusRect, spectatorBannerRect: input.spectatorBannerRect,
     spectatorActivityRect: input.spectatorActivityRect, docks: input.docks, obstacles: input.obstacles });
   const { headerRect, stageRect, actionRect, handRect, stageObstacles, mode, landscape } = zones;
@@ -243,7 +210,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (played && cards.length && ordered.length) {
     const done = ['trickEnd', 'roundEnd', 'finished'].includes(state.phase);
     const scope = `${state.round}:${state.completedTricks + (done ? 0 : 1)}`;
-    const geometry = [rect.left, rect.top, rect.width, rect.height, foresightActive, handExpanded, handCollapsed, me,
+    const geometry = [rect.left, rect.top, rect.width, rect.height, foresightActive, handExpanded, me,
       ...ordered.map(p => p.id)].join(':');
     const previous = trickLayout;
     const reusable = previous?.scope === scope && previous.geometry === geometry && tableLayoutFits(previous.layout, area, obstacles);
@@ -287,9 +254,9 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   data(body, 'tableLayout', mode);
   data(table, 'lowHeight', low);
   px(body, '--chat-panel-height', input.chatRect?.height ?? 0);
+  const decisionChanged = px(body, '--decision-bottom', input.handRect ? rect.bottom - input.handRect.top + 8 : Math.max(8, safeArea.bottom));
   px(body, '--action-panel-height', input.actionPanel?.height ?? 0);
-  px(body, '--own-status-height', input.ownStatusRect?.height ?? 0);
-  px(body, '--room-controls-bottom', input.roomControls?.bottom ?? rect.top);
+  px(body, '--own-badge-height', input.ownStatusRect?.height ?? 0);
   px(body, '--zone-header-bottom', headerRect.bottom);
   px(body, '--zone-stage-top', stageRect.top);
   px(body, '--zone-stage-bottom', stageRect.bottom);
@@ -299,13 +266,8 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   px(body, '--ui-overlay-max-height', zones.maxOverlayHeight);
   const safeAreaChanged = css(table, 'padding-bottom', 'env(safe-area-inset-bottom)');
   const dockChanged = writeHandDock(input, zones);
-  css(input.confirmNode, 'translate', input.confirmTranslate);
   css(table, '--leader-scale', emphasis);
   px(table, '--seat-width', seatWidth);
-  if (input.trumpRect) {
-    px(input.trump, 'left', input.trumpRect.left - rect.left);
-    px(input.trump, 'top', input.trumpRect.top - rect.top);
-  }
   for (const { node, x, y, fits } of writes) {
     px(node, '--seat-x', x - rect.left);
     px(node, '--seat-y', y - rect.top);
@@ -343,20 +305,20 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (nextTrickLayout && !modeChanged && !dockChanged) trickLayout = nextTrickLayout;
   layouts.set(table, input);
   onLayoutSnapshot?.(snapshot);
-  if (modeChanged || dockChanged || safeAreaChanged) onLayoutInvalidated?.();
+  if (modeChanged || dockChanged || safeAreaChanged || decisionChanged) onLayoutInvalidated?.();
   drawHTMLCards?.();
   return true;
 }
 
 function writeHandDock(input, zones) {
-  const { rect, safeArea, handNode, handRect, handExpanded, handCollapsed, foresightActive, fanHeight, handCount, confirm, result } = input;
+  const { rect, safeArea, handNode, handRect, handExpanded, foresightActive, fanHeight, handCount, confirm, result } = input;
   const { landscape, tallPortrait, lowLandscape, maxOverlayHeight, keyboardInset } = zones;
   const portrait = rect.width < 600 && rect.height > rect.width;
-  const regular = handNode && handRect && !handExpanded && !handCollapsed && !foresightActive;
+  const regular = handNode && handRect && !handExpanded && !foresightActive;
   let height = '', bottom = '', gap = '', left = '', width = '';
   if (regular && portrait) {
     height = `${result ? 116 : lerp(84, 116, tallPortrait)}px`;
-    bottom = `calc(${lerp(48, 60, tallPortrait)}px + env(safe-area-inset-bottom))`;
+    bottom = 'max(52px, calc(env(safe-area-inset-bottom) + 46px))';
     gap = `${confirm ? lerp(50, 60, tallPortrait) : 6}px`;
   } else if (regular && rect.width >= 851 && rect.width > rect.height && landscape > 0) {
     height = `${lerp(fanHeight, lerp(72, 84, lowLandscape), landscape)}px`;
@@ -388,12 +350,9 @@ function writeForesight(table, input, zones, seats) {
     ...seats.map(seat => seat.box?.bottom ?? rect.top)) + 8;
   const left = Math.max(rect.left + 10, zones.headerRect.left);
   const right = Math.min(rect.right - 10, zones.headerRect.right);
-  const sideRight = actionPanel ? lerp(right, actionPanel.left - 10, zones.landscape) : right;
-  const bottom = Math.min(rect.bottom - 8, ...[ownStatusRect, handRect].filter(Boolean).map(box => box.top - 8),
-    actionPanel ? lerp(actionPanel.top - 8, rect.bottom - 8, zones.landscape) : rect.bottom - 8);
-  const width = Math.max(0, Math.min(1000, sideRight - left));
-  px(document.body, '--foresight-dock-top', top);
-  px(table, '--foresight-left', left + Math.max(0, (sideRight - left - width) / 2) - rect.left);
+  const bottom = Math.min(rect.bottom - 8, ...[ownStatusRect, handRect, actionPanel].filter(Boolean).map(box => box.top - 8));
+  const width = Math.max(0, Math.min(1000, right - left));
+  px(table, '--foresight-left', left + Math.max(0, (right - left - width) / 2) - rect.left);
   px(table, '--foresight-top', top - rect.top);
   px(table, '--foresight-width', width);
   px(table, '--foresight-height', Math.max(0, bottom - top));

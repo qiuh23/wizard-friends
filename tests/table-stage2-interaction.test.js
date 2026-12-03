@@ -20,9 +20,9 @@ function handFixture() {
   const ctx = {
     localStore:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)}, document:{body:{dataset:{}}},
     playBlockedReason, autoSelectedCard, me:'me', spectating:false, practice:false,
-    networkReady:true, handExpanded:false, handCollapsed:false, gridScroll:0, handScroll:0,
+    networkReady:true, handExpanded:false, handPeekOpen:false, gridScroll:0, handScroll:0,
     pendingPlay:null,pendingBid:null,pendingTrump:null, selectedCard:null,selectionAuto:false,selectionContext:'',pendingContext:()=>'turn',
-    state:{phase:'play',players:[{id:'me',name:'星河',hand:[
+    state:{phase:'play',players:[{id:'me',online:true,name:'星河',hand:[
       {id:'a',kind:'number',suit:'blue',rank:2}, {id:'b',kind:'number',suit:'red',rank:2},
     ]}],turn:0,legal:['a'],history:[],log:[],trick:[],options:DEFAULT_OPTIONS},
     refreshSelection:()=>refresh(),refreshHand:()=>refresh(), updateUIDraft:()=>refresh(),
@@ -33,7 +33,7 @@ function handFixture() {
     between('function submitPlay(', 'function updateEventEffects(') +
     '\nObject.assign(this,{getQuickPlay:()=>quickPlay});',ctx);
   const actions = {selectHandCard:ctx.selectHandCard, submitPlay:ctx.submitPlay,
-    toggleQuickPlay:ctx.toggleQuickPlay, toggleHandCollapsed:ctx.toggleHandCollapsed};
+    toggleQuickPlay:ctx.toggleQuickPlay, setHandPeekOpen(open) { ctx.handPeekOpen = open; refresh(); }};
   const refresh = () => ui.renderUI({...homeModel, ...ctx, actions, quickPlay:ctx.getQuickPlay(), pendingPlay:!!ctx.pendingPlay});
   refresh();
   const card = ui.find('[data-card="a"]');
@@ -56,23 +56,22 @@ function handFixture() {
   };
 }
 
-test('the default shortcut submits a repeated selection once; disabling it persists and leaves confirmation usable', () => {
+test('quick play defaults off and repeated taps require confirmation until opted in', () => {
   const f = handFixture();
-  f.click(); assert.equal(f.ctx.selectedCard,'a'); assert.equal(f.sent.length,0);
-  f.click(); f.click(); f.confirm(); assert.equal(f.sent.length,1);
-  assert.equal(f.sent[0].action.card,'a'); assert.equal(f.sent[0].id,f.ctx.pendingPlay.requestId);
+  assert.equal(f.ctx.getQuickPlay(), false);
+  f.click(); f.click(); f.swipe(0,-60);
+  assert.equal(f.ctx.selectedCard,'a');
+  assert.equal(f.sent.length,0);
+  f.confirm(); assert.equal(f.sent.length,1);
   f.ctx.pendingPlay = null;
   f.control('#quick-play');
-  assert.equal(f.prefs.get('wizard-quick-play'),'false');
-  assert.equal(f.ctx.document.body.dataset.quickPlay,'false');
-  f.click(); f.swipe(0,-60); assert.equal(f.sent.length,1);
-  assert.deepEqual(f.captures,[]);
-  f.confirm(); assert.equal(f.sent.length,2);
-  f.control('#quick-play'); assert.equal(f.prefs.get('wizard-quick-play'),'true');
+  assert.equal(f.prefs.get('wizard-quick-play'),'true');
+  f.click(); assert.equal(f.sent.length,2);
 });
 
 test('upward quick play tracks only selected legal touch cards and ignores the click even on send failure', () => {
   const f = handFixture();
+  f.control('#quick-play');
   f.swipe(0,-60); assert.equal(f.ctx.selectedCard,null);
   f.click();
   f.swipe(0,-60,{pointerType:'mouse'});
@@ -94,6 +93,7 @@ const preselectTurn = f => runInNewContext(`{${preselect}}`,f.ctx);
 
 test('the first click on an auto-selected card confirms selection and only the next click quick-plays', () => {
   const f = handFixture();
+  f.control('#quick-play');
   preselectTurn(f);
   assert.equal(f.ctx.selectedCard,'a'); assert.equal(f.ctx.selectionAuto,true);
   f.swipe(0,-60);
@@ -110,16 +110,20 @@ test('the first click on an auto-selected card confirms selection and only the n
   assert.equal(changed.sent.length,0);
 });
 
-test('new actionable turn preselects without sending; collapse clears selection and blocks a stale confirmation', () => {
+test('peeking consumes the first tap and an unavailable connection blocks a stale play', () => {
   const f = handFixture();
+  f.ctx.state.turn = 1;
+  f.click();
+  assert.equal(f.ctx.handPeekOpen, true);
+  assert.equal(f.ctx.selectedCard, null);
+  assert.equal(f.sent.length, 0);
+  f.ctx.state.turn = 0;
   preselectTurn(f);
-  assert.equal(f.ctx.selectedCard,'a'); assert.equal(f.sent.length,0);
-  f.control('#hand-collapse'); assert.equal(f.ctx.selectedCard,null);
-  assert.equal(f.ctx.selectionAuto,false);
-  runInNewContext("submitPlay('a');",f.ctx); f.confirm(); assert.equal(f.sent.length,0);
-  f.control('#hand-collapse');
-  preselectTurn(f); assert.equal(f.ctx.selectedCard,null);
-  f.click(); f.ctx.networkReady = false; f.confirm(); assert.equal(f.sent.length,0);
+  assert.equal(f.ctx.handPeekOpen, false);
+  assert.equal(f.ctx.selectedCard, 'a');
+  f.ctx.networkReady = false;
+  runInNewContext("submitPlay('a');", f.ctx);
+  assert.equal(f.sent.length, 0);
 });
 
 test('bid zero and trump have independent request locks and ignore unrelated error replies', () => {
@@ -186,7 +190,7 @@ test('an open last-trick panel keeps focus and scroll through an authority updat
   assert.equal(document.activeElement,close);
 });
 
-test('strip overlay can fit the seven-column grid and portrait round-end peek moves away from the chips', () => {
+test('decision dock caps its height and hand gestures retain their strip spacing', () => {
   const css = postcss.parse(readFileSync(new URL('../src/styles/hand-actions.css',import.meta.url),'utf8'));
   const overlays = postcss.parse(readFileSync(new URL('../src/styles/overlays.css',import.meta.url),'utf8'));
   function styles(selector, media, sheet = css) {
@@ -199,23 +203,13 @@ test('strip overlay can fit the seven-column grid and portrait round-end peek mo
     return values;
   }
   const strip = 'body[data-screen="game"][data-table-layout="strip"]';
-  assert.equal(styles(strip+':is([data-phase="bid"], [data-phase="trump"]) .action-panel:is(.bid-phase-bid, .bid-phase-trump):not(.settlement-panel)')['min-width'],'0');
-  const dock = strip+'.hand-expanded:is([data-phase="bid"], [data-phase="trump"])';
-  assert.equal(styles(dock)['--strip-bid-dock'],'clamp(220px, 34vw, 312px)');
-  assert.equal(styles(dock+' .action-panel:is(.bid-phase-bid, .bid-phase-trump):not(.settlement-panel)').width,'var(--strip-bid-dock)');
-  assert.match(styles(dock+' .hand-section.expanded').width,/100vw - 158px - var\(--strip-bid-dock\) - 24px/);
-  const overlay = styles(strip+':is([data-phase="bid"], [data-phase="trump"]) .action-panel.bid-phase-bid:not(.settlement-panel):has(.bid-workbench[data-strip-expanded="true"])');
-  assert.equal(overlay.left,'50%'); assert.equal(overlay.top,'50%');
-  assert.equal(overlay['max-width'],'calc(100vw - 24px)'); assert.equal(overlay['max-height'],'calc(100dvh - 80px)');
-  assert.equal(overlay['z-index'],'var(--z-menu)');
+  const dock = styles('body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .action-panel.your-action');
+  assert.equal(dock['max-height'], '52px');
+  assert.match(dock.bottom, /--decision-bottom/);
+  assert.equal(styles('.bid-options, .trump-options')['grid-auto-flow'], 'column');
   const stripCard = strip+' .hand-section:not(.expanded) .hand.hand-strip:not(.desktop-fan) .card';
   assert.equal(styles(stripCard)['margin-left'],'-4px');
   assert.equal(styles(stripCard+':first-child')['margin-left'],'0');
   assert.equal(styles(stripCard+'[data-suit-break="true"]')['margin-left'],'8px');
-  const portrait = styles('body[data-screen="game"]:is([data-phase="roundEnd"], [data-phase="finished"]) .last-trick-anchor',
-    '(max-width: 850px) and (orientation: portrait)', overlays);
-  assert.equal(portrait.top,'calc(max(8px, env(safe-area-inset-top)) + 52px)');
-  assert.equal(portrait.right,'max(10px, env(safe-area-inset-right))');
-  assert.equal(portrait.bottom,'auto'); assert.equal(portrait.left,'auto');
   assert.equal(styles('body[data-screen="game"][data-quick-play="true"] .hand.hand-grid[data-swipe-ready="true"] .card.selected.playable')['touch-action'],'none');
 });

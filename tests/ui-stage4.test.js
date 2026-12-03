@@ -69,7 +69,7 @@ test('loads the six stylesheets in order and limits important overrides to acces
     }
     assert.ok(overrides <= 4, `Found ${overrides} !important declarations`);
 });
-test('preserves artwork with the approved felt, fallback glow and table HUD updates', () => {
+test('preserves artwork and tracks the approved felt, fallback glow and compact table HUD', () => {
     for (const row of art) {
         const update = artUpdate(row);
         const current = lookup.get([row.file, update?.stage5Context || row.context, row.property, row.nth].join('\n'));
@@ -101,16 +101,24 @@ test('semantic UI roles have one canonical definition, independent of raw color 
     assert.equal(read('src/styles/entry-lobby.css', '.menu-options .menu-tile:hover:not(:disabled)', 'background'), 'var(--ui-control-hover)');
     assert.equal(read('src/styles/entry-lobby.css', '.menu-options .menu-tile:disabled', 'color'), 'var(--ui-text-muted)');
 });
-test('real text uses approved nine steps and ordinary weights; drawing glyphs are not text', () => {
+test('UI type uses approved scales with exact compact badge sizes', () => {
     const drawing = /(?:\.sigil\b|\.brand-icon\b|\.table-empty\s*>\s*span\b|\.lobby-settings:after)/;
+    const compactSizes = new Map([
+        ['body[data-screen="game"] .seat-details .avatar :is(.dealer-badge, .lead-badge, .bid-state-mark)', '9px'],
+        ['.prediction i', '.85em'],
+        ['@media (max-width: 360px) | .north-badge, .north-badge:has(.table-lead-suit)', '10px'],
+    ]);
     for (const n of [11, 12, 13, 14, 16, 18, 20, 24, 32])
         assert.equal(tokens.get(`--font-size-${n}`), `${n}px`);
     for (const [file, ast] of roots)
         ast.walkDecls(d => {
             if (drawing.test(d.parent.selector || '') || d.prop.startsWith('--') || d.value === '0' || d.value === 'inherit')
                 return;
-            if (d.prop === 'font-size')
-                assert.match(d.value, /^var\(--font-size-(?:11|12|13|14|16|18|20|24|32)\)$/, file + ' ' + d.value);
+            const scale = /^var\(--font-size-(?:11|12|13|14|16|18|20|24|32)\)$/;
+            if (d.prop === 'font-size' && !scale.test(d.value) && file === 'src/styles/table-stage.css' && compactSizes.has(context(d)))
+                assert.equal(d.value, compactSizes.get(context(d)));
+            else if (d.prop === 'font-size')
+                assert.match(d.value, scale, file + ' ' + d.value);
             if (d.prop === 'font' && d.parent.type === 'rule')
                 assert.match(d.value, /var\(--font-size-(?:11|12|13|14|16|18|20|24|32)\)/, file + ' ' + d.value);
             if (d.prop === 'font-weight' && /^\d+$/.test(d.value))
@@ -123,10 +131,14 @@ test('UI shadows are elevations or explicit exact-valued art effects', () => {
     assert.equal(tokens.get('--shadow-3'), '0 18px 54px rgba(0, 0, 0, .42)');
     const exactNewEffects = new Map([
         ['src/styles/base.css|.lobby-return-header .lobby-return-button', 'var(--shadow-1), inset 0 1px 0 rgba(255, 240, 203, .12)'],
-        ['src/styles/hand-actions.css|body[data-screen="game"] :is(.hand-section, .action-panel, #hand-collapse)[data-your-turn="true"]', 'inset 0 0 0 1px var(--gold)'],
+        ['src/styles/hand-actions.css|body[data-screen="game"] :is(.hand-section, .action-panel)[data-your-turn="true"]', 'inset 0 0 0 1px var(--gold)'],
         ['src/styles/hand-actions.css|@keyframes your-turn-arrival | 0%, 100%', 'inset 0 0 0 1px var(--gold)'],
         ['src/styles/hand-actions.css|@keyframes your-turn-arrival | 35%', 'inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent)'],
     ]);
+    for (const row of art) {
+        if (row.reason === 'compact table HUD' && row.property === 'box-shadow')
+            exactNewEffects.set(row.file + '|' + row.context, row.value);
+    }
     for (const [file, ast] of roots)
         ast.walkDecls('box-shadow', d => {
             const exact = exactNewEffects.get(file + '|' + context(d));
@@ -210,7 +222,7 @@ test('touch controls and hand CSS have 44px floors, choice glyphs keep their ori
     });
     assert(labels);
 });
-test('all remaining literal UI color declarations are documented stage3 artwork', () => {
+test('literal UI color declarations match the artwork and approved compact HUD', () => {
     const protectedKeys = new Set(art.filter(row => !row.retired).map(row => {
         const update = artUpdate(row);
         return [row.file, update?.stage5Context || row.context, row.property, row.nth].join('\n');

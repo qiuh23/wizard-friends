@@ -76,9 +76,9 @@
   top: 0;
   z-index: 2;
   background: var(--ui-surface);
-  min-width: 170px;
+  min-width: 60px;
   text-align: left;
-  max-width: 240px;
+  max-width: 74px;
   overflow-wrap: anywhere;
 }
 .score-ledger thead th:first-child { z-index: 3; }
@@ -208,12 +208,6 @@ body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row
 
 @media (max-width:800px) {
   .graphics-toggle { font-size: var(--font-size-11); }
-}
-
-.game-toolbar {
-  position: fixed;
-  z-index: 12;
-  display: flex;
 }
 .table-menu-panel[hidden] { display: none; }
 .table-menu-panel {
@@ -360,11 +354,6 @@ body[data-game-theme="wizard"][data-screen="game"] #table-menu-panel {
   max-height: calc(100dvh - 64px - var(--ui-overlay-bottom, 240px));
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-body[data-game-theme="wizard"][data-screen="game"] .game-toolbar > #room-pause { width: max-content; }
-
-@media (max-width:359px) and (orientation:portrait) {
-  body[data-game-theme="wizard"][data-screen="game"] .game-toolbar { gap: 0; }
 }
 
 /* Chat and rename */
@@ -596,18 +585,7 @@ body[data-screen="game"] #room-chat {
 }
 #room-social[data-chat-viewport="compact"] #chat-messages { min-height: 0; margin: 0 0 4px; }
 #room-social[data-chat-viewport="compact"] #chat-form { margin-top: 0; padding-right: 52px; }
-body[data-screen="game"] #chat-toggle {
-  line-height: 1.2;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ui-control);
-  font-size: var(--font-size-12);
-  width: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  height: 44px;
-  padding: 4px 8px;
-}
+
 body[data-screen="game"][data-table-layout="strip"] #room-chat {
   position: fixed;
   left: max(10px, env(safe-area-inset-left));
@@ -656,21 +634,7 @@ body[data-screen="lobby"] .topbar #chat-toggle.visual-icon-button {
 body[data-screen]:has(dialog[open],#table-menu-panel:not([hidden]),#table-score-panel:not([hidden])) #room-social .chat-notices {
   visibility: hidden;
 }
-body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button {
-  width: var(--ui-touch-size);
-  min-width: var(--ui-touch-size);
-  height: var(--ui-touch-size);
-  min-height: var(--ui-touch-size);
-  padding: var(--ui-space);
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--ui-radius);
-  color: var(--ui-text);
-  gap: 3px;
-  box-shadow: none;
-  line-height: 1;
-  background: var(--ui-toolbar-idle);
-  border-color: var(--ui-toolbar-idle-border);
-}
+
 body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-button:is(:hover, :focus-visible):not(:disabled, [aria-expanded="true"]) {
   background: var(--ui-control-hover);
   border-color: color-mix(in srgb, var(--gold) 55%, transparent);
@@ -697,15 +661,6 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
   background: var(--ui-control);
   font-size: var(--font-size-14);
 }
-.game-toolbar button {
-  min-height: 44px;
-  font-size: var(--font-size-16);
-  padding: 9px 17px;
-  color: var(--ui-text);
-  background: var(--ui-control);
-  border-color: var(--ui-control-border);
-  border-radius: var(--radius-sm);
-}
 .table-menu-panel button, .close-scores { min-height: 44px; font-size: var(--font-size-16); }
 .score-row { font-size: var(--font-size-16); }
 .journal-details, .history {
@@ -728,11 +683,6 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
 
 @media (max-width:850px) {
   .room-operations button { font-size: var(--font-size-12); padding: 8px 10px; }
-  body[data-screen="game"] .game-toolbar button {
-    padding: 8px 10px;
-    font-size: var(--font-size-12);
-    min-height: 44px;
-  }
 }
 
 @media (max-height:540px) and (min-width:600px) {
@@ -741,17 +691,6 @@ body[data-game-theme="wizard"][data-screen="game"] #chat-toggle.table-icon-butto
 
 @media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
   body[data-screen="game"] .room-operations button { padding: 5px 9px; border-radius: var(--radius-sm); }
-}
-
-body[data-screen="game"] .game-toolbar > button {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: var(--font-size-24);
-  background: var(--ui-control);
-  border: 1px solid var(--ui-control-border);
 }
 body[data-screen="home"] .settings-content button {
   color: var(--ui-text);
@@ -957,7 +896,7 @@ body[data-spectator="true"] #rename-panel {
   z-index: 15;
   display: flex;
 }
-.room-operations,.game-toolbar { gap: 8px; }
+.room-operations { gap: 8px; }
 .ledger-cell {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1092,36 +1031,8 @@ body[data-screen="game"] .foresight-heading > b { font-size: var(--font-size-13)
 body[data-screen="game"][data-foresight="true"][data-table-layout="strip"] .concealed-hand {
   left: calc(164px + env(safe-area-inset-left));
 }
-body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .game-toolbar {
-  top: var(--lobby-return-top);
-  left: auto;
-  right: max(var(--space-2),env(safe-area-inset-right));
-}
 
 /* Last-trick peek */
-
-body[data-game-theme="wizard"][data-screen="game"] #last-trick-toggle.table-icon-button {
-  width: var(--ui-touch-size);
-  min-width: var(--ui-touch-size);
-  height: var(--ui-touch-size);
-  min-height: var(--ui-touch-size);
-  padding: var(--ui-space);
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--radius-md);
-  background: var(--ui-hud-surface);
-  color: var(--ui-text);
-  box-shadow: var(--shadow-1);
-}
-body[data-game-theme="wizard"][data-screen="game"] #last-trick-toggle.table-icon-button:hover:not(:disabled) {
-  background: var(--ui-control-hover);
-  border-color: var(--gold);
-  color: var(--gold-bright);
-}
-body[data-game-theme="wizard"][data-screen="game"] #last-trick-toggle.table-icon-button[aria-expanded="true"] {
-  background: var(--ui-control-active);
-  border-color: var(--gold);
-  color: var(--gold-bright);
-}
 #last-trick-panel.last-trick-panel {
   position: fixed;
   left: 50%;
@@ -1260,10 +1171,6 @@ body[data-screen="game"][data-foresight="true"] .foresight-hands {
   scrollbar-color: var(--ui-control-border) var(--ui-surface);
   scroll-padding-block: 56px 12px;
 }
-body[data-screen="game"][data-table-layout="strip"] .game-toolbar {
-  left: auto;
-  right: max(10px,env(safe-area-inset-right));
-}
 body[data-screen="game"] .foresight-cards .card {
   width: 64px;
   min-width: 64px;
@@ -1285,29 +1192,6 @@ body[data-screen="game"] .foresight-cards .card {
     flex-basis: 52px;
   }
   body[data-screen="game"][data-foresight="true"] .foresight-hands { padding-inline: 10px; }
-}
-
-@media (max-width: 850px) and (orientation: portrait) {
-  body[data-screen="game"]:is([data-phase="roundEnd"], [data-phase="finished"]) .last-trick-anchor {
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    right: max(10px, env(safe-area-inset-right));
-    left: auto;
-    bottom: auto;
-  }
-  body[data-screen="game"][data-phase="trickEnd"] .last-trick-anchor {
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    right: max(10px, env(safe-area-inset-right));
-    left: auto;
-    bottom: auto;
-  }
-}
-
-body[data-screen="game"][data-chat-open="true"] .last-trick-anchor {
-  z-index: var(--z-sticky);
-}
-body[data-screen="game"][data-table-layout="strip"] .last-trick-anchor {
-  left: max(8px, env(safe-area-inset-left));
-  bottom: calc(var(--own-status-height, 98px) + 18px);
 }
 .lifecycle-banner {
   position: fixed;
@@ -1519,8 +1403,6 @@ body[data-screen="game"] .chat-dock {
 @media (orientation:landscape) and (max-height:540px) {
   body[data-screen="game"] .chat-dock { left: max(10px,env(safe-area-inset-left)); }
 }
-
-body[data-screen="game"] .game-toolbar { left: auto; right: max(10px,env(safe-area-inset-right)); }
 body[data-screen="game"] .table-menu-panel {
   top: calc(max(8px,env(safe-area-inset-top)) + 52px);
   right: max(10px,env(safe-area-inset-right));
@@ -1530,15 +1412,7 @@ body[data-screen="game"] .table-menu-panel {
 }
 
 @media (orientation:landscape) and (max-height:540px) {
-  body[data-screen="game"] .game-toolbar { left: max(8px,env(safe-area-inset-left)); }
   body[data-screen="game"] .room-operations { right: max(8px,env(safe-area-inset-right)); }
-}
-
-body[data-screen="game"] .game-toolbar {
-  top: max(8px,env(safe-area-inset-top));
-  background: none;
-  border: 0;
-  gap: 4px;
 }
 .chat-unread {
   position: absolute;
@@ -1567,8 +1441,6 @@ body[data-screen="game"] .game-toolbar {
 @media (hover:hover) and (pointer:fine) {
   .landscape-control, .table-menu-panel > .landscape-control { display: none; }
 }
-
-.game-room-controls:empty { display: none; }
 .foresight-heading {
   display: flex;
   align-items: center;
@@ -1610,14 +1482,6 @@ body[data-screen="game"] .close-scores {
     top: 0;
     z-index: 1;
   }
-}
-
-.last-trick-anchor {
-  position: fixed;
-  left: max(16px, env(safe-area-inset-left));
-  bottom: calc(var(--own-status-height, 98px) + 34px);
-  z-index: var(--z-dock);
-  pointer-events: auto;
 }
 .last-trick-header {
   display: flex;
@@ -1675,13 +1539,6 @@ body[data-screen="game"] .close-scores {
   white-space: nowrap;
 }
 
-@media (max-width: 850px) and (orientation: portrait) {
-  .last-trick-anchor {
-    left: max(10px, env(safe-area-inset-left));
-    bottom: max(10px, env(safe-area-inset-bottom));
-  }
-}
-
 .last-trick-order {
   position: absolute;
   left: 5px;
@@ -1708,14 +1565,6 @@ body[data-screen="game"] .close-scores {
   font-size: var(--font-size-11);
   font-weight: 700;
   line-height: 1.2;
-}
-
-@media (max-width:640px) and (orientation:portrait) {
-  .game-room-controls {
-    position: absolute;
-    top: calc(100% + var(--space-1));
-    right: 0;
-  }
 }
 
 .last-trick-owner {
@@ -1747,12 +1596,6 @@ body[data-screen="game"] .close-scores {
 @media (max-width: 540px) {
   .last-trick-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 }
-
-.game-room-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
 body[data-screen="game"] .lifecycle-banner {
   padding: 5px 9px;
   font-size: var(--font-size-12);
@@ -1767,9 +1610,6 @@ body[data-screen="home"] .settings-content {
   top: 54px;
   bottom: auto;
 }
-body[data-screen="game"]:has(.game-room-controls) .lifecycle-banner {
-  top: max(72px, calc(var(--room-controls-bottom, 0px) + var(--space-2)));
-}
 body[data-screen="game"] #continue-resume {
   padding: 0 var(--space-2);
   border-color: var(--gold);
@@ -1778,3 +1618,161 @@ body[data-screen="game"] #continue-resume {
   font-size: var(--font-size-13);
   white-space: nowrap;
 }
+
+.game-toolbar {
+  position: fixed;
+  top: max(9px, calc(env(safe-area-inset-top) + 1px));
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  z-index: var(--z-dock);
+}
+.game-toolbar #continue-resume { position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; }
+body[data-game-theme="wizard"][data-screen="game"] :is(.game-toolbar .table-icon-button, #hand-expand) {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(10, 17, 15, .56);
+  border: 1px solid rgba(216, 186, 128, .22);
+  color: var(--gold);
+  overflow: visible;
+}
+.game-toolbar .table-icon-button::after, #hand-expand::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.game-toolbar .table-icon-button .ui-icon, #hand-expand .ui-icon { width: 17px; height: 17px; }
+.game-toolbar #chat-toggle .chat-unread {
+  position: absolute;
+  inset: 3px 2px auto auto;
+  min-width: 0;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--score-minus);
+  font-size: 0;
+}
+body[data-screen="game"] :is(.lobby-return-button, .table-icon-button, .seat-details, .own-badge, .table-trump, .bid-options button):focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+body[data-game-theme="wizard"][data-screen="game"] #table-menu-panel {
+  top: max(52px, calc(env(safe-area-inset-top) + 46px));
+  bottom: auto;
+  width: min(330px, calc(100vw - 20px));
+  max-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 10px;
+  z-index: var(--z-menu);
+}
+.table-menu-header, .menu-preferences { display: grid; gap: 6px; }
+.table-menu-header { grid-template-columns: 1fr auto auto; align-items: center; }
+.table-menu-header #close-table-menu { grid-column: -2; width: 44px; padding: 0; text-align: center; }
+.menu-preferences { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#table-menu-panel .menu-preferences button {
+  max-width: none;
+  font-size: var(--font-size-13);
+  background: var(--ui-control);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+}
+#table-menu-panel .room-operations { border-top: 1px solid var(--ui-border); padding-top: 8px; }
+
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel {
+  position: fixed;
+  top: max(52px, calc(env(safe-area-inset-top) + 46px));
+  bottom: auto;
+  right: max(8px, env(safe-area-inset-right));
+  left: auto;
+  width: min(470px, calc(100vw - 16px));
+  max-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 10px;
+  overflow: auto;
+}
+#table-score-panel .close-scores { position: absolute; right: 8px; top: 8px; width: 44px; padding: 0; }
+#table-score-panel > div, #table-score-panel [role="tabpanel"] { width: 100%; }
+.score-tabs { display: flex; gap: 4px; padding-right: 50px; margin-bottom: 8px; }
+.score-tabs [aria-selected="true"] { border-color: var(--gold); color: var(--gold); }
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .scoreboard { width: 100%; max-width: none; padding: 6px 12px; }
+#table-score-panel :is(.score-columns, .score-row) {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 56px 56px;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.score-columns { color: var(--ui-text-muted); font-size: var(--font-size-11); }
+.score-columns > :last-child, .score-total { text-align: right; }
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row :is(.rank, .score-total) {
+  font-family: var(--ui-font);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.score-total { font: 700 var(--font-size-16)/1.2 var(--ui-font); font-variant-numeric: lining-nums tabular-nums; }
+#table-score-panel .score-total small { display: block; margin: 0; font-size: var(--font-size-11); }
+#table-score-panel .score-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#table-score-panel .score-name small { display: inline; margin-left: 3px; }
+.rank[data-rank="1"] { color: var(--gold); }
+.rank[data-rank="2"] { color: #c6d3d1; }
+.rank[data-rank="3"] { color: #d29670; }
+body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-ledger table {
+  width: max-content;
+  min-width: 0;
+  table-layout: fixed;
+}
+.score-ledger :is(td, th) {
+  width: 64px;
+  min-width: 60px;
+  max-width: 74px;
+  padding: 5px 3px;
+  text-align: center;
+}
+.score-ledger thead th { min-width: 60px; max-width: 74px; text-align: center; }
+.score-ledger tr > th:first-child { width: 44px; min-width: 44px; max-width: 44px; left: 0; position: sticky; }
+#table-score-panel .ledger-cell { display: grid; gap: 3px; grid-template-columns: 1fr; min-width: 0; }
+#table-score-panel .ledger-cell b { font: 600 var(--font-size-12)/1 var(--font-card); }
+
+body[data-screen="game"] .spectator-banner {
+  left: max(8px, env(safe-area-inset-left));
+  right: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-11);
+}
+body[data-screen="game"] .spectator-activity {
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: none;
+}
+body[data-screen="game"] .spectator-activity:not([open]):not([hidden]) {
+  display: block;
+  width: max-content;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  border-radius: var(--radius-pill);
+}
+body[data-game-theme="wizard"][data-screen="game"] .spectator-activity summary {
+  position: relative;
+  min-height: 0;
+  padding: 3px 8px;
+  font: 500 var(--font-size-11)/18px var(--ui-font);
+  cursor: pointer;
+}
+.spectator-activity:not([open]) summary::after { content: ""; position: absolute; inset: -10px 0; }

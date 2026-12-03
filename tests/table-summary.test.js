@@ -31,10 +31,18 @@ test('totals do not count the settled current round twice; ledger maps identitie
   Object.assign(g.players[1], { bid: 2, won: 1, score: 30, matchWins: 3 });
   const visible = viewFor(g, 'p0'), html = scoreHistoryHTML(visible, 'p0');
   assert.deepEqual(playerTotals(visible, 'p1'), { tricks: 2, exactRounds: 1, matchWins: 3 });
-  assert.match(html, /&lt;玩家&gt;/); assert.match(html, /预测 <b>未公开/);
-  assert.match(html, /实赢 <b>1/); assert.match(html, /得分 <b class="positive">\+30/);
-  assert.match(html, /累计 <b>30/); assert.match(html, /进行中/);
-  assert.match(scoreHistoryHTML(spectatorView(g), ''), /预测 <b>未公开/);
+  assert.match(html, /&lt;玩家&gt;/);
+  const settled = html.match(/<tr><th scope="row">R1<\/th>.*?<\/tr>/)?.[0];
+  assert.match(settled, /data-player-col="p1" title="累计 30 分" aria-label="实赢 1，预测 1，得分 \+30，累计 30"/);
+  assert.match(settled, />1\/1<i aria-hidden="true">✓<\/i><\/span><b>\+30<\/b>/);
+  for (const ledger of [html, scoreHistoryHTML(spectatorView(g), '')]) {
+    const live = ledger.match(/<tr><th scope="row">R2<\/th>.*?<\/tr>/)?.[0];
+    assert.match(live, /data-player-col="p1"[^>]*aria-label="实赢 1，预测 未公开，得分 …，累计 30"/);
+    assert.match(live, />1\/—<i aria-hidden="true"><\/i><\/span><b>…<\/b>/);
+    assert.doesNotMatch(live, /预测 2|1\/2/);
+  }
   g.phase = 'roundEnd'; g.history.push({ round: 2, result: [{ id: 'p1', bid: 2, won: 1, delta: -10, total: 20 }] });
-  assert.deepEqual(playerTotals(viewFor(g, 'p0'), 'p1'), { tricks: 2, exactRounds: 1, matchWins: 3 });
+  const roundEnd = viewFor(g, 'p0');
+  assert.deepEqual(playerTotals(roundEnd, 'p1'), { tricks: 2, exactRounds: 1, matchWins: 3 });
+  assert.match(scoreHistoryHTML(roundEnd, 'p0'), /实赢 1，预测 2，得分 -10，累计 20/);
 });

@@ -50,7 +50,7 @@ export function tableLayoutProfile(width, height) {
   const tallPortrait = smoothstep(650, 750, height);
   const lowLandscape = smoothstep(320, 380, height);
   const narrow = width < 600;
-  const headerReserve = lerp(narrow ? lerp(60, 74, tallPortrait) : 68, lerp(54, 62, lowLandscape), landscape);
+  const headerReserve = 44;
   const bottomReserve = lerp(narrow ? lerp(210, 260, tallPortrait) : 280, lerp(88, 104, lowLandscape), landscape);
   return { landscape, tallPortrait, lowLandscape, headerReserve, bottomReserve };
 }
@@ -69,7 +69,7 @@ export function visibleTableRect(rect) {
 
 export function computeTableZones({
   left = 0, top = 0, width, height, safeArea = {}, visualViewport, phase, spectating = false,
-  handExpanded = false, handCollapsed = false, foresightActive = false, feltBounds, headerBottom = top,
+  handExpanded = false, handCollapsed = false, handPeeking = false, foresightActive = false, feltBounds, headerBottom = top,
   actionRect: action, handRect: hand, ownStatusRect, spectatorBannerRect, spectatorActivityRect,
   docks = [], obstacles = [],
 }) {
@@ -91,18 +91,12 @@ export function computeTableZones({
     return tableRect(x, y, clamp(rect.right, x, safeRight), clamp(rect.bottom, y, safeBottom));
   };
   const hasHand = !spectating && (visibleTableRect(hand) || handExpanded || handCollapsed || foresightActive);
-  const handReserve = handCollapsed || foresightActive ? Math.min(88, profile.bottomReserve) : profile.bottomReserve;
+  const handReserve = handPeeking ? 36 : handCollapsed || foresightActive ? Math.min(88, profile.bottomReserve) : profile.bottomReserve;
   const handDock = hasHand && handExpanded && !handCollapsed
     ? tableRect(safeLeft, safeBottom - handReserve, safeRight, safeBottom)
     : hasHand && visibleTableRect(hand) ? hand : null;
   const emptyDock = tableRect(safeLeft, safeBottom, safeRight, safeBottom);
-  // Reserve room for a wrapping prediction/choice panel while its legacy
-  // compact controls change presentation.
-  const decisionReserve = (phase === 'bid' || phase === 'trump') && !handExpanded && visibleTableRect(hand)
-    ? 160 * Math.min(1, profile.landscape * 3, (1 - profile.landscape) * 3) : 0;
-  const actionRect = visibleTableRect(action)
-    ? clipDock({ ...action, top: decisionReserve ? Math.min(action.top, hand.top - decisionReserve - 12) : action.top })
-    : { ...emptyDock };
+  const actionRect = visibleTableRect(action) ? clipDock(action) : { ...emptyDock };
   const handRect = handDock ? clipDock(handDock) : { ...emptyDock };
   if (intersects(actionRect, handRect, 0)) {
     const upper = actionRect.top <= handRect.top ? actionRect : handRect;
@@ -295,9 +289,9 @@ function fitTablePlaySlots(area, seats, obstacles, maximum, minimum, footprint, 
 
 // Include a seat number so identical initials and truncated long names remain
 // unambiguous, even when the table has only room for a short owner label.
-export function shortSeatName(name = '', index, self = false) {
+export function shortSeatName(name = '', index, self = false, numbered = true) {
   const short = isDomestic() ? name : /^牌友\d+$/.test(name) ? name : shortName(name);
-  return `${index + 1} ${self ? '你' : short}`;
+  return `${numbered ? `${index + 1} ` : ''}${self ? '你' : short}`;
 }
 
 // Use the same fitting search below the normal readable size, retaining the

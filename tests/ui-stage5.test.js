@@ -57,9 +57,13 @@ class Element {
     this.classList = { add: name => { this.className += ' ' + name; } };
   }
   append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
+  insertBefore(child, before) { child.parent = this; this.children.splice(this.children.indexOf(before), 0, child); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
   setAttribute(name, value) { this.attributes[name] = value; }
-  querySelector(selector) { return this.children.find(child => child.className?.split(' ').includes(selector.slice(1))) || null; }
+  querySelector(selector) {
+    const match = this.children.find(child => child.className?.split(' ').includes(selector.slice(1)));
+    return match || this.children.map(child => child.querySelector(selector)).find(Boolean) || null;
+  }
   addEventListener(name, listener) { this[name + 'Listener'] = listener; }
   showModal() { this.open = true; }
   close() { this.open = false; this.closeListener(); }
@@ -70,6 +74,18 @@ class Element {
   getBoundingClientRect() { return { left: 0, top: 0, width: 22, height: 22 }; }
 }
 
+function trumpTable() {
+  const table = new Element('section');
+  const north = new Element('div'), badge = new Element('div');
+  north.className = 'north-badge';
+  badge.className = 'trump-display';
+  badge.setAttribute('role', 'status');
+  badge.setAttribute('aria-live', 'polite');
+  north.append(badge);
+  table.append(north);
+  return { table, north, badge };
+}
+
 test('trump aura follows all four suits and both special cards without changing gameplay suit color', () => {
   const priorDocument = globalThis.document, priorWindow = globalThis.window, priorComputed = globalThis.getComputedStyle;
   const priorDialog = globalThis.HTMLDialogElement;
@@ -78,7 +94,7 @@ test('trump aura follows all four suits and both special cards without changing 
   globalThis.window = { innerWidth: 390, innerHeight: 844 };
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '0' });
   try {
-    const table = new Element('section');
+    const { table, north, badge } = trumpTable();
     const examples = [
       ...Object.entries(TRUMP_COLORS).filter(([suit]) => suit !== 'none').map(([trump, aura]) => ({ trump, reveal: { kind: 'number', suit: trump, rank: 4 }, aura })),
       { trump: null, phase: 'trump', reveal: { kind: 'wizard' }, aura: 'var(--accent)' },
@@ -91,8 +107,13 @@ test('trump aura follows all four suits and both special cards without changing 
       const state = { phase: 'bid', round: 1, eventSeq: 1, events: [{ type: 'round', round: 1, seq: 1, time: 1000 }], trick: [], ...example };
       const before = JSON.stringify(state);
       renderTrumpDisplay(table, state);
-      assert.equal(table.children.length, 1, 'rerenders replace the badge rather than duplicating it');
-      const badge = table.children[0], label = badge.children[0];
+      assert.deepEqual(table.children, [north]);
+      assert.deepEqual(north.children, [badge], 'the React host stays in place');
+      assert.equal(badge.children.length, 1, 'rerenders never duplicate the trump badge');
+      const [label] = badge.children;
+      renderTrumpDisplay(table, state);
+      assert.equal(badge.children[0], label);
+      assert.equal(label.tagName, example.reveal ? 'button' : 'div');
       assert.equal(badge.style['--trump-aura-color'], example.aura);
       assert.equal(table.style['--trump-color'], TRUMP_COLORS[example.trump || 'none']);
       assert.equal(badge.attributes.role, 'status');
@@ -129,7 +150,7 @@ test('the public follow-suit chip stays beside trump while the lead suit is esta
   const priorDocument = globalThis.document;
   globalThis.document = { createElement: tag => new Element(tag) };
   t.after(() => { globalThis.document = priorDocument; });
-  const table = new Element('section');
+  const { table, badge } = trumpTable();
   const jester = { player: 0, card: { kind: 'jester' } };
   const lead = { player: 1, card: { kind: 'number', suit: 'red', rank: 7 } };
   const wizard = { player: 2, card: { kind: 'wizard' } };
@@ -143,14 +164,15 @@ test('the public follow-suit chip stays beside trump while the lead suit is esta
     ['standard', [], false],
   ]) {
     renderTrumpDisplay(table, { trump: 'blue', options: { deckMode }, trick });
-    assert.equal(table.children.length, 1);
-    const [trumpBadge, followBadge] = table.children[0].children;
+    assert.equal(badge.children.length, visible ? 2 : 1);
+    const [trumpBadge, followBadge] = badge.children;
     assert.equal(trumpBadge.className, 'table-trump');
     assert.equal(!!followBadge, visible);
     if (visible) {
       assert.equal(followBadge.className, 'table-lead-suit');
       assert.equal(followBadge.style['--lead-suit-color'], 'var(--suit-red)');
-      assert.match(followBadge.innerHTML, /跟：[\s\S]*<svg[\s\S]*<span>红<\/span>/);
+      assert.match(followBadge.attributes['aria-label'], /^跟红/);
+      assert.match(followBadge.innerHTML, /· 跟<\/span><span class="trump-suit-icon" aria-hidden="true"><svg/);
     }
   }
 });
@@ -169,9 +191,13 @@ test('HUD capsules, played owner dots and winner badges use distinct shared toke
   const owner = declarations('src/styles/table-stage.css', played + ' > small');
   const dot = declarations('src/styles/table-stage.css', played + ' > small::before');
   const winner = declarations('src/styles/table-stage.css', played + '.winner .played-state');
-  const seat = declarations('src/styles/table-stage.css', screen + ' .table .player .seat-plate');
-  const lead = declarations('src/styles/table-stage.css', screen + ' .table .trump-display .table-lead-suit');
-  for (const capsule of [seat, lead]) assert.equal(capsule.background, 'var(--ui-hud-surface)');
+  const seat = declarations('src/styles/table-stage.css', '.opponents .player');
+  assert.equal(seat.background, 'rgba(10, 17, 15, .56)');
+  assert.equal(seat['border-radius'], 'var(--radius-pill)');
+  assert.equal(declarations('src/styles/table-stage.css', '.seat-plate').background, undefined);
+  const lead = declarations('src/styles/table-stage.css', '.table-lead-suit');
+  assert.equal(lead.color, 'var(--lead-suit-color)');
+  assert.equal(lead.background, undefined);
   assert.equal(owner.background, 'var(--ui-hud-chip)');
   assert.equal(owner['border-radius'], 'var(--radius-pill)');
   assert.equal(owner.height, '20px');
@@ -187,25 +213,33 @@ test('HUD capsules, played owner dots and winner badges use distinct shared toke
   assert.equal(declarations('src/styles/table-stage.css', 'body[data-phase="finished"] .played-cards').opacity, undefined);
 });
 
-test('trump badge and reveal label combine the requested surface, elevation and suit halo', () => {
-  for (const selector of ['body[data-screen="game"] .table .trump-display .table-trump', '.trump-reveal-label']) {
-    const style = declarations('src/styles/table-stage.css', selector);
-    assert.equal(style.background, 'var(--ui-surface)');
-    assert.equal(style.color, 'var(--trump-aura-color)');
-    assert.equal(style['box-shadow'], 'var(--effect-trump-halo)');
-    assert.equal(style.border, '1px solid var(--trump-aura-color)');
-  }
+test('the north badge combines round, trump and follow-suit while the reveal keeps its halo', () => {
+  const tableCSS = 'src/styles/table-stage.css';
+  const reveal = declarations(tableCSS, '.trump-reveal-label');
+  assert.equal(reveal.background, 'var(--ui-surface)');
+  assert.equal(reveal.color, 'var(--trump-aura-color)');
+  assert.equal(reveal['box-shadow'], 'var(--effect-trump-halo)');
+  assert.equal(reveal.border, '1px solid var(--trump-aura-color)');
   assert.match(tokens['--effect-trump-halo'], /^var\(--shadow-2\), .*currentColor 35%/);
-  // Inspect the actual later CSS imports too, not only the component stylesheet.
-  const badge = 'body[data-screen="game"] .table .trump-display .table-trump';
+
   const cascade = {};
+  const north = {};
+  const badge = 'body[data-game-theme="wizard"][data-screen="game"] .north-badge .table-trump';
   for (const [, path] of read('src/main.js').matchAll(/import '\.\/([^']+\.css)'/g)) {
     Object.assign(cascade, declarations('src/' + path, badge));
+    Object.assign(north, declarations('src/' + path, '.north-badge'));
   }
-  assert.equal(cascade.background, 'var(--ui-surface)');
-  assert.equal(cascade.border, '1px solid var(--trump-aura-color)');
-  assert.equal(cascade['box-shadow'], 'var(--effect-trump-halo)');
-  assert.equal(cascade.padding, '4px 8px');
+  assert.equal(north.background, 'rgba(10, 17, 15, .62)');
+  assert.equal(north.border, '1px solid var(--ui-border)');
+  assert.equal(north['border-radius'], 'var(--radius-pill)');
+  assert.equal(north.display, 'inline-flex');
+  assert.equal(north.height, '30px');
+  assert.equal(north['white-space'], 'nowrap');
+  assert.equal(cascade.background, 'none');
+  assert.equal(cascade.border, '0');
+  assert.equal(cascade.color, 'var(--trump-color)');
+  assert.equal(cascade.padding, '0');
+  assert.equal(declarations(tableCSS, '.north-badge button.table-trump::after').height, '44px');
 });
 
 mkdirSync('.local/component-tests', { recursive: true });

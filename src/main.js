@@ -36,7 +36,6 @@ import { backendId, backendStorage, isDomestic, gameLobbyURL, invitationURL, nor
 import { copyShareValue } from './share-link.js';
 import { restoreDialogFocus } from './dialog.js';
 import { actionableTurn, nextTurnCue } from './turn-cue.js';
-import { scrollScorePanelToPlayer } from './table-summary.js';
 import { readNickname, saveNickname } from './nickname-preference.js';
 import { ScoreBubbles } from './score-bubbles.js';
 import { ScreenDirection } from './screen-direction.js';
@@ -165,7 +164,7 @@ let persistTimer, pageSuspended = false;
 let joinOpen = new URLSearchParams(location.search).has('room');
 let joinDraft = null;
 let joinNeedsNickname;
-let quickPlay = localStore.getItem('wizard-quick-play') !== 'false';
+let quickPlay = localStore.getItem('wizard-quick-play') === 'true';
 let pendingBid = null, pendingTrump = null, lastTrickOpen = false, lastTrickRound = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
 let confirmation = null, continuationMinimized = false, lobbyNavigationPending = false;
@@ -186,7 +185,7 @@ const qualityHint = new GraphicsQualityHint({
 globalThis.addEventListener('blur', () => qualityHint.dismiss());
 document.addEventListener('visibilitychange', () => { if (document.hidden) qualityHint.dismiss(); });
 let hoveredCard = null;
-let selectedCard = null, handExpanded = false, handCollapsed = false, handSort = sessionStore.getItem('wizard-hand-sort') === 'rank' ? 'rank' : 'suit', handScroll = 0, gridScroll = 0, selectionContext = '';
+let selectedCard = null, handExpanded = false, handPeekOpen = false, handSort = sessionStore.getItem('wizard-hand-sort') === 'rank' ? 'rank' : 'suit', handScroll = 0, gridScroll = 0, selectionContext = '';
 let selectionAuto = false;
 let foresightSort = ['suit', 'rank'].includes(sessionStore.getItem('wizard-foresight-sort')) ? sessionStore.getItem('wizard-foresight-sort') : null;
 let renderedTableKey = null;
@@ -201,9 +200,11 @@ document.addEventListener('pointermove', event => {
 document.addEventListener('pointercancel', () => { if (selectionPointer) selectionPointer.dragged = true; }, {capture:true, passive:true});
 // Capture before a control's handler can redraw the hand and detach its target.
 document.addEventListener('click', event => {
-  if (!selectedCard || pendingPlay || modalIsOpen() || event.button !== 0 || selectionPointer?.dragged) return;
+  if ((!selectedCard && !handPeekOpen) || pendingPlay || modalIsOpen() || event.button !== 0 || selectionPointer?.dragged) return;
   if (!(event.target instanceof Element) || event.target.closest('button,a,input,select,textarea,summary,label,dialog,[role="dialog"],[role="button"],[contenteditable="true"],#table-menu-panel,#table-score-panel,#last-trick-panel,#last-trick-toggle,#room-chat,#rename-panel,.settings-content,.settlement-details-body')) return;
+  if (!event.target.closest('.table')) return;
   selectedCard = null;
+  handPeekOpen = false;
   selectionAuto = false;
   refreshSelection();
 }, true);
@@ -290,7 +291,7 @@ const actions = {
   changeBotDifficulty(value) {
     preferredBotDifficulty = value; updateUIDraft({preferredBotDifficulty});
   },
-  addBot: showPlayers => addBotToLobby({showPlayers}),
+  addBot: fill => addBotToLobby(fill),
   removePlayer,
   async invite(trigger) {
     if (await copyShareValue(invitationURL(room, spectating), {trigger, fallback:'#invite'})) notify('已复制邀请链接');
@@ -328,8 +329,9 @@ const actions = {
   submitPlay,
   inspectHandCard(id) { if (handMotion.canHover) handMotion.inspect(id); },
   scrollHand,
-  toggleHandExpanded() { handCollapsed = false; handExpanded = !handExpanded; refreshHand(); },
-  toggleHandCollapsed,
+  toggleHandExpanded() { handPeekOpen = false; handExpanded = !handExpanded; refreshHand(); },
+  handTransitionEnd: () => layoutSchedule.request(),
+  setHandPeekOpen(open) { handPeekOpen = open; refreshSelection(); },
   toggleHandSort,
   toggleForesightSort,
   toggleSettlementPeek,
@@ -343,7 +345,7 @@ function uiModel() {
     roomInput: roomFromURL || storedRoom,
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
     lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard, selectionAuto,
-    handExpanded, handCollapsed, handSort, foresightSort, pendingPlay: !!pendingPlay,
+    handExpanded, handPeekOpen, handSort, foresightSort, pendingPlay: !!pendingPlay,
     pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
     pendingSettlement: !!pendingSettlement, settlementBoardPeek, scoresOpen, menuOpen, scoreSource, settingsOpen, rulesOpen,
     confirmation, continuationMinimized,
@@ -408,7 +410,8 @@ function render() {
   if (pendingSettlement && (pendingSettlement.context !== settlementContext || !networkReady && !practice)) pendingSettlement = null;
   const context = pendingContext();
   if (context !== selectionContext) {
-    selectedCard = autoSelectedCard(state, me, { connected: practice || networkReady, spectating, handCollapsed });
+    handPeekOpen = false;
+    selectedCard = autoSelectedCard(state, me, { connected: practice || networkReady, spectating });
     selectionAuto = selectedCard !== null;
     pendingPlay = null;
     selectionContext = context;
@@ -422,7 +425,7 @@ function render() {
   }
   if (state.phase === 'lobby' && lobbyPanelRoom !== `${backendId()}:${room}:${me}`) {
     lobbyPanelRoom = `${backendId()}:${room}:${me}`;
-    lobbyPanel = isHost ? 'rules' : 'players';
+    lobbyPanel = 'players';
   }
   renderUI(uiModel());
   syncPresentation();
@@ -442,7 +445,7 @@ function render() {
 }
 
 function localHandKey(player) {
-  return JSON.stringify([roomEpoch, me, handExpanded, handCollapsed, handSort, !!state?.foresightActive,
+  return JSON.stringify([roomEpoch, me, handExpanded, handSort, !!state?.foresightActive,
     sortCards(player?.hand || [], handSort).map(card => card.id)]);
 }
 function sameRuleOptions(a, b) {
@@ -505,18 +508,20 @@ function submitTrump(suit) {
     pendingTrump = null; updateUIDraft({pendingTrump:null});
   }
 }
-function addBotToLobby({showPlayers = false} = {}) {
+function addBotToLobby(fill) {
   if (!isHost || state?.phase !== 'lobby' || state.players.length >= 6 ||
       (!practice && !networkReady) || state.lifecycle?.paused || state.lifecycle?.reconnecting || state.lifecycle?.continuationVote) return;
   const difficulty = preferredBotDifficulty;
   if (practice) {
     try {
-      const id = uuidV4();
-      addPlayer(game, id, '', true, true);
-      game.players.find(p => p.id === id).botDifficulty = difficulty;
+      const count = fill ? Math.max(0, 3 - game.players.length) : 1;
+      for (let i = 0; i < count; i++) {
+        addPlayer(game, uuidV4(), '', true, true);
+        game.players.at(-1).botDifficulty = difficulty;
+      }
     } catch (error) { notify(error.message); return; }
-  } else if (!roomControl('addbot', {difficulty})) return;
-  const switchPanel = showPlayers && lobbyPanel === 'rules' && matchMedia('(max-width: 1024px)').matches;
+  } else if (!roomControl('addbot', {difficulty, fill})) return;
+  const switchPanel = fill && lobbyPanel === 'rules' && matchMedia('(max-width: 1024px)').matches;
   if (switchPanel) lobbyPanel = 'players';
   if (practice) broadcast();
   else if (switchPanel) render();
@@ -584,12 +589,11 @@ function syncPresentation() {
   const handCount = state?.players.find(player => player.id === me)?.count ?? 0;
   document.body.style.setProperty('--hand-count', String(Math.max(1, handCount)));
   document.body.style.setProperty('--fan-height', `${handCount <= 5 ? 216 : handCount <= 15 ? 204 : 194}px`);
-  document.body.classList.toggle('hand-expanded', handExpanded && !handCollapsed);
-  document.body.classList.toggle('hand-collapsed', handCollapsed);
+  document.body.classList.toggle('hand-expanded', handExpanded);
   social.positionNotices?.();
   if (structureChanged) layoutSchedule.request({force:true});
   else layoutSchedule.request();
-  const observed = '.table,.own-status,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.game-room-controls,.roundbar,.trump-display,.play-confirm,.table-result,.opponents .player,.spectator-banner,.spectator-activity' + (state?.foresightActive ? ',.foresight-heading' : '');
+  const observed = '.table,.own-badge,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.north-badge,.bid-wait-pill,#notice,.play-confirm,.table-result,.opponents .player,.spectator-banner,.spectator-activity' + (state?.foresightActive ? ',.foresight-heading' : '');
   const layoutNodes = new Set(document.querySelectorAll(observed));
   for (const node of observedLayoutNodes) {
     if (!layoutNodes.has(node)) { tableLayoutObserver.unobserve(node); observedLayoutNodes.delete(node); }
@@ -792,7 +796,6 @@ function showPlayerDetails(id) {
   scoreSource = id;
   updateFloatingHUD(scoresOpen);
   if (scoresOpen) {
-    scrollScorePanelToPlayer($('#table-score-panel'), id);
     $('.close-scores')?.focus({preventScroll:true});
   }
 }
@@ -915,7 +918,7 @@ function leaveRoom(message = '', announce = false, keep = true) {
   joinNeedsNickname = false;
   confirmation = rulesTrigger = null;
   selectedCard = null; pendingPlay=null;pendingSettlement=null;seenEventSeq = null;
-  practiceSaved = readPractice(localStore); handExpanded = false;handCollapsed=false;
+  practiceSaved = readPractice(localStore); handExpanded = false; handPeekOpen = false;
   history.replaceState(null, '', location.pathname);
   notify(message); render();
 }
@@ -1006,9 +1009,10 @@ function submitSettlement(type) {
 }
 function refreshSelection() {
   hoveredCard = null;
-  updateUIDraft({selectedCard, hoveredCard, selectionAuto, pendingPlay:!!pendingPlay}, {sync:true});
+  updateUIDraft({handPeekOpen, selectedCard, hoveredCard, selectionAuto, pendingPlay:!!pendingPlay}, {sync:true});
   handMotion.selected = selectedCard;
   handMotion.layout();
+  layoutSchedule.request();
 }
 function scrollHand(hand) {
   if (handExpanded) gridScroll = hand.scrollTop;
@@ -1029,16 +1033,15 @@ function refreshHand() {
     else handScroll = hand.scrollLeft;
   }
   hoveredCard = null;
-  updateUIDraft({handExpanded, handCollapsed, handSort, selectedCard, hoveredCard, selectionAuto}, {sync:true});
-  document.body.classList.toggle('hand-expanded', handExpanded && !handCollapsed);
-  document.body.classList.toggle('hand-collapsed', handCollapsed);
+  updateUIDraft({handExpanded, handPeekOpen, handSort, selectedCard, hoveredCard, selectionAuto}, {sync:true});
+  document.body.classList.toggle('hand-expanded', handExpanded);
   handMotion.attach(hand, previous, selectedCard);
   renderedHandKey = localHandKey(state?.players.find(player => player.id === me));
   restoreHandScroll(hand);
   layoutSchedule.request();
 }
 function selectHandCard(id) {
-  if (pendingPlay || handCollapsed) return;
+  if (pendingPlay) return;
   if (quickPlay && id === selectedCard && !selectionAuto) submitPlay(id);
   else {
     selectedCard = id;
@@ -1046,17 +1049,10 @@ function selectHandCard(id) {
     refreshSelection();
   }
 }
-function toggleHandCollapsed() {
-  handCollapsed = !handCollapsed;
-  if (handCollapsed) {
-    selectedCard = null;
-    selectionAuto = false;
-  }
-  refreshHand();
-}
 function toggleHandSort() {
   handSort = handSort === 'suit' ? 'rank' : 'suit';
   sessionStore.setItem('wizard-hand-sort', handSort);
+  updateUIDraft({handSort});
   refreshHand();
 }
 function toggleForesightSort() {
@@ -1067,7 +1063,7 @@ function toggleForesightSort() {
 
 function submitPlay(cardId) {
   const card = state?.players.find(p => p.id === me)?.hand?.find(c => c.id === cardId);
-  if (pendingPlay || handCollapsed || spectating || !card || (!practice && !networkReady) || playBlockedReason(state, me, card)) return;
+  if (pendingPlay || spectating || !card || (!practice && !networkReady) || playBlockedReason(state, me, card)) return;
   const requestId = uuidV4();
   pendingPlay = { id: cardId, context: pendingContext(), requestId };
   refreshSelection();
@@ -1206,6 +1202,10 @@ function startPractice() {
   game = createGame(domestic ? 'cn' : 'global'); addPlayer(game, me, nickname, false, automaticName, domestic ? selectedNicknameId : undefined);
   addPlayer(game, uuidV4(), '', true, true); addPlayer(game, uuidV4(), '', true, true);
   networkReady = true; busy = false; game.options.short = true; practicePaused = false; practiceRemaining = null; practiceCollection = null; pendingSettlement = null; seenEventSeq = null;
+  // Prime the presentation clock on the lobby projection before the first deal.
+  state = viewFor(game, me);
+  updateEventEffects(true);
+  applyPublicAction(game, me, { type: 'start' });
   notify(''); broadcast();
 }
 function launch(host, restored = null, {nameSaved = false} = {}) {
@@ -1263,7 +1263,6 @@ function launch(host, restored = null, {nameSaved = false} = {}) {
 function returnFromChatToTable() {
   let target;
   if (state?.phase === 'play') {
-    if (handCollapsed) { handCollapsed = false; refreshHand(); }
     target = $('.hand .card.selected') || $('.hand .card.playable') || $('#confirm-play') || $('.hand');
   } else if (state?.phase === 'bid') {
     target = $('.bid-options .bid:not(:disabled):not([hidden])') || $('.action-panel');
@@ -1331,7 +1330,16 @@ const music = new BackgroundMusic();
 const directory = new RoomDirectory({
   onJoin(selectedRoom) {
     if (busy || state) return;
-    launch(false, { role: 'guest', room: selectedRoom, me: '' });
+    changeRoomCode(selectedRoom);
+    if (!saveName(false)) {
+      if (domestic) return;
+      setJoinOpen(true);
+      joinNeedsNickname = true;
+      updateUIDraft({joinDraft, joinNeedsNickname}, {sync:true});
+      $('#join-nickname')?.focus();
+      return;
+    }
+    launch(false, null, {nameSaved:true});
   },
   onWatch(selectedRoom) {
     if (busy || state) return;
@@ -1339,10 +1347,11 @@ const directory = new RoomDirectory({
   },
   onRefresh() { presence?.wake(); },
 });
-const spectatorActivity = document.createElement('section');
+const spectatorActivity = document.createElement('details');
 spectatorActivity.className = 'spectator-activity'; spectatorActivity.hidden = true;
 spectatorActivity.setAttribute('aria-label', '观战公开操作记录');
-spectatorActivity.innerHTML = '<h2>公开操作</h2><ol aria-live="polite" aria-relevant="additions"></ol>';
+spectatorActivity.innerHTML = '<summary>公开操作</summary><ol aria-live="polite" aria-relevant="additions"></ol>';
+spectatorActivity.addEventListener('toggle', () => layoutSchedule.request());
 document.body.append(spectatorActivity);
 let presence;
 setInterval(updateCountdown, 250);

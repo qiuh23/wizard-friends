@@ -37,9 +37,13 @@ export function targetStatus(player, settled = false) {
   if (gap > 0) return { text: '还差', value: gap, state: 'pending' };
   return { text: settled ? '本轮成功' : '暂时达标', value: 0, state: settled ? 'success' : 'matched' };
 }
+export function predictionState(player) {
+  if (!Number.isInteger(player?.bid)) return 'pending';
+  if (player.won === player.bid) return 'matched';
+  return player.won > player.bid ? 'over' : 'under';
+}
 export function visibleTargetState(state, player) {
-  if (!['play', 'trickEnd', 'roundEnd', 'finished'].includes(state?.phase)) return 'unknown';
-  return targetStatus(player, ['roundEnd', 'finished'].includes(state.phase)).state;
+  return ['play', 'trickEnd', 'roundEnd', 'finished'].includes(state?.phase) ? predictionState(player) : 'pending';
 }
 export function playBlockedReason(state, me, card) {
   if (state.lifecycle?.paused) return '房主已暂停，恢复后可操作';

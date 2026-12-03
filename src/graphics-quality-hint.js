@@ -1,7 +1,7 @@
 import { QualityHintOnce } from './graphics-quality.js';
 
 // Protect actual cards, seats and all game controls, not just one assumed phone layout.
-export const QUALITY_HINT_OBSTACLES = '.player,.played,.hand-section,.own-status,.game-toolbar,.hand-tools,.roundbar,.trump-display,.bid-panel,.bid-options,.foresight-hands,.table-result,.lifecycle-banner,.continuation-panel,.table-menu-panel:not([hidden]),.table-score-panel:not([hidden]),.rules-modal,.chat-panel';
+export const QUALITY_HINT_OBSTACLES = '.player,.played,.hand-section,.own-badge,.game-toolbar,.hand-tools,.roundbar,.trump-display,.bid-panel,.bid-options,.foresight-hands,.table-result,.lifecycle-banner,.continuation-panel,.table-menu-panel:not([hidden]),.table-score-panel:not([hidden]),.rules-modal,.chat-panel';
 export function qualityHintPosition(width, height, viewport, obstacles) {
   const { left = 0, top = 0, right, bottom } = viewport, gap = 10;
   if (width > right - left - gap * 2 || height > bottom - top - gap * 2) return null;

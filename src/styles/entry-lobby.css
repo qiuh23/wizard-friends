@@ -675,13 +675,6 @@ body[data-screen="lobby"] .room-heading .room-operations .danger {
 }
 .lobby-content .bot-controls select { color-scheme: dark; }
 .lobby-content .bot-controls #bot-difficulty { padding-inline: var(--space-3); }
-.lobby-content .bot-controls #addbot {
-  padding: 0 var(--space-3);
-  min-height: 46px;
-  font-size: var(--font-size-14);
-  font-weight: 500;
-  background: var(--ui-surface);
-}
 .home-directory #online-count .ui-icon { width: 14px; height: 14px; }
 .lobby-content .bot-controls :is(select,button):hover:not(:disabled) {
   background-color: var(--ui-control-hover);
@@ -1001,10 +994,6 @@ body[data-screen="home"] .room-directory-tools button {
 
 @media (max-width:640px) {
   .lobby-content .bot-controls :is(select,button) {
-    font-size: var(--font-size-13);
-    padding-inline: var(--space-2);
-  }
-  .lobby-content .bot-controls #addbot {
     font-size: var(--font-size-13);
     padding-inline: var(--space-2);
   }
@@ -1835,3 +1824,16 @@ body[data-game-theme="wizard"][data-screen="home"] .home-recovery-item {
 @media (max-width:640px) and (orientation:portrait) {
   .rules-setup .rule-groups { gap: 10px; }
 }
+
+.rules-setup .rule-groups > :is(fieldset, .advanced-variants) { grid-column: 1 / -1; }
+.advanced-variants > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--gold);
+  cursor: pointer;
+}
+.advanced-variants > summary small { color: var(--ui-text-muted); font-size: var(--font-size-12); }
+.advanced-variants fieldset { margin-block: 6px; }

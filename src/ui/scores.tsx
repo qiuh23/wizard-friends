@@ -1,44 +1,81 @@
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { RoomModel } from './types';
-import { Icon } from './primitives';
-import { playerTotals, rankPlayers } from '../table-summary.js';
+import { IconButton, Prediction } from './primitives';
+import { rankPlayers, scoreHistoryRows, scrollScorePanelToPlayer } from '../table-summary.js';
+import { shortSeatName } from '../table-layout.js';
 
 const signed = (value: number) => `${value >= 0 ? '+' : ''}${value}`;
 
 function ScoreHistory({ model }: { model: RoomModel }) {
   const { state, me, scoreSource } = model;
-  const columnClass = (id: string) => [id === me && 'ledger-self', id === scoreSource && 'ledger-focus'].filter(Boolean).join(' ') || undefined;
-  const rows = state.history.map(h => ({ ...h, settled: true }));
-  if (state.round && !rows.some(h => h.round === state.round)) rows.push({ round: state.round, settled: false, result: state.players.map(p => ({ id: p.id, bid: p.bid, won: p.won, total: p.score, bidSubmitted: p.bidSubmitted, delta: 0 })) });
-  return <section className="score-ledger" aria-labelledby="ledger-title"><h3 id="ledger-title">逐轮计分表</h3><p className="ledger-hint">每轮预测 / 实赢以墩计；得分按预测偏差计算。横向滑动查看所有玩家。</p><div className="history-scroll" tabIndex={0} aria-label="逐轮计分表，可横向滚动"><table>
-    <caption className="sr-only">每轮每人的预测墩数、实际赢墩、轮次得分和累计分</caption>
-    <thead><tr><th scope="col">轮次</th>{state.players.map(p => <th key={p.id} scope="col" data-player-col={p.id} className={columnClass(p.id)}>{p.name}{p.id === me ? ' · 你' : ''}</th>)}</tr></thead>
-    <tbody>{rows.length ? rows.map(h => <tr key={h.round} className={h.settled ? '' : 'in-progress'}><th scope="row">第 {h.round} 轮{!h.settled && <small>进行中</small>}</th>{state.players.map(p => {
-      const r = h.result.find(row => row.id === p.id);
-      return <td key={p.id} data-player-col={p.id} className={columnClass(p.id)}>{r ? <div className="ledger-cell"><span>预测 <b>{r.bid ?? (r.bidSubmitted ? '未公开' : '—')}</b></span><span>实赢 <b>{r.won}</b></span><span>得分 <b className={h.settled ? r.delta >= 0 ? 'positive' : 'negative' : ''}>{h.settled ? signed(r.delta) : '待结算'}</b></span><span>累计 <b>{r.total}</b></span></div> : '—'}</td>;
-    })}</tr>) : <tr><td colSpan={state.players.length + 1}>开始游戏后记录每轮成绩</td></tr>}</tbody>
-  </table></div></section>;
+  const columnClass = (id: string) => [id === me && 'ledger-self', id === scoreSource && 'ledger-focus'].filter(Boolean).join(' ');
+  return <section className="score-ledger">
+    <p className="ledger-hint">上行实赢/预测，下行本轮得分。</p>
+    <div className="history-scroll" role="region" tabIndex={0} aria-label="逐轮明细，可横向滚动"><table>
+      <caption className="sr-only">逐轮实赢、预测、得分和累计分</caption>
+      <thead><tr><th scope="col">轮次</th>{state.players.map((p, index) =>
+        <th key={p.id} scope="col" title={p.name} data-player-col={p.id} className={columnClass(p.id)}>{shortSeatName(p.name, index, p.id === me, false)}</th>)}</tr></thead>
+      <tbody>{scoreHistoryRows(state).map(h => <tr key={h.round}>
+        <th scope="row">R{h.round}</th>{state.players.map(p => {
+          const r = h.result.find(row => row.id === p.id);
+          const delta = r && h.settled ? signed(r.delta) : '…';
+          return <td key={p.id} data-player-col={p.id} className={columnClass(p.id)} title={r && `累计 ${r.total} 分`}
+            aria-label={r && `实赢 ${r.won}，预测 ${r.bid ?? '未公开'}，得分 ${delta}，累计 ${r.total}`}>
+            {r ? <div className="ledger-cell"><Prediction player={r}/><b>{delta}</b></div> : '—'}
+          </td>;
+        })}
+      </tr>)}</tbody>
+    </table></div>
+  </section>;
+}
+
+function ScoreTabs({ model, panel }: { model: RoomModel; panel: RefObject<HTMLElement | null> }) {
+  const { state, me, scoreSource } = model;
+  const [tab, setTab] = useState('ranking');
+  useLayoutEffect(() => {
+    if (tab === 'history' && scoreSource) scrollScorePanelToPlayer(panel.current, scoreSource);
+  }, [tab, scoreSource]);
+  const finalRound = ['roundEnd', 'finished'].includes(state.phase) && state.history.find(h => h.round === state.round);
+  return <div>
+    <div className="score-tabs" role="tablist" aria-label="记分簿">
+      {['ranking', 'history'].map(id => <button type="button" key={id} id={`tab-${id}`} role="tab" aria-controls={`panel-${id}`}
+        aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 'ranking' : event.key === 'End' || id === 'ranking' ? 'history' : 'ranking';
+          setTab(next);
+          panel.current?.querySelector<HTMLButtonElement>(`#tab-${next}`)?.focus();
+        }}>{id === 'ranking' ? '总分榜' : '逐轮明细'}</button>)}
+    </div>
+    <div id="panel-ranking" role="tabpanel" aria-labelledby="tab-ranking" hidden={tab !== 'ranking'}>
+      <section className="panel scoreboard" aria-label="总分排名">
+        <div className="score-columns" aria-hidden="true"><span>名次</span><span>玩家</span><span>赢/估</span><span>总分</span></div>
+        {rankPlayers(state.players).map(({ player, rank }) => {
+          const result = finalRound && finalRound.result.find(r => r.id === player.id);
+          const rowClass = `score-row${player.id === me ? ' score-row-self' : ''}${player.id === scoreSource ? ' score-row-focus' : ''}`;
+          return <div key={player.id} className={rowClass} data-player-row={player.id}>
+            <span className="rank" data-rank={rank}>{rank}</span>
+            <span className="score-name" title={player.name}>{player.name}{player.id === me && <small>你</small>}</span>
+            <Prediction player={result || player}/>
+            <b className="score-total">{player.score}{result && <small>{signed(result.delta)}</small>}</b>
+          </div>;
+        })}
+      </section>
+      <details className="journal-details"><summary>对局记录</summary><section className="panel journal">
+        {state.log.slice(-7).map((line, i) => <p key={i}>{line}</p>)}
+      </section></details>
+    </div>
+    <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden={tab !== 'history'}>
+      {tab === 'history' && <ScoreHistory model={model}/>}
+    </div>
+  </div>;
 }
 
 export const Scores = memo(function Scores({ model }: { model: RoomModel }) {
-  const { state, me, scoresOpen, scoreSource } = model;
-  const roundEnd = ['roundEnd', 'finished'].includes(state.phase);
-  return <aside id="table-score-panel" aria-label="计分表与玩家信息" hidden={!scoresOpen}>
-    <button className="close-scores table-icon-button" onClick={model.actions?.closeScores} aria-label="关闭计分表" title="关闭计分表"><Icon name="close" /><span className="control-label">关闭</span></button>
-    <ScoreHistory model={model} />
-    <section className="panel scoreboard"><div className="section-label">预言排行榜 <span>总分</span></div>
-      {rankPlayers(state.players).map(({ player, rank }) => {
-        const totals = playerTotals(state, player.id);
-        const rowClass = `score-row${rank === 1 ? ' score-row-first' : ''}${player.id === me ? ' score-row-self' : ''}${player.id === scoreSource ? ' score-row-focus' : ''}`;
-        return <div key={player.id} className={rowClass} data-player-row={player.id}><span className="rank">{String(rank).padStart(2, '0')}</span><span>{player.name}{player.id === me && <small>你</small>}<small>胜局 {totals.matchWins} · 本局赢 {totals.tricks} 墩 · 猜中 {totals.exactRounds} 轮</small></span><b>{player.score}</b></div>;
-      })}
-      {roundEnd && <div className="round-results"><h4>第 {state.round} 轮得分</h4>{state.history.at(-1)?.result.map(r => <div key={r.id}><span>{state.players.find(p => p.id === r.id)?.name} <small>{r.won}/{r.bid} 墩</small></span><b className={r.delta > 0 ? 'positive' : 'negative'}>{r.delta > 0 ? '+' : ''}{r.delta}</b></div>)}</div>}
-    </section>
-    <details className="journal-details"><summary>对局记录</summary><section className="panel journal"><div className="section-label">牌桌记事 <span>↙</span></div>{state.log.slice(-7).map((line, i) => <p key={i}>{line}</p>)}</section></details>
+  const panel = useRef<HTMLElement>(null);
+  return <aside ref={panel} id="table-score-panel" aria-label="记分簿" hidden={!model.scoresOpen}>
+    <IconButton className="close-scores" name="close" label="关闭记分簿" onClick={model.actions?.closeScores}/>
+    {model.scoresOpen && <ScoreTabs key={model.scoreSource ?? 'all'} model={model} panel={panel}/>}
   </aside>;
-}, ({ model: prev }, { model: next }) => {
-  if (!prev.scoresOpen && !next.scoresOpen) return true;
-  return prev.scoresOpen === next.scoresOpen && prev.scoreSource === next.scoreSource && prev.me === next.me &&
-    prev.state.phase === next.state.phase && prev.state.round === next.state.round &&
-    prev.state.players === next.state.players && prev.state.history === next.state.history && prev.state.log === next.state.log;
 });
