@@ -8,7 +8,7 @@ if [[ -f /etc/wizard-friends/server.env ]]; then
   EXISTING_ORIGIN=$(sed -n 's/^PUBLIC_ORIGIN=//p' /etc/wizard-friends/server.env)
   PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-$EXISTING_ORIGIN}
 else
-  PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://115.29.188.62:8081}
+  PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-https://wizard.magical-athlete-online.cn}
 fi
 PORT=${PORT:-3002}
 LEGACY_PUBLIC_ORIGIN=${LEGACY_PUBLIC_ORIGIN:-}
@@ -19,9 +19,6 @@ export PUBLIC_PORT
 if [[ $PUBLIC_ORIGIN == https://* ]]; then
   TLS_HOST=${PUBLIC_ORIGIN#https://}
   [[ -s /etc/letsencrypt/live/$TLS_HOST/fullchain.pem && -s /etc/letsencrypt/live/$TLS_HOST/privkey.pem ]] || { echo 'Prepare and verify the exact-host certificate before installing the TLS site; see docs/https-domain-transition.md.' >&2; exit 1; }
-  if [[ -z $LEGACY_PUBLIC_ORIGIN && -f /etc/nginx/sites-available/wizard-friends ]] && grep -Eq 'listen[[:space:]]+8081;' /etc/nginx/sites-available/wizard-friends; then
-    echo 'Existing legacy 8081 listener must be explicitly retained with LEGACY_PUBLIC_ORIGIN during transition.' >&2; exit 1
-  fi
 fi
 for command in nginx sqlite3 python3 flock visudo curl ss; do command -v "$command" >/dev/null || { echo "Missing existing host prerequisite: $command" >&2; exit 1; }; done
 exec 9>/run/lock/wizard-friends.deploy.lock
@@ -109,6 +106,10 @@ mv /etc/nginx/sites-available/wizard-friends.next /etc/nginx/sites-available/wiz
 if ! nginx -t; then
   if [[ -f /etc/nginx/sites-available/wizard-friends.before-prepare ]]; then mv /etc/nginx/sites-available/wizard-friends.before-prepare /etc/nginx/sites-available/wizard-friends; else rm -f /etc/nginx/sites-available/wizard-friends; fi
   exit 1
+fi
+# Clear the single legacy allowlist value installed during the HTTPS transition.
+if [[ $PUBLIC_ORIGIN == https://* && -z $LEGACY_PUBLIC_ORIGIN ]] && grep -Fqx 'ALLOWED_ORIGINS=http://115.29.188.62:8081' /etc/wizard-friends/server.env; then
+  sed -i 's#^ALLOWED_ORIGINS=http://115\.29\.188\.62:8081$#ALLOWED_ORIGINS=#' /etc/wizard-friends/server.env
 fi
 flock -u 8
 cat > /etc/sudoers.d/wizard-friends-deploy <<'SUDO'

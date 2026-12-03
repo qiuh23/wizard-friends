@@ -41,16 +41,21 @@ test('Wizard site supports exact HTTPS on shared 443 and preserves its independe
   assert.throws(() => exactOrigin('https://example.com/path'));
 });
 
-test('offline HTTPS preparation writes a review bundle and never overwrites existing output', async t => {
+test('offline preparation defaults to HTTPS with HTTP-01 and never overwrites existing output', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'wizard-https-review-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const target = join(directory, 'review');
-  const run = () => spawnSync(process.execPath, ['scripts/deploy/prepare-https.mjs', target], { encoding: 'utf8' });
-  assert.equal(run().status, 0);
-  assert.match(await readFile(join(target, 'server.env.patch'), 'utf8'), /PUBLIC_ORIGIN=https:\/\/wizard\.magical-athlete-online\.cn/);
-  assert.match(await readFile(join(target, 'server.env.patch'), 'utf8'), /ALLOWED_ORIGINS=http:\/\/115\.29\.188\.62:8081/);
+  const run = () => spawnSync(process.execPath, ['scripts/deploy/prepare-https.mjs', target], { encoding: 'utf8', env: {} });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const env = await readFile(join(target, 'server.env.patch'), 'utf8');
+  assert.match(env, /^PUBLIC_ORIGIN=https:\/\/wizard\.magical-athlete-online\.cn$/m);
+  assert.match(env, /^ALLOWED_ORIGINS=$/m);
   assert.deepEqual(JSON.parse(await readFile(join(target, 'runtime-config.cloudflare.json'), 'utf8')).backends, [{id:'cloudflare',origin:'',enabled:true}]);
   const original = await readFile(join(target, 'wizard-friends.nginx.conf'), 'utf8');
+  assert.deepEqual(original.match(/^    listen .*;$/gm), ['    listen 80;', '    listen 443 ssl;']);
+  assert.match(original, /location \^~ \/\.well-known\/acme-challenge\//);
+  assert.match(original, /return 308 https:\/\/wizard\.magical-athlete-online\.cn\$request_uri;/);
   assert.notEqual(run().status, 0);
   assert.equal(await readFile(join(target, 'wizard-friends.nginx.conf'), 'utf8'), original);
 });
