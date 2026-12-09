@@ -491,7 +491,7 @@ async function network() {
     expect((await state(host)).players.every(player => player.score === 0)).toBe(true);
     // Observe the ordinary lobby destination without leaving the local test for
     // an external production service; the URL must carry no room credentials.
-    const lobby = domestic ? 'https://magical-athlete-online.cn/' : 'https://magical-athlete.qiuh23.workers.dev/lobby/';
+    const lobby = domestic ? 'https://magical-athlete-online.cn/' : 'https://game-lobby.qiuh23.workers.dev/';
     await guest.route(lobby, route => route.fulfill({ contentType: 'text/html', body: '<title>Lobby destination verified</title>' }));
     await guest.locator('[data-lobby-navigation]').last().click();
     await guest.locator('#confirm-lobby-return').click();

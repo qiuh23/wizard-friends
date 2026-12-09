@@ -27,7 +27,7 @@ try {
   try {
    await page.goto(base+'?SITE_EDITION=global&server=cloudflare');
    await expect(page.locator('#create')).toBeVisible();
-   expect(await page.locator('a[data-lobby-navigation]').getAttribute('href')).toBe(edition==='cn'?'https://magical-athlete-online.cn/':'https://magical-athlete.qiuh23.workers.dev/lobby/');
+   expect(await page.locator('a[data-lobby-navigation]').getAttribute('href')).toBe(edition==='cn'?'https://magical-athlete-online.cn/':'https://game-lobby.qiuh23.workers.dev/');
    await expect(page.locator('[data-server-entry]')).toHaveCount(0);
    if(edition==='cn') {
     await assertCN(page);await expect(page.locator('input#nickname')).toHaveCount(0);

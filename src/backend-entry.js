@@ -45,7 +45,7 @@ export function backendId() { return runtime?.backendId || 'cloudflare'; }
 // origin selects its line, independently of any remembered preference.
 export function gameLobbyURL(currentBackend = backendId()) {
   if (!ids.has(currentBackend)) return null;
-  const address = { aliyun: 'https://magical-athlete-online.cn/', cloudflare: 'https://magical-athlete.qiuh23.workers.dev/lobby/' }[currentBackend];
+  const address = { aliyun: 'https://magical-athlete-online.cn/', cloudflare: 'https://game-lobby.qiuh23.workers.dev/' }[currentBackend];
   return address || null;
 }
 export function relayOrigin(legacy, location = globalThis.location) {

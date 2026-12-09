@@ -1,6 +1,6 @@
 import {test,expect} from './fixtures.js';
 
-const targets={aliyun:'https://magical-athlete-online.cn/',cloudflare:'https://magical-athlete.qiuh23.workers.dev/lobby/'};
+const targets={aliyun:'https://magical-athlete-online.cn/',cloudflare:'https://game-lobby.qiuh23.workers.dev/'};
 async function runtime(page,backend) {
   await page.route('**/runtime-config.json',route=>route.fulfill({json:{backendId:backend,relayOrigin:'',backends:[
     {id:backend,origin:'http://127.0.0.1:3196',enabled:true},

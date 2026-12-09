@@ -11,7 +11,7 @@ const config = { siteEdition: 'cn', backendId: 'aliyun', relayOrigin: '', backen
 
 test('ordinary lobby navigation follows the current line without invitation or credential parameters', () => {
   assert.equal(gameLobbyURL('aliyun'), 'https://magical-athlete-online.cn/');
-  assert.equal(gameLobbyURL('cloudflare'), 'https://magical-athlete.qiuh23.workers.dev/lobby/');
+  assert.equal(gameLobbyURL('cloudflare'), 'https://game-lobby.qiuh23.workers.dev/');
   assert.equal(gameLobbyURL('untrusted'), null);
   assert.equal(gameLobbyURL('constructor'), null);
 });

@@ -84,7 +84,7 @@ try {
   await page.waitForURL(target);
   assert.equal(page.url(), target, 'server switch leaked query/identity');
   await load();
-  const lobby = 'https://magical-athlete.qiuh23.workers.dev/lobby/';
+  const lobby = 'https://game-lobby.qiuh23.workers.dev/';
   await page.route(lobby, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Local lobby interception</title>' }));
   await page.locator('.entry-context [data-lobby-navigation]').click();
   await page.waitForURL(lobby);

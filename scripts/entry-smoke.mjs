@@ -10,7 +10,7 @@ import { createServer } from '../server/index.js';
 // the Cloudflare runtime response is a fixture, not a public Worker acceptance.
 const directory = await mkdtemp(join(tmpdir(), 'wizard-entry-'));
 const apps = [], errors = [], requests = [], sockets = [], navigationReferrers = [];
-const lobbies = { cloudflare: 'https://magical-athlete.qiuh23.workers.dev/lobby/', aliyun: 'https://magical-athlete-online.cn/' };
+const lobbies = { cloudflare: 'https://game-lobby.qiuh23.workers.dev/', aliyun: 'https://magical-athlete-online.cn/' };
 let browser;
 async function freePort() {
   const server = createPortServer();

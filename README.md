@@ -9,7 +9,7 @@
 | 站点 | 巫师牌入口 | 本站大厅 | 昵称与交流 |
 | --- | --- | --- | --- |
 | 国内 | [进入国内巫师牌](https://wizard.magical-athlete-online.cn/) | [国内大厅](https://magical-athlete-online.cn/) | 天文主题固定随机昵称；不提供玩家聊天、快捷短句或表情交流 |
-| 海外 | [进入海外巫师牌](https://wizard-friends.qiuh23.workers.dev/) | [海外大厅](https://magical-athlete.qiuh23.workers.dev/lobby/) | 保留自定义昵称、自由聊天、历史恢复与原游戏功能 |
+| 海外 | [进入海外巫师牌](https://wizard-friends.qiuh23.workers.dev/) | [海外大厅](https://game-lobby.qiuh23.workers.dev/) | 保留自定义昵称、自由聊天、历史恢复与原游戏功能 |
 
 两个网站分别只连接本站 API/WebSocket，房间与身份独立。首页、菜单与邀请不再切换站点；邀请码仅在所属站点使用。同站旧无前缀 8 位码、`A-`/`C-` 码及原身份恢复继续兼容。另一站的邀请码只显示“此邀请不属于当前站点，请向房主确认原始邀请链接。”，不查询或跳转另一站。返回大厅和分享均使用本站入口。大厅源码由运动会仓库维护，仅展示对应站点的三个游戏。
 

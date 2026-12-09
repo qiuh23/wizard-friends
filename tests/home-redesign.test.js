@@ -17,7 +17,7 @@ mkdirSync('.local/component-tests', {recursive:true});
 const modulePath = new URL('../.local/component-tests/home-redesign.mjs', import.meta.url);
 writeFileSync(modulePath, buildSync({stdin:{contents:`export * from './src/ui/entry.tsx'; export * from './src/ui/chrome.tsx'; export * from './src/ui/rules-modal.tsx'; export * from './src/ui/table.tsx';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',packages:'external',write:false,jsx:'automatic'}).outputFiles[0].contents);
 const {HomeScreen, JoinRoomModal, RoomHeading, LobbyOperations, GameMenu, GameToolbar, LobbyNavigation, RoomConfirmation, ContinuationModal, LobbyStart, RulesModal, TableScreen} = await import(modulePath.href);
-const model = overrides => ({domestic:false,busy:false,nickname:'星河',lobbyURL:'https://magical-athlete.qiuh23.workers.dev/lobby/',joinOpen:false,joinDraft:'C-ABCD2345',roomInput:'',returnRooms:[],practiceSaved:false,publicCode:'C-ABCD2345',lobbyPanel:'players',isHost:true,practice:false,spectating:false,state:{phase:'lobby',players:[{id:'p0',name:'星河',online:true},{id:'p1',name:'玩家二',online:true},{id:'p2',name:'玩家三',online:true}],options:{deckMode:'standard',predictionMode:'public',strict:false,foresight:false,short:false},trick:[]},...overrides});
+const model = overrides => ({domestic:false,busy:false,nickname:'星河',lobbyURL:'https://game-lobby.qiuh23.workers.dev/',joinOpen:false,joinDraft:'C-ABCD2345',roomInput:'',returnRooms:[],practiceSaved:false,publicCode:'C-ABCD2345',lobbyPanel:'players',isHost:true,practice:false,spectating:false,state:{phase:'lobby',players:[{id:'p0',name:'星河',online:true},{id:'p1',name:'玩家二',online:true},{id:'p2',name:'玩家三',online:true}],options:{deckMode:'standard',predictionMode:'public',strict:false,foresight:false,short:false},trick:[]},...overrides});
 const render = (Component, value=model(),children) => renderToStaticMarkup(createElement(Component,{model:value},children));
 const ids = html => [...html.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(m=>m[1]);
 
@@ -50,7 +50,7 @@ test('homepage retains the three illustrated sample cards and defaults its one o
 
 test('one consistent accessible return link uses the existing URL for every surface and edition', () => {
  for(const state of [null,{...model().state,phase:'lobby'},{...model().state,phase:'play'},{...model().state,phase:'finished'}]) for(const domestic of [false,true]) {
-  const value=model({state,domestic,lobbyURL:domestic?'https://magical-athlete-online.cn/':'https://magical-athlete.qiuh23.workers.dev/lobby/'});
+  const value=model({state,domestic,lobbyURL:domestic?'https://magical-athlete-online.cn/':'https://game-lobby.qiuh23.workers.dev/'});
   const html=render(LobbyNavigation,value);assert.equal((html.match(/data-lobby-navigation/g)||[]).length,1);
   assert.match(html,/aria-label="返回游戏大厅" title="返回游戏大厅"/);assert(html.includes(`href="${value.lobbyURL}"`));
   assert.match(html, /class="lobby-family-mark" aria-hidden="true"><i><\/i><i><\/i><i><\/i><i><\/i>/);
