@@ -8,7 +8,7 @@ import './styles/overlays.css';
 import { nicknameFromId, randomNicknameId, migrateCNGame, enforceRequest, FOREIGN_INVITATION } from './site-policy.js';
 import { showSafetyNotice } from './safety-notice.js';
 import { createGame, addPlayer, viewFor, botAction, canBid, normalizeGame, TRICK_REVIEW_MS, leadSuit, winner } from './game.js';
-import { BackgroundMusic } from './music.js';
+import { createMusic } from './music.js';
 import { RoomSocial } from './room-social.js';
 import { TrumpReveal, renderTrumpDisplay, trumpPresentation } from './trump-display.js';
 import { validateName } from './player-names.js';
@@ -168,7 +168,7 @@ let quickPlay = localStore.getItem('wizard-quick-play') === 'true';
 let pendingBid = null, pendingTrump = null, lastTrickOpen = false, lastTrickRound = null;
 let pendingPlay = null, pendingSettlement = null, noticeTimer;
 let confirmation = null, continuationMinimized = false, lobbyNavigationPending = false;
-let rulesTrigger = null, turnAudio = null, pendingTurnArrival = false, turnArrivalAt = null;
+let rulesTrigger = null, pendingTurnArrival = false, turnArrivalAt = null;
 const modalIsOpen = () => !!document.querySelector('dialog[open], #share-link-dialog');
 const handMotion = new HandMotion(showHoveredCard, {retainNodes:false, bindEvents:false});
 const tableMotion = new TableMotion();
@@ -208,7 +208,7 @@ document.addEventListener('click', event => {
   selectionAuto = false;
   refreshSelection();
 }, true);
-let seenEventSeq = null, lastTurnCue = '', turnSound = localStore.getItem('wizard-turn-sound') !== 'false';
+let seenEventSeq = null, lastTurnCue = '', predictionRound = null, settlementPlayed = false;
 let practicePaused = false, practiceRemaining = null, practiceCollection = null;
 let practiceSaved = readPractice(localStore);
 
@@ -312,8 +312,15 @@ const actions = {
   toggleGraphics,
   toggleTrumpMotion,
   toggleQuickPlay,
-  toggleTurnSound() {
-    turnSound = !turnSound; localStore.setItem('wizard-turn-sound', String(turnSound)); updateUIDraft({turnSound});
+  toggleTurnSound(event) {
+    if (!event.isTrusted) return;
+    music.setSfxEnabled(!turnSound);
+    turnSound = music.isSfxEnabled();
+    if (turnSound) {
+      music.unlock();
+      void music.playSfx('bid-confirm');
+    }
+    updateUIDraft({turnSound});
   },
   changeSettings,
   toggleTableMenu,
@@ -888,6 +895,12 @@ function stopRoomTransport() {
 
 function resetRoomEffects() {
   lastTurnCue = '';
+  predictionRound = null;
+  settlementPlayed = false;
+  if (typeof music !== 'undefined') {
+    music.resetSfx();
+    music.setPhase('lobby', false);
+  }
   settlementBoardPeek = false;
   clearRuleDraft();
   pendingBid = pendingTrump = null;
@@ -1073,7 +1086,9 @@ function submitPlay(cardId) {
   }
 }
 
-function updateEventEffects(initial = seenEventSeq == null) {
+function updateEventEffects(initial = seenEventSeq == null, prev) {
+  music.setPhase(state?.phase, Boolean(state?.lifecycle?.paused));
+  updateTableAudio(state, prev, initial);
   syncRuleDraft();
   const seq = state?.eventSeq || 0;
   scoreBubbles.sync(state, {initial:initial || seenEventSeq == null, scope:roomEpoch, serverNow:Date.now() + serverClockOffset});
@@ -1086,11 +1101,14 @@ function updateEventEffects(initial = seenEventSeq == null) {
   seenEventSeq = seq;
   if (!state?.lifecycle?.continuationVote) continuationMinimized = false;
   if (['lobby','rules','finished'].includes(state?.phase)) lastTurnCue = '';
-  const cue = nextTurnCue(state, me, {connected:practice || networkReady, spectating, initial, lastTurnCue, turnSound});
+  // Seed the key silently so a chat or presence update cannot replay a restored turn.
+  const cue = nextTurnCue(state, me, {connected:practice || networkReady, spectating, initial:false, lastTurnCue, turnSound:turnSound && !initial});
   if (!cue) return;
   lastTurnCue = cue.key;
+  if (initial) return;
   pendingTurnArrival = true;
-  if (cue.playSound) void playTurnSound(cue.key, roomEpoch);
+  if (cue.playSound) void music.playSfx('turn-cue', () => lastTurnCue === cue.key &&
+    actionableTurn(state, me, {connected:practice || networkReady, spectating}));
 }
 
 let turnArrivalTarget = null;
@@ -1116,45 +1134,54 @@ function showTurnArrival() {
   turnArrivalTarget = target;
 }
 
-async function resumeTurnAudio() {
-  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Audio || !turnSound || navigator.userActivation?.hasBeenActive === false) return null;
-  try {
-    turnAudio ??= new Audio();
-    if (turnAudio.state !== 'running') await turnAudio.resume();
-    return turnAudio.state === 'running' ? turnAudio : null;
-  } catch { return null; }
-}
+function updateTableAudio(next, prev, initial) {
+  if (next.phase === 'lobby' || next.round < prev?.round) {
+    predictionRound = null;
+    settlementPlayed = false;
+  }
+  if (initial || !prev || next.lifecycle?.paused || next.lifecycle?.reconnecting || next.lifecycle?.continuationVote) return;
+  if (next.round === prev.round) {
+    // A hidden prediction is already submitted before its value is revealed.
+    const submitted = player => player.bidSubmitted || Number.isInteger(player.bid);
+    if ((prev.phase === 'trump' && next.phase === 'bid') ||
+        (prev.phase === 'bid' && next.players.some((p, i) => submitted(p) && !submitted(prev.players[i])))) {
+      void music.playSfx('bid-confirm');
+    }
 
-async function playTurnSound(key, epoch) {
-  const context = await resumeTurnAudio();
-  if (!context || !turnSound || epoch !== roomEpoch || key !== lastTurnCue ||
-      !actionableTurn(state, me, {connected:practice || networkReady, spectating})) return;
-  try {
-    const oscillator = context.createOscillator(), gain = context.createGain(), now = context.currentTime;
-    oscillator.frequency.value = 660;
-    gain.gain.setValueAtTime(.035, now);
-    gain.gain.exponentialRampToValueAtTime(.001, now + .18);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-    oscillator.start(now);
-    oscillator.stop(now + .18);
-  } catch {}
+    // The last play remains in trick even on direct transitions to settlement.
+    // The round ledger also covers a snapshot after the table has cleared.
+    const plays = next.completedTricks > prev.completedTricks && !next.trick.length && next.playedCards && prev.playedCards
+      ? next.playedCards.slice(prev.playedCards.length)
+      : next.trick.filter(play => !prev.trick.some(old => old.card.id === play.card.id));
+    for (const {card} of plays) {
+      void music.playSfx(card.kind === 'wizard' ? 'card-wizard' : card.kind === 'jester' ? 'card-jester' : 'card-play');
+    }
+    if (next.completedTricks > prev.completedTricks && next.players[next.lastWinner]?.id === me) {
+      void music.playSfx('trick-win');
+    }
+  }
+  if (next.phase === prev.phase) return;
+  if (['roundEnd', 'finished'].includes(next.phase) && predictionRound !== next.round) {
+    predictionRound = next.round;
+    const result = next.history.at(-1)?.result.find(p => p.id === me);
+    if (result && Number.isInteger(result.bid)) void music.playSfx(result.won === result.bid ? 'predict-exact' : 'predict-bust');
+  }
+  if (next.phase === 'finished' && !settlementPlayed) {
+    settlementPlayed = true;
+    void music.playSettlementStinger();
+  }
 }
-
-for (const event of ['click','keydown']) document.addEventListener(event, input => {
-  if (input.isTrusted && turnSound && (practice || state && !spectating) && turnAudio?.state !== 'running') void resumeTurnAudio();
-}, true);
 
 function broadcast(socialOnly = false) {
   serverClockOffset = 0;
   const now = Date.now();
   practiceCollection = syncPracticeCollection(game, practiceCollection, practicePaused, now);
+  const prev = state;
   state = viewFor(game, me);
   state.spectatorCount = 0;
   state.lifecycle = {paused:practicePaused,pauseReason:'房主主动暂停',remainingMs:practiceRemaining,retentionMs:PRACTICE_KEEP_MS,
     ...practiceCollectionLifecycle(game.phase, practiceCollection, practicePaused, now)};
-  updateEventEffects();
+  updateEventEffects(seenEventSeq == null, prev);
   render();
   schedulePersistRoom();
   if (socialOnly || practicePaused) return;
@@ -1239,12 +1266,12 @@ function launch(host, restored = null, {nameSaved = false} = {}) {
     onData(msg) {
       if (!current()) return;
       if (msg?.type === 'state' && msg.state?.players) {
-        const initial = seenEventSeq == null;
+        const initial = seenEventSeq == null, prev = state;
         migrationPending=false;
         me = msg.me || me; isHost = msg.isHost === true; state = msg.state; if (domestic) migrateCNGame(state);
         networkReady = true; busy = false;
         serverClockOffset = Number.isFinite(msg.serverNow) ? msg.serverNow - Date.now() : 0;
-        updateEventEffects(initial); transport.ready(); render(); schedulePersistRoom();
+        updateEventEffects(initial, prev); transport.ready(); render(); schedulePersistRoom();
       }
       if (msg?.type === 'error') {
         clearRuleDraft();
@@ -1326,7 +1353,8 @@ document.addEventListener('keydown', event => {
     refreshSelection();
   }
 });
-const music = new BackgroundMusic();
+const music = createMusic();
+let turnSound = music.isSfxEnabled();
 const directory = new RoomDirectory({
   onJoin(selectedRoom) {
     if (busy || state) return;

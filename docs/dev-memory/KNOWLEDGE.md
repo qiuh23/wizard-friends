@@ -203,3 +203,7 @@ Vite 生成的 `dist/_headers` 会覆盖从 `public/` 复制的同名文件。�
 
 - Node 可以直接解析自包含 GLB。缺少 DOM ProgressEvent 时，Three FileLoader 的 URL 请求会在读取进度时失败，运行时工厂改用 fetch 读入字节后调用同一解码器。只测 parseAsync 无法发现该问题。
 - v6 工坊 manifest 的 bundle_hash 使用校验文件行格式。生产路径使用[运行时摘要格式](DECISIONS.md#wizard-v6-runtime)，两者不可互换。解码后先记录原始资源，再绑定特效和 PBR。切换时先解除特效、销毁实例缓冲，最后释放没有其他缓存项引用的原始资源。程序微贴图仍由传入共享对象的调用方负责。
+
+## 公开快照中的音效触发点
+
+- 隐藏预测模式下用 bidSubmitted 区分刚刚提交与已提交数值揭晓。末张牌可让 play 直接转到 roundEnd 或 finished，此时 trick 仍含末张牌，completedTricks 已递增，lastWinner 是座位下标。清桌后可对比同轮 playedCards，个人结算按 history 中的玩家 id 读取。见[第五阶段验证](HISTORY.md#audio-step-5)。

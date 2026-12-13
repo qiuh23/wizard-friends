@@ -20,20 +20,35 @@ export function fingerprintModels(directory) {
   return models.map(({ name, source }) => ({ name, source, fileName: `${ASSET_PREFIX}${bundle}/${name}.glb` }));
 }
 
+export function fingerprintAudio(directory) {
+  const digest = createHash('sha256');
+  const audio = readdirSync(directory).sort().map(name => {
+    if (!/^[\w.-]+\.(?:webm|m4a)$/.test(name) || !statSync(resolve(directory, name)).isFile()) {
+      throw Error('Unexpected audio path: ' + name);
+    }
+    const source = readFileSync(resolve(directory, name));
+    digest.update(name).update(createHash('sha256').update(source).digest('hex'));
+    return { name, source };
+  });
+  if (!audio.length) throw Error('Empty audio directory.');
+  const bundle = 'audio-v1-' + digest.digest('hex').slice(0, 16);
+  return audio.map(({ name, source }) => ({ name, source, fileName: ASSET_PREFIX + bundle + '/' + name }));
+}
+
 export function cacheArtifacts(fileNames) {
   const immutable = [...new Set(fileNames.filter(name => name.startsWith(ASSET_PREFIX)))].sort().map(name => `/${name}`);
   if (immutableAssetSet({ version: 1, immutable }).size !== immutable.length) throw Error('Only fingerprinted static files belong in immutable asset output.');
   const fixed = [['/', 'no-cache'], ['/index.html', 'no-cache'], ['/runtime-config.json', 'no-store'], ['/build-info.json', 'no-store'], ['/asset-cache-manifest.json', 'no-store']];
-  // Node still receives every exact path. Only the validated v6 subdirectory
-  // can collapse into a wildcard on Cloudflare.
+  // Only validated bundle directories collapse on Cloudflare. Node keeps exact paths.
   const rules = new Set();
-  let bundle;
+  const bundles = new Map();
   for (const path of immutable) {
-    if (!path.startsWith('/assets/immutable/wizard-v6-')) { rules.add(path); continue; }
-    const prefix = path.split('/').slice(0, 4).join('/');
-    if (bundle && bundle !== prefix) throw Error('Only one wizard bundle may be emitted.');
-    bundle = prefix;
-    rules.add(bundle + '/*');
+    const match = path.match(/^\/assets\/immutable\/(wizard|audio)-v\d+-[a-f0-9]+\//);
+    if (!match) { rules.add(path); continue; }
+    const [prefix, kind] = match;
+    if (bundles.has(kind) && bundles.get(kind) !== prefix) throw Error('Only one ' + kind + ' bundle may be emitted.');
+    bundles.set(kind, prefix);
+    rules.add(prefix + '*');
   }
   const securityHeaders = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').trimEnd();
   const securityRuleCount = (securityHeaders.match(/^(?:\/|https:\/\/)/gm) ?? []).length;
@@ -45,27 +60,29 @@ export function cacheArtifacts(fileNames) {
 }
 
 export function assetCachePlugin() {
-  let models, publicDir;
+  let models, audio, publicDir;
   return {
     name: 'wizard-content-addressed-assets', apply: 'build',
     config(config) {
       publicDir = resolve(config.root || process.cwd(), 'public');
       models = fingerprintModels(resolve(publicDir, 'assets/wizard-v6'));
+      audio = fingerprintAudio(resolve(publicDir, 'assets/audio'));
       // All emitted JS lives beside these files. Relative URLs resolved from
       // import.meta.url work on a subpath as well as the two production roots.
       const paths = Object.fromEntries(models.map(model => [model.name, `./${model.fileName.slice(ASSET_PREFIX.length)}`]));
-      return { define: { __WIZARD_ASSET_PATHS__: JSON.stringify(paths) }, build: { copyPublicDir: false, rollupOptions: { output: {
+      const audioPaths = Object.fromEntries(audio.map(item => [item.name, './' + item.fileName.slice(ASSET_PREFIX.length)]));
+      return { define: { __WIZARD_ASSET_PATHS__: JSON.stringify(paths), __WIZARD_AUDIO_PATHS__: JSON.stringify(audioPaths) }, build: { copyPublicDir: false, rollupOptions: { output: {
         entryFileNames: `${ASSET_PREFIX}[name]-[hash].js`, chunkFileNames: `${ASSET_PREFIX}[name]-[hash].js`, assetFileNames: `${ASSET_PREFIX}[name]-[hash][extname]`,
       } } } };
     },
     buildStart() {
-      // Keep public files available in dev, but never ship duplicate unversioned GLBs.
+      // Keep public files available in dev without shipping unversioned copies.
       for (const fileName of readdirSync(publicDir, { recursive: true })) {
-        if (fileName === '_headers' || fileName.startsWith('assets/wizard-v6/')) continue;
+        if (fileName === '_headers' || fileName.startsWith('assets/wizard-v6/') || fileName.startsWith('assets/audio/')) continue;
         const path = resolve(publicDir, fileName);
         if (statSync(path).isFile()) this.emitFile({ type: 'asset', fileName, source: readFileSync(path) });
       }
-      for (const model of models) this.emitFile({ type: 'asset', fileName: model.fileName, source: model.source });
+      for (const { fileName, source } of [...models, ...audio]) this.emitFile({ type: 'asset', fileName, source });
     },
     generateBundle(_options, bundle) {
       const { headers, manifest } = cacheArtifacts(Object.keys(bundle));
