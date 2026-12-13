@@ -1,3 +1,62 @@
+const suitIndices = { blue: 1, red: 2, green: 3, yellow: 4 };
+const morphDuration = 480;
+
+function createRuneHalo(THREE, radius) {
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, forceSinglePass: true,
+    uniforms: { suitIndex: { value: 0 }, ink: { value: new THREE.Color() }, fade: { value: 1 } },
+    vertexShader: `
+      varying vec2 dial;
+      void main() {
+        dial = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 dial;
+      uniform int suitIndex;
+      uniform vec3 ink;
+      uniform float fade;
+      float stroke(float d, float aa) {
+        return 1.0 - smoothstep(-aa, aa, d);
+      }
+      void main() {
+        // Twelve cells. Measure antialiasing before folding the angle at each seam.
+        float r = length(dial);
+        float aa = clamp(fwidth(r) * 3.0, 0.035, 0.42);
+        float turns = atan(dial.y, dial.x) / 6.2831853;
+        vec2 p = vec2((fract(turns * 12.0 + 0.5) - 0.5) * 4.3, (r - 0.876) * 8.0);
+        float line = stroke(abs(abs(p.y) - 0.84) - 0.045, aa);
+        float tick = stroke(max(abs(fract(turns * 60.0 + 0.5) - 0.5) - 0.08,
+                                abs(p.y - 0.56) - 0.15), aa);
+        vec2 q = abs(p);
+        float d;
+        if (suitIndex == 1) {
+          d = max(length(p) - 0.61, 0.51 - length(p - vec2(0.26, 0.15)));
+        } else if (suitIndex == 2) {
+          d = max(abs(abs(p.y + q.x - 0.32) - 0.26) - 0.12, q.x - 0.62);
+        } else if (suitIndex == 3) {
+          d = min(length(p - vec2(0.0, 0.30)), length(vec2(q.x - 0.32, p.y + 0.12))) - 0.29;
+          d = min(d, max(q.x - 0.07, abs(p.y + 0.38) - 0.26));
+        } else if (suitIndex == 4) {
+          vec2 diag = abs(vec2(p.x + p.y, p.x - p.y)) * 0.707107;
+          d = min(max(q.x,q.y) + 3.0 * min(q.x,q.y) - 0.72,
+                  max(diag.x,diag.y) + 3.0 * min(diag.x,diag.y) - 0.58);
+        } else {
+          d = max(q.x - 0.09, q.y - 0.46);
+        }
+        float glyph = stroke(d, aa) * (suitIndex == 0 ? 0.34 : 0.76);
+        gl_FragColor = vec4(ink, fade * max(glyph, max(line * 0.23, tick * 0.19)));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 1.27, radius * 1.69, 96), material);
+  ring.name = 'OrbTrumpRuneHalo';
+  ring.rotation.x = -Math.PI / 2 + .28;
+  ring.visible = false;
+  return ring;
+}
+
 /** A clear shell around a soft blue core, without bloom or a transmission pass. */
 export function createCrystalOrb({ THREE, orb, scene, camera = null, trumpColor: initialTrumpColor = null }) {
   const original = orb.material;
@@ -38,7 +97,11 @@ export function createCrystalOrb({ THREE, orb, scene, camera = null, trumpColor:
     new THREE.MeshStandardMaterial({ color: '#2d7fc1', emissive: '#2d7fc1',
       emissiveIntensity: .7, roughness: .32, metalness: .05 }));
   const deepBlue = new THREE.Color('#2d7fc1'), brightBlue = new THREE.Color('#a8e8ff');
-  const tint = new THREE.Color();
+  const runeHalo = createRuneHalo(THREE, radius);
+  runeHalo.position.copy(center);
+  orb.add(runeHalo);
+  const shellBase = shell.color.clone(), lightBase = new THREE.Color('#7bbdff'), lightColor = lightBase.clone();
+  const tint = new THREE.Color(), target = new THREE.Color();
   const mist = {
     orbTime: { value: 0 }, orbDetail: { value: 1 }, orbScale: { value: 1 / (radius * .82) },
     nebulaBlue: { value: deepBlue.clone() }, nebulaLight: { value: brightBlue.clone() },
@@ -93,31 +156,52 @@ export function createCrystalOrb({ THREE, orb, scene, camera = null, trumpColor:
   }));
   pool.name = 'OrbTableGlow'; pool.rotation.x = -Math.PI / 2; scene.add(pool);
   const position = new THREE.Vector3(), scale = new THREE.Vector3(), view = new THREE.Vector3();
-  let pulse = 1, lastTrump, disposed = false;
-  function setTrumpColor(color) {
-    if (color === lastTrump) return;
-    lastTrump = color;
-    mist.nebulaBlue.value.copy(deepBlue);
-    mist.nebulaLight.value.copy(brightBlue);
-    if (color != null) {
-      tint.set(color);
-      mist.nebulaBlue.value.lerp(tint, .22);
-      mist.nebulaLight.value.lerp(tint, .22);
-    }
+  let pulse = 1, lastTrump, disposed = false, lastTime, remaining = 0, strength = 0;
+  function setTrumpColor(color, time, snap, paused) {
+    let delta = lastTime == null || paused ? 0 : Math.max(0, time - lastTime);
+    lastTime = time;
+    if (color !== lastTrump) {
+      lastTrump = color;
+      // A long idle interval before the new suit arrived isn't transition time.
+      delta = Math.min(delta, morphDuration / 2);
+      // Keep the previous hue while fading to neutral. Start a retarget from
+      // the actual in-flight tint, including when the round changes mid-morph.
+      if (color == null) target.copy(tint);
+      else {
+        target.set(color);
+        if (!strength) tint.copy(target);
+      }
+      remaining = morphDuration;
+    } else if (!remaining) return;
+    const fraction = snap ? 1 : Math.min(1, delta / remaining);
+    remaining = snap ? 0 : Math.max(0, remaining - delta);
+    tint.lerp(target, fraction);
+    strength = THREE.MathUtils.lerp(strength, color == null ? 0 : 1, fraction);
+    mist.nebulaBlue.value.copy(deepBlue).lerp(tint, strength * .48);
+    mist.nebulaLight.value.copy(brightBlue).lerp(tint, strength * .44);
     heart.material.color.copy(mist.nebulaBlue.value);
     heart.material.emissive.copy(mist.nebulaBlue.value);
-    core.material.color.copy(mist.nebulaLight.value);
+    core.material.color.copy(brightBlue).lerp(tint, strength * .24);
+    shell.color.copy(shellBase).lerp(tint, strength * .22);
+    lightColor.copy(lightBase).lerp(tint, strength * .26);
+    runeHalo.material.uniforms.ink.value.copy(brightBlue).lerp(tint, strength * .82);
   }
-  setTrumpColor(initialTrumpColor);
-  function update({ visible, small, reducedMotion, paused, time = 0, trumpColor = initialTrumpColor }) {
+  setTrumpColor(initialTrumpColor, undefined, true);
+  function update({ visible, lowPower, small, reducedMotion, paused, time = 0,
+    trumpColor = initialTrumpColor, trumpSuit = null }) {
     if (disposed) return;
+    small = small || lowPower;
     if (reducedMotion) { pulse = 1; mist.orbTime.value = 0; }
     else if (!paused) {
       pulse = 1 + Math.sin(time * .0008) * .035;
       mist.orbTime.value = time * .001;
     }
     mist.orbDetail.value = small ? 0 : 1;
-    setTrumpColor(trumpColor);
+    setTrumpColor(trumpColor, time, lastTime == null || reducedMotion || small || !visible, paused);
+    runeHalo.visible = Boolean(visible && !small);
+    runeHalo.material.uniforms.suitIndex.value = suitIndices[trumpSuit] ?? 0;
+    if (reducedMotion) runeHalo.rotation.z = 0;
+    else if (!paused && runeHalo.visible) runeHalo.rotation.z = time * .00014;
     // Keep the small highlight in front of the opaque heart but inside the shell.
     // A center-plane sprite would be entirely hidden by the new inner sphere.
     if (camera) { camera.getWorldPosition(view); orb.worldToLocal(view); view.sub(center).normalize(); }
@@ -136,10 +220,12 @@ export function createCrystalOrb({ THREE, orb, scene, camera = null, trumpColor:
   function dispose() {
     if (disposed) return; disposed = true;
     orb.material = original; orb.renderOrder = originalOrder;
-    for (const object of [core, halo, pool, heart]) {
+    remaining = 0;
+    for (const object of [core, halo, pool, heart, runeHalo]) {
       object.removeFromParent(); object.material.dispose();
     }
-    pool.geometry.dispose(); heart.geometry.dispose(); shell.dispose(); texture.dispose();
+    pool.geometry.dispose(); heart.geometry.dispose(); runeHalo.geometry.dispose(); shell.dispose(); texture.dispose();
   }
-  return { update, dispose, shell, core, halo, pool, heart, texture };
+  return { update, dispose, shell, core, halo, runeHalo, pool, heart, texture, lightColor,
+    get hasActiveTransition() { return remaining > 0; } };
 }

@@ -2,48 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
-import { crc32, inflateSync } from 'node:zlib';
 import * as THREE from 'three';
 import { frameTableCamera } from '../src/rendering/table-framing.mjs';
-import { FIGURINE_ASSETS, TABLE_ASSETS, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
+import { FIGURINE_ASSETS, TABLE_ASSETS, TIER1_ASSETS, TIER2_ASSETS, TIER2_CONCURRENCY, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
 import { enhanceTablePBRMaterials } from '../src/rendering/wizard-environment.mjs';
 import { readWizardGLB, wizardAssetDirectory as directory } from './fixtures/wizard-glb.mjs';
 
 const manifest = JSON.parse(await fs.readFile(new URL('manifest.json', directory)));
-const parsed = new Map(await Promise.all(manifest.assets.map(async ({ name }) => [name, await readWizardGLB(name)])));
-
-function assertEmbeddedPNG(png, { width, height }) {
-  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  let offset = 8, ended = false;
-  const imageData = [];
-  for (; offset < png.length;) {
-    const size = png.readUInt32BE(offset);
-    const type = png.toString('ascii', offset + 4, offset + 8);
-    const end = offset + 8 + size;
-    assert.ok(end + 4 <= png.length);
-    assert.equal(crc32(png.subarray(offset + 4, end)), png.readUInt32BE(end));
-    const chunk = png.subarray(offset + 8, end);
-    if (offset === 8) {
-      assert.equal(type, 'IHDR');
-      assert.equal(size, 13);
-      assert.equal(chunk.readUInt32BE(0), width);
-      assert.equal(chunk.readUInt32BE(4), height);
-      assert.deepEqual([...chunk.subarray(8)], [8, 2, 0, 0, 0]); // RGB8, non-interlaced
-    }
-    if (type === 'IDAT') imageData.push(chunk);
-    offset = end + 4;
-    if (type === 'IEND') {
-      assert.equal(size, 0);
-      ended = true;
-      break;
-    }
-  }
-  assert.ok(ended);
-  assert.equal(offset, png.length);
-  const pixels = inflateSync(Buffer.concat(imageData)), stride = width * 3 + 1;
-  assert.equal(pixels.length, height * stride);
-  for (let row = 0; row < height; row++) assert.ok(pixels[row * stride] <= 4);
-}
+const parsed = new Map(await Promise.all(Object.keys(manifest.assets).map(async name => [name, await readWizardGLB(name)])));
 
 function fakeTable() {
   const scene = new THREE.Scene(), geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
@@ -64,78 +30,70 @@ const clonedLoader = () => ({ loadAsync: async url => {
   return { scene: parsed.get(name).scene.clone(true) };
 } });
 
-test('all 18 v5 GLBs match the manifest, embed valid PNGs and parse without cameras or lights', async () => {
+test('all 32 Meshopt GLBs match v6 checksums, node contracts, exact dimensions and vertex shading', async () => {
   const checksums = JSON.parse(await fs.readFile(new URL('checksums.json', directory)));
-  assert.equal(manifest.version, 5);
-  assert.equal(manifest.assets.length, 18);
-  assert.equal(TABLE_ASSETS.length, 15);
-  assert.deepEqual(Object.keys(FIGURINE_ASSETS), ['wizard', 'jester']);
-  assert.deepEqual([...parsed.keys()].sort(), [...TABLE_ASSETS, ...Object.values(FIGURINE_ASSETS), 'wizard_closed_tome'].sort());
-  const files = manifest.assets.map(asset => asset.file).sort();
+  assert.equal(manifest.version, 6);
+  assert.deepEqual(manifest.lods, ['high', 'low']);
+  assert.equal(TABLE_ASSETS.length, 14);
+  assert.deepEqual([...parsed.keys()].sort(), [...TABLE_ASSETS, ...Object.values(FIGURINE_ASSETS)].sort());
+  const files = manifest.lods.flatMap(lod => [...parsed.keys()].map(name => `${lod}/${name}.glb`)).sort();
+  assert.equal(files.length, 32);
   assert.deepEqual(Object.keys(checksums).sort(), files);
-  assert.deepEqual((await fs.readdir(directory)).filter(name => name.endsWith('.glb')).sort(), files);
-  for (const asset of manifest.assets) {
-    const { bytes, scene, scenes, parser } = parsed.get(asset.name);
-    const { json } = parser;
+  assert.deepEqual((await fs.readdir(directory, { recursive: true })).filter(name => name.endsWith('.glb')).sort(), files);
+  const required = { wizard_candle: ['Flame'], wizard_orb_stand: ['Orb'], wizard_astrolabe: ['AstrolabeRings', 'AstrolabeCore'],
+    wizard_figurine_jester: ['JesterBells'], wizard_figurine_wizard: ['StaffCrystal'] };
+  for (const name of parsed.keys()) for (const lod of manifest.lods) {
+    const asset = manifest.assets[name][lod];
+    const { bytes, scene, scenes, parser: { json } } = lod === 'high' ? parsed.get(name) : await readWizardGLB(name, lod);
+    assert.equal(asset.file, `${lod}/${name}.glb`);
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), checksums[asset.file]);
+    assert.equal(asset.sha256, checksums[asset.file]);
     assert.equal(bytes.length, asset.bytes);
     assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
     assert.equal(bytes.readUInt32LE(4), 2);
     assert.equal(bytes.readUInt32LE(8), bytes.length);
-    assert.equal(bytes.toString('ascii', 16, 20), 'JSON');
-    const bin = 20 + bytes.readUInt32LE(12);
-    assert.equal(bytes.toString('ascii', bin + 4, bin + 8), 'BIN\0');
-    assert.equal(bin + 8 + bytes.readUInt32LE(bin), bytes.length);
-    assert.equal(json.buffers.length, 1);
-    assert.equal(json.buffers[0].uri, undefined);
-    assert.equal(json.cameras?.length ?? 0, 0);
-    assert.equal(json.extensions?.KHR_lights_punctual?.lights.length ?? 0, 0);
-    const images = json.images || [], packaged = asset.images || [];
-    assert.equal(images.length, packaged.length);
-    for (const image of images) {
-      assert.equal(image.uri, undefined);
-      assert.equal(image.mimeType, 'image/png');
-      const metadata = packaged.find(candidate => candidate.name === image.name);
-      assert.equal(metadata?.mime_type, image.mimeType);
-      const png = await parser.getDependency('bufferView', image.bufferView);
-      assertEmbeddedPNG(Buffer.from(png), metadata);
-    }
+    assert.ok(json.extensionsRequired.includes('EXT_meshopt_compression') && asset.meshopt);
+    assert.ok(json.bufferViews.every(view => view.extensions?.EXT_meshopt_compression));
+    assert.equal(json.images?.length ?? 0, 0);
+    assert.equal(json.textures?.length ?? 0, 0);
+    assert.equal(bytes.indexOf(Buffer.from('89504e470d0a1a0a', 'hex')), -1);
+    assert.ok(json.buffers.every(buffer => !buffer.uri));
+    assert.deepEqual(json.nodes.map(node => node.name), asset.nodes);
+    assert.deepEqual(json.materials.map(material => material.name), asset.materials);
+    for (const node of [...asset.nodes, ...(required[name] ?? [])]) assert.ok(scene.getObjectByName(node), node);
     for (const root of scenes) root.traverse(object => assert.ok(!object.isLight && !object.isCamera));
+    const box = new THREE.Box3().setFromObject(scene, true);
+    assert.ok(Math.abs(box.min.y) < .0002);
+    box.getSize(new THREE.Vector3()).toArray().forEach((size, i) =>
+      assert.ok(Math.abs(size - asset.dimensions_gltf_xyz[i]) < 1e-6, asset.file));
     let triangles = 0;
-    scene.traverse(object => {
-      if (object.isMesh) triangles += (object.geometry.index?.count || object.geometry.attributes.position.count) / 3;
+    scene.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      assert.ok(mesh.material.vertexColors && mesh.geometry.attributes.color);
+      triangles += mesh.geometry.index.count / 3;
     });
     assert.equal(triangles, asset.triangles);
   }
 });
 
-test('authored Walnut and Felt retain maps, factors and original tangent geometry in either quality mode', () => {
+test('v6 wood and felt keep baked vertex colors and only use microtextures at full quality', () => {
   const frame = parsed.get('wizard_table_carved_frame').scene.clone(true);
   const felt = parsed.get('wizard_table_felt').scene.clone(true);
-  const surfaces = new Map();
-  for (const root of [frame, felt]) root.traverse(mesh => {
-    if (['Walnut', 'Felt_emerald'].includes(mesh.material?.name)) {
-      surfaces.set(mesh.material.name, { mesh, material: mesh.material, geometry: mesh.geometry });
-    }
-  });
-  assert.equal(surfaces.size, 2);
   const pbr = enhanceTablePBRMaterials({ THREE, frame, felt });
   for (const low of [false, true, false]) {
     pbr.setLow(low);
-    for (const { mesh, material, geometry } of surfaces.values()) {
-      for (const key of ['normalMap', 'roughnessMap', 'aoMap']) {
-        assert.ok(material[key]?.isTexture);
-        assert.equal(mesh.material[key], material[key]);
+    for (const root of [frame, felt]) root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      assert.ok(mesh.material.vertexColors && mesh.geometry.attributes.color);
+      if (mesh.material.name === 'Walnut') assert.equal(mesh.material.normalMap, low ? null : pbr.textures.woodNormal);
+      if (mesh.material.name === 'Felt_emerald') {
+        assert.equal(mesh.material.normalMap, low ? null : pbr.textures.feltNormal);
+        assert.equal(mesh.material.roughnessMap, low ? null : pbr.textures.feltRoughness);
+        assert.equal(Boolean(mesh.geometry.attributes.uv1), !low);
       }
-      assert.ok(geometry.attributes.tangent);
-      assert.equal(mesh.geometry, geometry);
-      assert.ok(mesh.material.normalScale.equals(material.normalScale));
-      assert.equal(mesh.material.roughness, material.roughness);
-    }
-    assert.equal(pbr.textures.feltNormal, undefined);
-    assert.equal(pbr.textures.feltRoughness, undefined);
-    assert.ok(pbr.textures.woodNormal, 'the untextured Wood_recess still uses the procedural normal');
+    });
   }
+  assert.equal(Object.keys(pbr.textures).length, 3);
   pbr.dispose();
 });
 
@@ -173,7 +131,7 @@ test('one pending load per URL; rejected requests can retry', async () => {
   library.dispose(); await assert.rejects(library.load('test'), /disposed/);
 });
 
-test('atomic install retains wrappers, card-height clearance, eight exact old lights and trump material', async () => {
+test('progressive install retains wrappers, card-height clearance, eight exact old lights and trump material', async () => {
   const table = fakeTable(), oldBook = table.book, oldOrb = table.orbStand, oldDeck = table.deck, oldCandles = [...table.candles];
   const assets = new WizardTableAssets(table, { loader: clonedLoader() });
   assert.equal(await assets.load(), true); assert.equal(assets.status, 'ready');
@@ -188,8 +146,8 @@ test('atomic install retains wrappers, card-height clearance, eight exact old li
   for (const i of [2, 3]) {
     const companion = table.scene.getObjectByName(`WizardCompanionCandle_${i}`);
     assert.ok(companion); assert.equal(companion.parent, assets.candles[i].visualRoot);
-    assert.equal(companion.scale.x, .6);
-    assert.equal(companion.getObjectByName('wizard_candle_070_Flame').material.name, 'WizardCandleFlame');
+    assert.equal(companion.scale.x, .56);
+    assert.equal(companion.getObjectByName('Flame').material.name, 'WizardCandleFlame');
   }
   const felt = new THREE.Box3().setFromObject(table.tableSurface[1]);
   assert.ok(felt.max.y < .382); assert.ok(Math.abs(felt.max.y - .35) < .001);
@@ -211,22 +169,22 @@ test('atomic install retains wrappers, card-height clearance, eight exact old li
     assert.ok(Math.abs(candle.visualRoot.getWorldPosition(new THREE.Vector3()).y - .36) < 1e-8);
     assert.ok(candle.flame.getWorldPosition(new THREE.Vector3()).distanceTo(table.assetLighting.points[i].getWorldPosition(new THREE.Vector3())) < 1e-8);
   }
-  assert.equal(await assets.load(), false); assert.equal(table.resizeCount, 1);
+  assert.equal(await assets.load(), false); assert.ok(table.resizeCount > 0);
   assets.dispose(); assert.equal(table.scene.getObjectByName('WizardLightingV4'), undefined);
 });
 
-test('missing flame leaves all procedural geometry and lights untouched', async () => {
-  const table = fakeTable(), surfaces = [...table.tableSurface], bookChildren = [...table.book.children];
+test('missing flame retains procedural candles and legacy lighting until retry', async () => {
+  const table = fakeTable(), fallback = table.candles[0].children[0];
   const source = clonedLoader(); let missing = true;
   const assets = new WizardTableAssets(table, { loader: { loadAsync: async url => {
     const gltf = await source.loadAsync(url);
     if (missing && url.endsWith('/wizard_candle.glb')) gltf.scene.getObjectByName('Flame').removeFromParent();
     return gltf;
   } } });
-  assert.equal(await assets.load(), false); assert.equal(assets.status, 'fallback');
+  assert.equal(await assets.load(), true); assert.equal(assets.status, 'ready');
   assert.match(assets.error.message, /Missing flame/);
-  assert.deepEqual(table.tableSurface, surfaces); assert.deepEqual(table.book.children, bookChildren);
-  assert.equal(table.legacyLights.every(light => light.visible), true); assert.equal(table.assetLighting, undefined);
+  assert.equal(table.candles[0].children[0], fallback);
+  assert.equal(table.legacyLights.every(light => light.visible), true); assert.ok(!table.assetLighting);
   missing = false;
   assert.equal(await assets.load(), true); assert.equal(assets.status, 'ready');
   assets.dispose();
@@ -238,9 +196,11 @@ test('404 preserves fallback and one explicit retry installs without duplicate l
     calls++; if (fail && url.endsWith('/wizard_table_felt.glb')) throw Error('404 felt');
     return source.loadAsync(url);
   } } });
-  assert.equal(await assets.load(), false); assert.equal(table.legacyLights.every(light => light.visible), true);
-  assert.equal(calls, 15); fail = false;
-  assert.equal(await assets.load(), true); assert.equal(calls, 16);
+  const felt = table.tableSurface.at(-1);
+  assert.equal(await assets.load(), false); assert.equal(table.tableSurface.at(-1), felt);
+  assert.equal(assets.status, 'tier1');
+  assert.equal(calls, 14); fail = false;
+  assert.equal(await assets.load(), true); assert.equal(calls, 15);
   assert.equal(table.scene.children.filter(object => object.name === 'WizardLightingV4').length, 1);
   assets.dispose();
 });
@@ -258,49 +218,6 @@ test('late load after disposal never installs and releases shared resources once
   assert.deepEqual(disposed, { geometry: 1, material: 1, texture: 1 });
 });
 
-test('model preparation starts as each GLB arrives and disposal at either yield keeps the fallback', async () => {
-  for (const stopAt of [1, 2]) {
-    const table = fakeTable(), surfaces = [...table.tableSurface], source = clonedLoader();
-    const original = source.loadAsync;
-    const cloned = Promise.withResolvers(), releaseLast = Promise.withResolvers(), yielded = Promise.withResolvers();
-    const resume = Promise.withResolvers();
-    const textures = {};
-    let steps = 0;
-    const assets = new WizardTableAssets(table, {
-      sharedTextures: textures,
-      loader: { loadAsync: async url => {
-        if (url.endsWith('/wizard_table_felt.glb')) await releaseLast.promise;
-        const gltf = await original.call(source, url);
-        if (url.endsWith('/wizard_table_carved_frame.glb')) {
-          const clone = gltf.scene.clone.bind(gltf.scene);
-          gltf.scene.clone = (...args) => { cloned.resolve(); return clone(...args); };
-        }
-        return gltf;
-      } },
-      yieldStep: () => {
-        if (++steps !== stopAt) return;
-        yielded.resolve();
-        return resume.promise;
-      },
-    });
-    const pending = assets.load();
-    await cloned.promise;
-    assert.equal(steps, 0, 'a completed model was cloned while another download was held');
-    releaseLast.resolve();
-    await yielded.promise;
-    assert.equal(assets.status, 'loading');
-    assert.deepEqual(table.tableSurface, surfaces);
-    assert.equal(table.assetLighting, undefined);
-    assets.dispose();
-    resume.resolve();
-    assert.equal(await pending, false);
-    assert.equal(assets.status, 'disposed');
-    assert.deepEqual(table.tableSurface, surfaces);
-    assert.equal(table.resizeCount, undefined);
-    for (const texture of Object.values(textures)) texture.dispose();
-  }
-});
-
 test('shared texture bitmaps, geometry and materials are released only once', () => {
   const root = new THREE.Group(), geometry = new THREE.BoxGeometry(); let closed = 0;
   const bitmap = { close() { closed++; } }, map = new THREE.Texture(bitmap), normalMap = new THREE.Texture(bitmap);
@@ -315,7 +232,7 @@ test('installed crystal and lantern retain their accents beside four working can
   assert.equal(await assets.load(), true);
   const rig = table.assetLighting;
   const originalExposure = 1.25;
-  let state = assets.update({ width: 1440, height: 900 });
+  let state = assets.update({ width: 1440, height: 900, time: 210 });
   assert.equal(state.pointLights, 6); assert.equal(state.exposure, originalExposure);
   assert.deepEqual(rig.points.map(p => p.visible), [true, true, true, true]);
   assert.equal(rig.orbPoint.visible, true); assert.equal(rig.lanternPoint.visible, true);
@@ -479,4 +396,354 @@ test('portrait home fits actual props around the original three cards with no ca
   table.homePortrait=false;TableScene.prototype.layoutDecorations.call(table,1440,900);
   for(const {group,position,scale} of table.tableProps){assert.deepEqual(group.position.toArray(),position.toArray());assert.deepEqual(group.scale.toArray(),scale.toArray());}
   table.assets.dispose();
+});
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const nameFrom = url => url.split('/').at(-1).slice(0, -4);
+const decoded = url => readWizardGLB(nameFrom(url), url.split('/').at(-2));
+
+test('Tier 1 swaps per arrival and restores opaque and translucent materials after exactly 210 ms', async t => {
+  const table = fakeTable(), [frame, felt] = table.tableSurface;
+  const gate = Promise.withResolvers(), background = Promise.withResolvers();
+  const calls = [];
+  const assets = new WizardTableAssets(table, { loader: { async loadAsync(url) {
+    const name = nameFrom(url);
+    calls.push(name);
+    if (name === 'wizard_table_felt') await gate.promise;
+    if (TIER2_ASSETS.includes(name)) await background.promise;
+    return clonedLoader().loadAsync(url);
+  } } });
+  t.after(() => assets.dispose());
+  const pending = assets.load();
+  assert.equal(assets.status, 'loading');
+  assert.equal(pending, assets.load());
+  assert.equal(table.tableSurface[0], frame);
+  assert.ok(table.legacyLights.every(light => light.visible));
+  await tick();
+  assert.deepEqual(calls.slice(0, 5), TIER1_ASSETS);
+  assert.equal(calls.length, 5 + TIER2_CONCURRENCY);
+  assert.equal(table.tableSurface[0].name, 'WizardTableFrame');
+  assert.equal(table.tableSurface[1], felt);
+  assert.equal(frame.parent, table.scene);
+  assert.equal(table.orb.material.name, 'CrystalShell');
+  assert.equal(table.deck.children[0].name, 'WizardCardCasket');
+  let wood;
+  table.tableSurface[0].traverse(mesh => { if (mesh.material?.name === 'Walnut') wood = mesh.material; });
+  assert.equal(wood.opacity, 0);
+  assert.ok(wood.transparent && !wood.depthWrite && assets.hasActiveTransition);
+  assets.update({ time: 105 });
+  assert.equal(wood.opacity, .5);
+  assert.equal(table.orb.material.opacity, .20);
+  gate.resolve();
+  await tick();
+  assert.equal(assets.status, 'tier1');
+  assert.equal(table.tableSurface[1].name, 'WizardTableFelt');
+  assets.update({ time: 210 });
+  assert.equal(frame.parent, null);
+  assert.equal(felt.parent, table.scene);
+  assert.deepEqual([wood.opacity, wood.transparent, wood.depthWrite], [1, false, true]);
+  assert.deepEqual([table.orb.material.opacity, table.orb.material.transparent, table.orb.material.depthWrite], [.4, true, false]);
+  assets.update({ time: 315 });
+  assert.equal(felt.parent, null);
+  assert.equal(assets.hasActiveTransition, false);
+  background.resolve();
+  assert.equal(await pending, true);
+  assert.equal(assets.status, 'ready');
+  assert.ok(assets.hasActiveTransition);
+  const shader = assets.candles[0].flame.material;
+  assert.equal(shader.uniforms.fade.value, 0);
+  assets.update({ time: 420 });
+  assert.equal(shader.uniforms.fade.value, .5);
+  assets.update({ time: 525 });
+  assert.equal(shader.uniforms.fade.value, 1);
+  assert.equal(assets.hasActiveTransition, false);
+});
+
+test('four background requests share a serialized frame boundary before each installation', async () => {
+  let active = 0, peak = 0;
+  const steps = [];
+  const assets = new WizardTableAssets(fakeTable(), {
+    loader: { async loadAsync(url) {
+      if (TIER2_ASSETS.includes(nameFrom(url))) {
+        peak = Math.max(peak, ++active);
+        await tick();
+        active--;
+      }
+      return clonedLoader().loadAsync(url);
+    } },
+    yieldStep() {
+      const gate = Promise.withResolvers();
+      steps.push(gate);
+      return gate.promise;
+    },
+  });
+  const pending = assets.load();
+  for (let i = 0; i < TIER2_ASSETS.length; i++) {
+    await tick(); await tick();
+    assert.equal(steps.length, i + 1);
+    assert.equal(assets.models.size, 5 + i);
+    steps[i].resolve();
+  }
+  assert.equal(await pending, true);
+  assert.equal(peak, 4);
+  assert.equal(assets.models.size, 14);
+  assets.dispose();
+});
+
+test('instanced plates face outward, token batches start empty and six flames share one geometry', async () => {
+  const assets = new WizardTableAssets(fakeTable(), { loader: clonedLoader() });
+  await assets.load();
+  assert.equal(assets.corners.name, 'WizardCornerPlates');
+  assert.equal(assets.corners.children.length, 4);
+  for (const mesh of assets.corners.children) {
+    assert.ok(mesh.isInstancedMesh);
+    assert.equal(mesh.count, 4);
+    const matrix = new THREE.Matrix4(), corners = new Set();
+    for (let i = 0; i < 4; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const origin = new THREE.Vector3().setFromMatrixPosition(matrix);
+      assert.ok(Math.abs(Math.abs(origin.x) - 5.7) < 1e-5 && Math.abs(Math.abs(origin.z) - 3.53) < 1e-5);
+      corners.add(origin.x + '/' + origin.z);
+      const elbow = new THREE.Vector3(-.25, 0, .25).applyMatrix4(matrix);
+      assert.ok(Math.abs(elbow.x) > Math.abs(origin.x) && Math.abs(elbow.z) > Math.abs(origin.z));
+    }
+    assert.equal(corners.size, 4);
+  }
+  assert.ok(assets.trickTokenPool.children.length);
+  for (const mesh of assets.trickTokenPool.children) {
+    assert.ok(mesh.isInstancedMesh && mesh.count === 0 && mesh.instanceMatrix.count === 48);
+  }
+  const flames = assets.candles.flatMap(c => [c.flame, ...c.companions.map(item => item.flame)]);
+  assert.equal(flames.length, 6);
+  assert.equal(new Set(flames.map(mesh => mesh.geometry)).size, 1);
+  const mains = assets.candles.map(c => c.visualRoot.children[0]);
+  assert.deepEqual(mains.map(root => root.scale.y), [1, .86, .78, 1.10]);
+  assert.deepEqual(mains.map(root => root.rotation.y), [.15, 2.05, 4.1, 5.2]);
+  assets.dispose();
+});
+
+test('trick stacks cap at eight, share transforms across primitives and write only on visible changes', async () => {
+  const table = fakeTable(), assets = new WizardTableAssets(table, { loader: clonedLoader() });
+  await assets.load();
+  const pool = assets.trickTokenPool, batch = pool.children[0];
+  const counts = [10, 1, 2, 0, 3, 4];
+  const desktop = { width: 1440, height: 900, mode: 'game', trickCounts: counts };
+  assets.update(desktop);
+  assert.ok(pool.visible);
+  const version = batch.instanceMatrix.version;
+  const initial = batch.instanceMatrix.array.slice();
+  for (const mesh of pool.children) {
+    assert.equal(mesh.count, 18);
+    assert.deepEqual(mesh.instanceMatrix.array, initial);
+  }
+  for (let i = 0; i < 8; i++) {
+    const matrix = new THREE.Matrix4();
+    batch.getMatrixAt(i, matrix);
+    const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+    assert.ok(Math.abs(p.y - (.352 + i * .052)) < 1e-6);
+    assert.ok(Math.abs(p.x) <= .012 && Math.abs(p.z - 3.055) <= .012001);
+    if (i) assert.notEqual(matrix.elements[0], initial[0]);
+  }
+  assets.update({ ...desktop, time: 700, trickCounts: [...counts] });
+  assert.equal(batch.instanceMatrix.version, version);
+  counts[1]++;
+  assets.update(desktop);
+  assert.equal(batch.count, 19);
+  assert.equal(batch.instanceMatrix.version, version + 1);
+  counts[1]--;
+  for (const flags of [{ width: 850 }, { height: 1600 }, { homePortrait: true }, { lowPower: true },
+    { compact: true }, { mode: 'lobby' }, { mode: 'hero' }, { trickCounts: [] }, { trickCounts: counts.map(() => 0) }]) {
+    assets.update({ ...desktop, ...flags });
+    assert.equal(pool.visible, false);
+    assert.ok(pool.children.every(mesh => mesh.count === 0));
+    assets.update(desktop);
+    assert.equal(batch.count, 18);
+    assert.deepEqual(batch.instanceMatrix.array.subarray(0, 18 * 16), initial.subarray(0, 18 * 16));
+  }
+  assets.update({ ...desktop, trickCounts: Array(6).fill(12) });
+  assert.equal(batch.count, 48);
+  let disposed = 0;
+  batch.addEventListener('dispose', () => disposed++);
+  assets.dispose();
+  assets.dispose();
+  assert.equal(disposed, 1);
+  assert.equal(batch.count, 0);
+  assert.equal(pool.parent, null);
+});
+
+test('real high/low swaps retire decoded and installed resources once, including instance buffers', async () => {
+  const calls = [], releases = new Map(), table = fakeTable();
+  function observe(resource) {
+    if (!resource || releases.has(resource)) return;
+    releases.set(resource, 0);
+    resource.addEventListener('dispose', () => releases.set(resource, releases.get(resource) + 1));
+  }
+  function watch(root) {
+    root.traverse(mesh => {
+      if (mesh.isInstancedMesh) observe(mesh);
+      if (!mesh.isSprite) observe(mesh.geometry);
+      for (const mat of [mesh.material].flat().filter(Boolean)) {
+        observe(mat);
+        for (const value of Object.values(mat)) if (value?.isTexture) observe(value);
+      }
+    });
+  }
+  const assets = new WizardTableAssets(table, { loader: { async loadAsync(url) {
+    calls.push(url);
+    const gltf = await decoded(url);
+    watch(gltf.scene);
+    return gltf;
+  } } });
+  let retired = [];
+  for (const low of [false, true, false, true, false]) {
+    assert.equal(await assets.setLow(low), true);
+    for (const batch of retired) {
+      assert.equal(releases.get(batch), 1);
+      assert.equal(releases.get(batch.geometry), 1);
+    }
+    const summary = assets.update({ width: 1440, lowPower: low, reducedMotion: true });
+    assert.equal(summary.pointLights, low ? 2 : 6);
+    assert.equal(assets.hasActiveTransition, false);
+    assert.equal(assets.models.size, low ? 7 : 14);
+    assert.equal(assets.library.entries.size, assets.models.size);
+    assert.equal(table.scene.children.filter(child => child.name === 'WizardLightingV4').length, 1);
+    assert.equal(Boolean(assets.astrolabe), !low);
+    assert.equal(Boolean(assets.trickTokenPool), !low);
+    assert.equal(Boolean(assets.corners), !low);
+    assert.equal(table.assetLighting.crystal, assets.crystal);
+    assert.equal(assets.crystal.heart.parent, table.orb);
+    assert.ok(assets.rune && assets.flames && assets.contactShadows);
+    assert.ok(calls.every(url => url.includes(low ? '/low/' : '/high/')));
+    assert.deepEqual(calls.map(nameFrom).sort(), (low ? [...TIER1_ASSETS, 'wizard_candle', 'wizard_open_tome'] : [...TABLE_ASSETS]).sort());
+    calls.length = 0;
+    watch(table.scene);
+    retired = low ? [] : [...assets.corners.children, ...assets.trickTokenPool.children];
+  }
+  assets.dispose(); assets.dispose();
+  assert.equal(assets.library.entries.size, 0);
+  assert.equal(table.assetLighting, null);
+  assert.ok(releases.size > 300);
+  for (const [item, count] of releases) assert.equal(count, 1, item.name || item.type);
+});
+
+test('a superseded upload cannot attach, and phone quality keeps low meshes when decorations return', async () => {
+  const gate = Promise.withResolvers(), waiting = Promise.withResolvers();
+  const table = fakeTable(), calls = [];
+  table.phoneQuality = true;
+  const assets = new WizardTableAssets(table, {
+    loader: { loadAsync(url) { calls.push(url); return decoded(url); } },
+    yieldStep() { waiting.resolve(); return gate.promise; },
+  });
+  const first = assets.load();
+  await waiting.promise;
+  const next = assets.setLow(true);
+  gate.resolve();
+  assert.equal(await first, false);
+  assert.equal(await next, true);
+  assert.equal(assets.models.size, 7);
+  assert.equal(assets.hasActiveTransition, false);
+  assert.equal(await assets.setLow(false), true);
+  assert.equal(assets.models.size, 14);
+  assert.ok(calls.every(url => url.includes('/low/')));
+  assert.equal(calls.filter(url => url.endsWith('wizard_table_felt.glb')).length, 1);
+  assets.dispose();
+});
+
+test('total core failure leaves the procedural stage, a single accent failure keeps the full rig', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let failCore = true;
+  const table = fakeTable(), initial = [...table.tableSurface];
+  const assets = new WizardTableAssets(table, { loader: { loadAsync(url) {
+    if (failCore && TIER1_ASSETS.includes(nameFrom(url)) || nameFrom(url) === 'wizard_scroll') throw Error('404');
+    return clonedLoader().loadAsync(url);
+  } } });
+  assert.equal(await assets.load(), false);
+  assert.equal(assets.status, 'fallback');
+  assert.equal(assets.models.size, 0);
+  assert.deepEqual(table.tableSurface, initial);
+  assert.ok(table.legacyLights.every(light => light.visible));
+  failCore = false;
+  assert.equal(await assets.load(), true);
+  assert.equal(assets.status, 'ready');
+  assert.equal(assets.models.size, 13);
+  assert.equal(assets.update({ width: 1440 }).pointLights, 6);
+  assets.dispose();
+});
+
+test('the Meshopt URL loader works in Node without DOM progress events', async () => {
+  const { createWizardGLTFLoader } = await import('../src/rendering/wizard-assets.mjs');
+  const loader = await createWizardGLTFLoader();
+  const url = 'data:model/gltf-binary;base64,' + parsed.get('wizard_candle').bytes.toString('base64');
+  const { scene } = await loader.loadAsync(url);
+  assert.ok(scene.getObjectByName('Flame').isMesh);
+  disposeObjectResources([scene]);
+});
+
+test('eviction respects retained resources shared across LODs and secondary scenes', async () => {
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const shared = new THREE.Mesh(geometry, material);
+  const counts = new Map();
+  function track(resource) {
+    counts.set(resource, 0);
+    resource.addEventListener('dispose', () => counts.set(resource, counts.get(resource) + 1));
+    return resource;
+  }
+  track(geometry); track(material);
+  const batches = [];
+  const library = new WizardAssetLibrary({ async loadAsync() {
+    const batch = track(new THREE.InstancedMesh(geometry, material, 1));
+    batches.push(batch);
+    return { scene: shared, scenes: [shared, batch] };
+  } });
+  const high = library.load('candle');
+  assert.equal(high, library.load('candle', { lod: 'high' }));
+  const low = library.load('candle', { lod: 'low' });
+  assert.notEqual(low, high);
+  await Promise.all([high, low]);
+  library.evict('high');
+  assert.equal(counts.get(batches[0]), 1);
+  assert.equal(counts.get(batches[1]), 0);
+  assert.equal(counts.get(geometry), 0);
+  assert.equal(counts.get(material), 0);
+  library.dispose();
+  assert.ok([...counts.values()].every(count => count === 1));
+});
+
+test('a cold low-power start requests only seven low models and upgrades to the complete high table', async () => {
+  const table = fakeTable(), calls = [];
+  table.low = true;
+  const assets = new WizardTableAssets(table, { loader: { loadAsync(url) { calls.push(url); return decoded(url); } } });
+  assert.equal(await assets.load(), true);
+  assert.equal(calls.length, 7);
+  assert.ok(calls.every(url => url.includes('/low/')));
+  assert.equal(assets.hasActiveTransition, false);
+  assert.equal(assets.update().pointLights, 2);
+  assert.equal(assets.accentProps, undefined);
+  assert.equal(assets.sharedTextures.woodNormal, undefined);
+  calls.length = 0;
+  assert.equal(await assets.setLow(false), true);
+  assert.equal(calls.length, 14);
+  assert.ok(calls.every(url => url.includes('/high/')));
+  assert.equal(assets.update({ width: 1440, reducedMotion: true }).pointLights, 6);
+  assert.equal(assets.hasActiveTransition, false);
+  assets.dispose();
+});
+
+test('disposing at a queued frame boundary never installs late models or leaves an active transition', async () => {
+  const table = fakeTable(), waiting = Promise.withResolvers(), resume = Promise.withResolvers();
+  const assets = new WizardTableAssets(table, { loader: clonedLoader(), yieldStep() {
+    waiting.resolve();
+    return resume.promise;
+  } });
+  const pending = assets.load();
+  await waiting.promise;
+  assert.ok(assets.hasActiveTransition);
+  const layouts = table.resizeCount;
+  assets.dispose();
+  resume.resolve();
+  assert.equal(await pending, false);
+  assert.equal(assets.models.size, 0);
+  assert.equal(assets.hasActiveTransition, false);
+  assert.equal(table.resizeCount, layouts);
+  assert.equal(table.scene.getObjectByName('WizardCornerPlates'), undefined);
 });

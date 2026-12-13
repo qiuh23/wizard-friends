@@ -130,6 +130,8 @@ const surfaceIntensity = {
   Jester_plum: .64, Jester_teal: .64, Jester_gold_cloth: .90, Ivory_resin: .72,
   Walnut: .65, Dark_wood: .65, Wood_recess: .65,
   Felt_emerald: .30, Oxblood_leather: .55,
+  Emerald_enamel: 1.45, Thread_olive: .38, Ivory_pages: .52, Arcane_ink: .45,
+  Orb_jade: 1.5, Warm_wax: .46, Flame_emissive: .35,
   Bottle_emerald: 1.6, Bottle_amethyst: 1.6, Bottle_amber: 1.6,
 };
 const woodSurfaces = new Set(['Walnut', 'Dark_wood', 'Wood_recess']);

@@ -198,3 +198,8 @@ Vite 生成的 `dist/_headers` 会覆盖从 `public/` 复制的同名文件。�
 
 - 扇形坐标与悬停位移共同进入 CSS `translate`。FLIP 先批量禁用过渡，再批量取得卡牌矩形和当前 `translate`，最后恢复过渡并提交动画。相同本地手牌可跳过这一过程。
 - 调用 `enhanceTablePBRMaterials` 时传入共享贴图对象会把贴图交由调用方管理，增强器仍负责自己的克隆材质与织物几何体。详细约定见 [第一梯队决策](DECISIONS.md#tier1-stutter-fixes)。
+
+## Meshopt 资源校验与所有权
+
+- Node 可以直接解析自包含 GLB。缺少 DOM ProgressEvent 时，Three FileLoader 的 URL 请求会在读取进度时失败，运行时工厂改用 fetch 读入字节后调用同一解码器。只测 parseAsync 无法发现该问题。
+- v6 工坊 manifest 的 bundle_hash 使用校验文件行格式。生产路径使用[运行时摘要格式](DECISIONS.md#wizard-v6-runtime)，两者不可互换。解码后先记录原始资源，再绑定特效和 PBR。切换时先解除特效、销毁实例缓冲，最后释放没有其他缓存项引用的原始资源。程序微贴图仍由传入共享对象的调用方负责。

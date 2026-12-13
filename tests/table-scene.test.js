@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadCardFace, preloadCardFaces } from '../src/card-face.js';
 import * as THREE from 'three';
 import { SpecialFigurines } from '../src/rendering/special-figurines.mjs';
+import { createTableSparkles } from '../src/rendering/wizard-effects.mjs';
 
 test('a missing card anchor hides its separate shadow until the anchor returns', async t => {
   const previousMedia = globalThis.matchMedia;
@@ -116,6 +117,8 @@ test('flat played cards use a physical edge, unlit art, and the rule engine lead
     assert.equal(group.userData.target.y,.382);
     assert.equal(group.userData.face.rotation.x,-Math.PI/2);
     assert.equal(group.userData.face.material.isMeshBasicMaterial,true);
+    assert.equal(group.userData.face.material.toneMapped,false);
+    assert.equal(group.userData.face.material.fog,false);
     assert.equal(group.userData.rim.visible,id==='b');
     assert.equal(group.userData.rimBack.visible,id==='b');
     assert.equal(group.userData.rim.material.color.getHexString(),'e6c486');
@@ -272,6 +275,9 @@ test('live arrival freezes mid-flight, lands once and a new trickEnd accents the
     surround: new THREE.Object3D(), assetLighting: {}, trumpRingMaterial: new THREE.MeshBasicMaterial(),
   });
   scene.ripples = createTableRipples({ THREE, scene: scene.scene });
+  scene.sparkles = createTableSparkles({ THREE, scene: scene.scene });
+  const { color, position } = scene.sparkles.points.geometry.attributes;
+  const hex = index => new THREE.Color().fromBufferAttribute(color, index).getHexString();
   const card = { id: 'single-arrival', kind: 'number', suit: 'red', rank: 8 };
   const state = { phase: 'play', round: 1, completedTricks: 0, trick: [{ card, player: 0 }],
     trump: 'red', options: { deckMode: 'standard' } };
@@ -294,6 +300,9 @@ test('live arrival freezes mid-flight, lands once and a new trickEnd accents the
   enter = 1;
   scene.animate(20);
   const [landing] = scene.ripples.meshes.filter(mesh => mesh.visible);
+  assert.ok(scene.sparkles.hasActive);
+  assert.equal(hex(0), 'e07368');
+  assert.equal(color.getW(16), 0);
   assert.equal(landing.material.uniforms.ink.value.getHexString(), 'e07368');
   assert.equal(group.position.y, TABLE_CARD_Y + .008);
   assert.equal(group.rotation.x, 0);
@@ -307,11 +316,133 @@ test('live arrival freezes mid-flight, lands once and a new trickEnd accents the
   const win = scene.ripples.meshes.find(mesh => mesh.visible && mesh !== landing);
   assert.equal(win.material.uniforms.opacity.value, .26);
   assert.equal(win.material.uniforms.ink.value.getHexString(), 'f5d388');
+  assert.equal(hex(16), 'f5dfaf');
+  assert.ok(Math.abs(position.getZ(16) - data.target.z) < 1e-6);
+  assert.ok(color.getW(0) > 0);
   scene.attach(scene.host, won, { deferResize: true });
   scene.animate(50);
   assert.equal(scene.ripples.meshes.filter(mesh => mesh.visible).length, 2);
   media.matches = true;
   assert.equal(scene.animate(60), null);
   assert.ok(scene.ripples.meshes.every(mesh => !mesh.visible));
-  scene.ripples.dispose(); scene.figurines.dispose();
+  assert.equal(scene.sparkles.hasActive, false);
+  media.matches = false;
+  for (const phase of ['roundEnd', 'finished']) {
+    scene.attach(scene.host, state, { deferResize: true });
+    scene.attach(scene.host, { ...won, phase }, { deferResize: true });
+    assert.ok(scene.pendingTrickRipple);
+    scene.animate(80);
+    assert.ok(scene.sparkles.hasActive);
+    assert.equal(scene.pendingTrickRipple, false);
+    scene.sparkles.update({ reducedMotion: true });
+  }
+  scene.sparkles.dispose(); scene.ripples.dispose(); scene.figurines.dispose();
+  assert.equal(scene.ripples.hasActiveRipples, false);
+});
+
+test('one pooled cloud supports two bounded bursts, preserves a win and clears every disabled mode', () => {
+  const scene = new THREE.Scene(), sparks = createTableSparkles({ THREE, scene });
+  const { points } = sparks, { material, geometry } = points, { position, color } = geometry.attributes;
+  assert.ok(points.isPoints && !points.visible && material.transparent && !material.depthWrite && !material.toneMapped);
+  assert.equal(material.blending, THREE.AdditiveBlending);
+  assert.equal(position.count, 32);
+  const target = { x: 1.2, z: -.5 }, tint = new THREE.Color('#e69cd6');
+  sparks.trigger(target, 0);
+  sparks.trigger(target, 20, tint);
+  sparks.trigger(target, 30, tint);
+  assert.equal(new THREE.Color().fromBufferAttribute(color, 0).getHexString(), 'f5dfaf');
+  assert.equal(new THREE.Color().fromBufferAttribute(color, 16).getHexString(), 'e69cd6');
+  assert.ok(Math.abs(position.getY(0) - .37) < 1e-6);
+  sparks.update({ time: 170 });
+  assert.ok(color.getW(0) > .1);
+  sparks.update({ time: 679 });
+  assert.ok(color.getW(0) > 0 && color.getW(0) < .01);
+  for (let i = 0; i < 32; i++) {
+    assert.ok(Math.hypot(position.getX(i) - target.x, position.getZ(i) - target.z) <= .65);
+    assert.ok(position.getY(i) > .63 && position.getY(i) <= .78);
+  }
+  sparks.update({ time: 680 });
+  assert.ok(sparks.hasActive && color.getW(0) === 0);
+  sparks.update({ time: 710 });
+  assert.equal(sparks.hasActive, false);
+  for (const flags of [{ lowPower: true }, { reducedMotion: true }, { paused: true }]) {
+    sparks.update({ time: 800 });
+    sparks.trigger(target, 800);
+    assert.ok(points.visible);
+    sparks.update({ time: 830, ...flags });
+    sparks.trigger(target, 840);
+    assert.equal(sparks.hasActive, false);
+  }
+  assert.equal(points.geometry.attributes.position, position);
+  const released = [geometry, material, material.map].map(resource => {
+    let n = 0;
+    resource.addEventListener('dispose', () => n++);
+    return () => n;
+  });
+  sparks.dispose(); sparks.dispose(); sparks.trigger(target, 1000);
+  assert.ok(released.every(count => count() === 1));
+  assert.equal(sparks.hasActive, false);
+  assert.equal(points.parent, null);
+});
+
+test('special arrivals shimmer once, ordinary cards stay quiet and the last covered frame returns to idle', async t => {
+  const media = { matches: false };
+  const globals = { matchMedia: () => media, document: { hidden: false, removeEventListener() {} }, removeEventListener() {} };
+  for (const [name, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis[name] = value;
+    t.after(() => old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]);
+  }
+  const { TableScene, TABLE_CARD_Y } = await import('../src/table-scene.js?phase-four');
+  const render = t.mock.fn(), noop = () => {};
+  const table = Object.assign(Object.create(TableScene.prototype), {
+    scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), cards: new Map(), textures: new Map(),
+    mode: 'game', low: false, figurines: new SpecialFigurines(), face: () => null, updateAssetLighting: noop,
+    host: { isConnected: true }, observer: { disconnect: noop }, drawFrame: { dispose: noop, request: noop },
+    renderer: { render, dispose: noop, domElement: { remove: noop, removeEventListener: noop } },
+    dust: new THREE.Group(), orb: new THREE.Group(), trump: { visible: false }, assetLighting: {}, coinMaterial: new THREE.MeshStandardMaterial(),
+    backdrop: { dispose: noop }, environment: { ensure: noop, dispose: noop }, ripples: { trigger: noop, update: noop, dispose: noop },
+    assets: { hasActiveTransition: false, dispose: noop }, state: { phase: 'play', trump: 'red', options: {} },
+  });
+  table.sparkles = createTableSparkles({ THREE, scene: table.scene });
+  const { points } = table.sparkles;
+  const hex = index => new THREE.Color().fromBufferAttribute(points.geometry.attributes.color, index).getHexString();
+  assert.equal(TABLE_CARD_Y, .382);
+  let start = 100;
+  for (const [kind, tint] of [['number', null], ['wizard', '7ae0ff'], ['jester', 'e69cd6']]) {
+    const card = { kind, id: kind, suit: 'blue', rank: 1 };
+    table.updateCards([{ player: 0, card }], table.state);
+    const data = table.cards.get(kind).userData;
+    data.from = data.target.clone();
+    data.baseScale = new THREE.Vector3(1, 1, 1);
+    data.liftPerPixel = .01;
+    const landing = start + 1;
+    table.motion = { snapshot: time => ({ time, animating: time < landing,
+      poses: new Map([[kind, { enter: time < landing ? .5 : 1, collect: 0, lift: 0, opacity: 1, scale: 1 }]]) }) };
+    table.animate(start);
+    start += 1000;
+    assert.equal(table.animate(landing), tint ? 0 : null);
+    assert.equal(points.visible, Boolean(tint));
+    if (!tint) continue;
+    assert.equal(hex(1), tint);
+    assert.equal(hex(0), kind === 'wizard' ? 'f5dfaf' : tint);
+    table.cardsDirty = true;
+    table.setGameOverlayOpen(true);
+    assert.equal(table.animate(landing + 679), 0);
+    assert.equal(table.animate(landing + 680), null);
+    assert.equal(table.sparkles.hasActive, false);
+    const draws = render.mock.callCount();
+    assert.equal(table.animate(landing + 681), null);
+    assert.equal(render.mock.callCount(), draws);
+    table.setGameOverlayOpen(false);
+  }
+  table.sparkles.trigger({ x: 0, z: 0 }, start);
+  document.hidden = true;
+  assert.equal(table.animate(start + 20), null);
+  document.hidden = false;
+  table.paused = true;
+  assert.equal(table.animate(start + 40), null);
+  assert.equal(table.sparkles.hasActive, false);
+  table.dispose();
+  assert.equal(points.parent, null);
 });

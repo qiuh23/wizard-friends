@@ -45,7 +45,8 @@ test('pool follows resize without floating, pause freezes and reduced motion res
 
 test('disposal releases only owned resources once and restores the cached GLB material', () => {
   const { glow, original, geometry, orb } = setup();
-  const resources = [glow.heart.geometry, glow.heart.material, glow.shell, glow.core.material, glow.halo.material, glow.pool.material, glow.pool.geometry, glow.texture];
+  const resources = [glow.heart.geometry, glow.heart.material, glow.shell, glow.core.material, glow.halo.material,
+    glow.pool.material, glow.pool.geometry, glow.texture, glow.runeHalo.geometry, glow.runeHalo.material];
   const counts = resources.map(() => 0); let shared = 0;
   resources.forEach((r, i) => r.addEventListener('dispose', () => counts[i]++));
   for (const r of [original, geometry, glow.core.geometry]) r.addEventListener('dispose', () => shared++);
@@ -75,7 +76,7 @@ test('visible blue highlight stays in front of opaque heart and inside glass as 
   glow.dispose();
 });
 
-test('crystal injects one PBR nebula with a 22 percent trump tint and static low/reduced modes', () => {
+test('crystal injects a trump-tinted PBR nebula and snaps on the first frame and in static modes', () => {
   const { glow } = setup();
   assert.equal(glow.shell.opacity, .40);
   assert.equal(glow.shell.clearcoat, 1);
@@ -90,8 +91,10 @@ test('crystal injects one PBR nebula with a 22 percent trump tint and static low
   assert.equal(shader.uniforms.nebulaLight.value.getHexString(), 'a8e8ff');
   const trumpColor = '#ff6668', red = new THREE.Color(trumpColor);
   glow.update({ visible: true, time: 2000, trumpColor });
-  assert.ok(shader.uniforms.nebulaBlue.value.equals(new THREE.Color('#2d7fc1').lerp(red, .22)));
-  assert.ok(glow.core.material.color.equals(new THREE.Color('#a8e8ff').lerp(red, .22)));
+  assert.ok(shader.uniforms.nebulaBlue.value.equals(new THREE.Color('#2d7fc1').lerp(red, .48)));
+  assert.ok(shader.uniforms.nebulaLight.value.equals(new THREE.Color('#a8e8ff').lerp(red, .44)));
+  assert.ok(glow.core.material.color.equals(new THREE.Color('#a8e8ff').lerp(red, .24)));
+  assert.ok(glow.shell.color.equals(new THREE.Color('#a6d8f1').lerp(red, .22)));
   glow.update({ visible: true, paused: true, time: 8000, trumpColor });
   assert.equal(shader.uniforms.orbTime.value, 2);
   glow.update({ visible: true, reducedMotion: true, small: true });
@@ -99,5 +102,63 @@ test('crystal injects one PBR nebula with a 22 percent trump tint and static low
   assert.equal(shader.uniforms.orbDetail.value, 0);
   assert.equal(shader.uniforms.nebulaBlue.value.getHexString(), '2d7fc1');
   assert.equal(glow.heart.material.emissiveIntensity, .7);
+  glow.dispose();
+});
+
+test('live retint crosses intermediate colors, freezes on pause and retires even when returning to neutral', () => {
+  const { glow } = setup();
+  const color = glow.heart.material.color;
+  const update = (time, trumpColor, flags) => glow.update({ visible: true, time, trumpColor, ...flags });
+  update(0, '#ff0000');
+  const start = color.clone();
+  update(120, '#00ff00');
+  assert.ok(color.r < start.r && color.r > 0 && color.g > start.g);
+  assert.ok(glow.hasActiveTransition);
+  const frozen = color.clone();
+  update(3000, '#00ff00', { paused: true });
+  assert.ok(color.equals(frozen));
+  update(3360, '#00ff00');
+  assert.ok(color.equals(new THREE.Color('#2d7fc1').lerp(new THREE.Color('#00ff00'), .48)));
+  assert.equal(glow.hasActiveTransition, false);
+  update(3600, null);
+  assert.ok(glow.hasActiveTransition);
+  update(3840, null);
+  assert.equal(color.getHexString(), '2d7fc1');
+  assert.equal(glow.hasActiveTransition, false);
+  for (const flags of [{ small: true }, { lowPower: true }, { reducedMotion: true }]) {
+    update(3850, '#ff0000', flags);
+    assert.ok(color.equals(start));
+    update(3850, null, flags);
+    assert.equal(glow.hasActiveTransition, false);
+  }
+  glow.dispose();
+});
+
+test('one tilted additive rune halo selects all four suits and respects visibility and motion gates', () => {
+  const { orb, glow } = setup();
+  const ring = orb.getObjectByName('OrbTrumpRuneHalo'), material = ring.material;
+  assert.equal(ring, glow.runeHalo);
+  assert.ok(material.isShaderMaterial && material.transparent && !material.depthWrite && !material.toneMapped);
+  assert.equal(material.blending, THREE.AdditiveBlending);
+  assert.equal(material.side, THREE.DoubleSide);
+  assert.equal(ring.rotation.x, -Math.PI / 2 + .28);
+  for (const [index, trumpSuit] of [null, 'blue', 'red', 'green', 'yellow', 'none'].entries()) {
+    glow.update({ visible: true, time: index * 100, trumpSuit });
+    assert.ok(ring.visible);
+    assert.equal(material.uniforms.suitIndex.value, index % 5);
+  }
+  const turn = ring.rotation.z;
+  assert.notEqual(turn, 0);
+  glow.update({ visible: true, time: 800, paused: true });
+  assert.equal(ring.rotation.z, turn);
+  for (const time of [900, 2400]) {
+    glow.update({ visible: true, time, reducedMotion: true });
+    assert.equal(ring.rotation.z, 0);
+    assert.ok(ring.visible);
+  }
+  for (const flags of [{ visible: false }, { small: true }, { lowPower: true }]) {
+    glow.update({ visible: true, ...flags });
+    assert.equal(ring.visible, false);
+  }
   glow.dispose();
 });
