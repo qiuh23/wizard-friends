@@ -21,10 +21,14 @@ export const FIGURINE_ASSETS = Object.freeze({ wizard: 'wizard_figurine_wizard',
 
 const ESSENTIAL = ['wizard_candle', 'wizard_open_tome'];
 const ACCENTS = [
-  { asset: 'wizard_potion_tray', position: [5.35, .36, -.15], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62 },
-  { asset: 'wizard_ink_quill', position: [-5.35, .36, .05], rotation: .45, game: .65, hero: .78, width: .84, depth: .84 },
-  { asset: 'wizard_scroll', position: [-3.25, .36, -3.45], rotation: .18, game: .64, hero: .76, width: 1.38, depth: 1.74 },
-  { asset: 'wizard_astrolabe', position: [3.35, .36, -3.42], rotation: -.22, game: .62, hero: .78, width: 1.18 },
+  { asset: 'wizard_potion_tray', position: [5.35, .36, -.15], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62,
+    portrait: [.65, .755, 28], flank: [.83, .59, 28] },
+  { asset: 'wizard_ink_quill', position: [-5.35, .36, .05], rotation: .45, game: .65, hero: .78, width: .84, depth: .84,
+    portrait: [.37, .755, 24], flank: [.16, .46, 26] },
+  { asset: 'wizard_scroll', position: [-3.25, .36, -3.45], rotation: .18, game: .64, hero: .76, width: 1.38, depth: 1.74,
+    portrait: [.38, .195, 28], flank: [.16, .29, 30], home: [.20, .72, 24, 24] },
+  { asset: 'wizard_astrolabe', position: [3.35, .36, -3.42], rotation: -.22, game: .62, hero: .78, width: 1.18,
+    portrait: [.62, .19, 30], flank: [.84, .29, 32], home: [.85, .72, 24, 28] },
 ];
 const lightingAssets = new Set(['wizard_candle', 'wizard_orb_stand', 'wizard_rune_lantern']);
 const frameYield = () => typeof requestAnimationFrame === 'function'
@@ -241,7 +245,7 @@ export class WizardTableAssets {
       .map(wrapper => [wrapper, [...wrapper.children]]));
   }
   get hasActiveTransition() { return this.fades.size > 0 || Boolean(this.crystal?.hasActiveTransition); }
-  get lod() { return this.lowPower || this.table.phoneQuality ? 'low' : 'high'; }
+  get lod() { return this.lowPower ? 'low' : 'high'; }
 
   setLow(value) {
     if (this.disposed) return Promise.resolve(false);
@@ -409,7 +413,9 @@ export class WizardTableAssets {
       root.rotation.y = accent.rotation;
       root.scale.setScalar(accent.hero);
       this.accentProps.add(root);
-      this.accents.push({ ...accent, wrapper: root });
+      this.accents.push({ ...accent, order: ACCENTS.indexOf(accent), wrapper: root });
+      // Preserve fitting priority regardless of the order downloads finish.
+      this.accents.sort((a, b) => a.order - b.order);
       if (name === 'wizard_astrolabe') this.astrolabe = {
         root, rings: root.getObjectByName('AstrolabeRings'), core: root.getObjectByName('AstrolabeCore'),
       };
@@ -541,10 +547,17 @@ export class WizardTableAssets {
       updateTokens(this.trickTokenPool, show ? options.trickCounts : null, this.table);
     }
     if (this.accentProps) {
-      this.accentProps.visible = spacious;
-      for (const { wrapper, hero, game } of this.accents) {
-        wrapper.visible = this.accentProps.visible;
-        if (wrapper.visible) wrapper.scale.setScalar(options.mode === 'game' ? game : hero);
+      const gameView = (options.mode ?? this.table.mode ?? 'game') === 'game';
+      const mobileGame = gameView && (options.height > options.width || options.width >= 640);
+      this.accentProps.visible = !lowPower && (spacious || mobileGame || !!options.homePortrait);
+      for (const { wrapper, position, rotation, hero, game, home, fits } of this.accents) {
+        wrapper.visible = this.accentProps.visible && (options.homePortrait ? !!home : spacious || fits !== false);
+        // Mobile placement belongs to layoutDecorations. Leave it intact between frames.
+        if (spacious) {
+          wrapper.position.set(...position);
+          wrapper.rotation.y = rotation;
+          wrapper.scale.setScalar(gameView ? game : hero);
+        }
       }
     }
     if (this.astrolabe?.root.visible && !options.paused) {

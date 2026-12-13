@@ -49,7 +49,7 @@ function events() {
   const handlers = new Map();
   return {
     addEventListener: (event, fn) => handlers.set(event, fn),
-    emit: (event, isTrusted = true) => handlers.get(event)({ isTrusted }),
+    emit: (event, isTrusted = true, target) => handlers.get(event)({ isTrusted, target }),
   };
 }
 class Param {
@@ -64,8 +64,8 @@ class Node {
   disconnect() { this.output = null; }
 }
 
-function fixture(t, prefs = {}, { rejectWebm = false, wait } = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+function fixture(t, prefs = {}, { rejectWebm = false, wait, reload = false } = {}) {
+  if (!reload) t.mock.timers.enable({ apis: ['setTimeout'] });
   const requests = [], contexts = [], starts = [];
   class Context {
     destination = new Node();
@@ -107,27 +107,77 @@ function fixture(t, prefs = {}, { rejectWebm = false, wait } = {}) {
     tick: ms => t.mock.timers.tick(ms) };
 }
 
-test('both switches default off, no gesture, phase or cue allocates audio while disabled', async t => {
-  for (const values of [{}, { [LEGACY]: 'false' }, { [LEGACY]: 'true' }]) {
-    assert.deepEqual(resolveInitialAudioPrefs(storageFor(values)), { musicEnabled: false, sfxEnabled: false });
+const toggleChild = id => ({ closest: selector => selector.split(', ').includes('#' + id) });
+
+test('fresh preferences enable both channels and either stored SFX mute takes precedence', () => {
+  for (const values of [{}, { [LEGACY]: 'true' }, { [BGM]: 'true', [SFX]: 'true' }]) {
+    assert.deepEqual(resolveInitialAudioPrefs(storageFor(values)), { musicEnabled: true, sfxEnabled: true });
   }
+  for (const values of [{ [LEGACY]: 'false' }, { [LEGACY]: 'false', [SFX]: 'true' }, { [SFX]: 'false' }]) {
+    assert.deepEqual(resolveInitialAudioPrefs(storageFor(values)), { musicEnabled: true, sfxEnabled: false });
+  }
+});
+
+for (const gesture of ['pointerdown', 'keydown']) test('fresh audio waits for a trusted ' + gesture, async t => {
   const f = fixture(t);
-  assert.equal(f.button.dataset.status, 'muted');
-  assert.equal(f.button.textContent, '播放音乐');
-  assert.equal(f.music.isSfxEnabled(), false);
-  f.document.emit('pointerdown');
-  f.document.emit('keydown');
-  f.music.unlock();
+  assert.equal(f.button.dataset.status, 'playing');
+  assert.equal(f.button.textContent, '暂停音乐');
+  assert.equal(f.button['aria-pressed'], 'true');
+  assert.equal(f.music.isSfxEnabled(), true);
+  f.window.emit('pageshow');
+  f.document.emit('visibilitychange');
+  f.document.emit(gesture, false);
+  f.button.onclick({ isTrusted: false });
   f.music.setPhase('bid', true);
   f.music.setPhase('bid', false);
   await f.music.playSfx('turn-cue');
   await f.music.playSettlementStinger();
   assert.deepEqual(f.contexts, []);
   assert.deepEqual(f.requests, []);
+  f.document.emit(gesture);
+  f.document.emit(gesture);
+  assert.equal(f.contexts.length, 1);
+  assert.equal(f.requests.length, 9);
+  assert.equal(f.requests.filter(path => /\/(card-play|turn-cue|bid-confirm)-/.test(path)).length, 8);
+  await setImmediate();
+  assert.equal(f.starts.length, 1);
+  const [loop] = f.starts;
+  assert.equal(loop.loop, true);
+  assert.match(loop.buffer.url, /bgm-candlelit/);
+  assert.deepEqual(loop.output.output.output.gain.events.at(-1), ['ramp', 1, 10.35]);
+  f.button.onclick({ isTrusted: true });
+  f.music.setSfxEnabled(false, { isTrusted: true });
+  f.tick(200);
+  assert.equal(loop.stopped, true);
+  assert.equal(f.contexts[0].state, 'suspended');
+  assert.deepEqual(f.prefs, { [BGM]: 'false', [SFX]: 'false', [LEGACY]: 'false' });
+  const next = fixture(t, f.prefs, { reload: true });
+  next.document.emit('pointerdown');
+  next.document.emit('keydown');
+  await next.music.playSfx('card-play');
+  assert.equal(next.button.dataset.status, 'muted');
+  assert.equal(next.music.isSfxEnabled(), false);
+  assert.deepEqual(next.contexts, []);
+  assert.deepEqual(next.requests, []);
+});
+
+for (const otherEnabled of [true, false]) test('first music mute starts only enabled SFX: ' + otherEnabled, async t => {
+  const f = fixture(t, otherEnabled ? {} : { [LEGACY]: 'false' });
+  for (const event of ['pointerdown', 'keydown']) f.document.emit(event, true, toggleChild('music-toggle'));
+  assert.equal(f.contexts.length, 0);
+  f.button.onclick({ isTrusted: true });
+  await setImmediate();
+  assert.equal(f.prefs[BGM], 'false');
+  assert.equal(f.contexts.length, Number(otherEnabled));
+  assert.equal(f.requests.length, otherEnabled ? 8 : 0);
+  assert.ok(f.requests.every(path => !path.includes('bgm-')));
+  assert.deepEqual(f.starts, []);
+  f.tick(200);
+  if (otherEnabled) assert.equal(f.contexts[0].state, 'suspended');
 });
 
 test('restored settings wait for a trusted gesture, unlock once and stay independent', async t => {
-  const f = fixture(t, { [SFX]: 'true', [LEGACY]: 'false' });
+  const f = fixture(t, { [BGM]: 'false', [SFX]: 'true' });
   f.window.emit('pageshow');
   f.document.emit('keydown', false);
   await f.music.playSfx('card-play');
@@ -142,16 +192,16 @@ test('restored settings wait for a trusted gesture, unlock once and stay indepen
   assert.equal(f.requests.length, 8);
   f.music.setSfxEnabled(false);
   assert.equal(f.starts[0].stopped, true);
-  assert.deepEqual(f.prefs, { [SFX]: 'false', [LEGACY]: 'false' });
+  assert.deepEqual(f.prefs, { [BGM]: 'false', [SFX]: 'false', [LEGACY]: 'false' });
   f.music.setSfxEnabled(true);
-  assert.deepEqual(f.prefs, { [SFX]: 'true', [LEGACY]: 'true' });
+  assert.deepEqual(f.prefs, { [BGM]: 'false', [SFX]: 'true', [LEGACY]: 'true' });
   await f.music.playSfx('card-wizard');
   assert.match(f.requests.at(-1), /card-wizard-[12]\.webm/);
   assert.equal(f.button['aria-pressed'], 'false');
 });
 
 test('one decoded loop, separate buses, shelf automation and both duck envelopes', async t => {
-  const f = fixture(t, { [BGM]: 'true', 'wizard-music-volume': '0' });
+  const f = fixture(t, { [BGM]: 'true', [SFX]: 'false', 'wizard-music-volume': '0' });
   assert.equal(f.contexts.length, 0);
   f.document.emit('pointerdown');
   await setImmediate();
@@ -182,7 +232,7 @@ test('one decoded loop, separate buses, shelf automation and both duck envelopes
   await f.music.playSettlementStinger();
   assert.deepEqual(duck.gain.events.at(-3), ['ramp', 10 ** (-4.5 / 20), 10.055]);
   assert.ok(Math.abs(duck.gain.events.at(-1)[2] - 13.43) < 1e-6);
-  f.button.onclick();
+  f.button.onclick({ isTrusted: true });
   f.tick(200);
   assert.equal(f.prefs[BGM], 'false');
   assert.equal(ctx.state, 'running');
@@ -193,8 +243,8 @@ test('one decoded loop, separate buses, shelf automation and both duck envelopes
 });
 
 test('visibility, page cache and game pause compose, cancel pending suspend and restore one loop', async t => {
-  const f = fixture(t);
-  f.button.onclick();
+  const f = fixture(t, { [BGM]: 'false' });
+  f.button.onclick({ isTrusted: true });
   assert.equal(f.prefs[BGM], 'true');
   assert.equal(f.button.dataset.status, 'playing');
   await setImmediate();
@@ -225,7 +275,7 @@ test('visibility, page cache and game pause compose, cancel pending suspend and 
   f.document.emit('visibilitychange');
   assert.equal(ctx.state, 'running');
   assert.equal(f.starts.length, 1);
-  f.button.onclick();
+  f.button.onclick({ isTrusted: true });
   f.tick(200);
   assert.equal(ctx.state, 'suspended');
   assert.equal(f.button['aria-pressed'], 'false');
@@ -233,10 +283,10 @@ test('visibility, page cache and game pause compose, cancel pending suspend and 
 
 test('decode failure falls back to AAC, caches buffers, and interrupted fetches never play stale cues', async t => {
   const { promise, resolve } = Promise.withResolvers();
-  const f = fixture(t, {}, { rejectWebm: true, wait: promise });
-  f.button.onclick();
-  f.button.onclick();
-  f.button.onclick();
+  const f = fixture(t, { [BGM]: 'false', [SFX]: 'false' }, { rejectWebm: true, wait: promise });
+  f.button.onclick({ isTrusted: true });
+  f.button.onclick({ isTrusted: true });
+  f.button.onclick({ isTrusted: true });
   f.music.setSfxEnabled(true);
   const pending = f.music.playSfx('card-jester');
   f.music.resetSfx();
@@ -245,9 +295,9 @@ test('decode failure falls back to AAC, caches buffers, and interrupted fetches 
   await setImmediate();
   assert.equal(f.starts.length, 1);
   assert.equal(f.starts[0].buffer.url, '/assets/audio/bgm-candlelit.m4a');
-  f.button.onclick();
+  f.button.onclick({ isTrusted: true });
   f.tick(200);
-  f.button.onclick();
+  f.button.onclick({ isTrusted: true });
   await setImmediate();
   assert.equal(f.starts[1].buffer, f.starts[0].buffer);
   assert.deepEqual(f.requests.filter(url => url.includes('bgm-')), ['/assets/audio/bgm-candlelit.webm', '/assets/audio/bgm-candlelit.m4a']);
@@ -304,28 +354,36 @@ test('confirmed public projections sound once across hidden bids, the final card
   }
 });
 
-test('the rendered table sound switch confirms only a direct enable, and mirrors both storage keys', async t => {
+for (const otherEnabled of [true, false]) test('first table sound mute starts only enabled BGM: ' + otherEnabled, async t => {
   const { mountUI, homeModel } = await import('./ui-dom.js');
-  const ui = mountUI(), f = fixture(t);
+  const ui = mountUI(), f = fixture(t, otherEnabled ? {} : { [BGM]: 'false' });
   const source = readFileSync('src/main.js', 'utf8');
   const action = source.slice(source.indexOf('  toggleTurnSound('), source.indexOf('  changeSettings,'));
-  const ctx = { music: f.music, turnSound: false, updateUIDraft: patch => ui.updateUIDraft(patch, { sync: true }) };
+  const ctx = { music: f.music, turnSound: f.music.isSfxEnabled(), updateUIDraft: patch => ui.updateUIDraft(patch, { sync: true }) };
   const actions = runInNewContext('({' + action + '})', ctx);
-  ui.renderUI({ ...homeModel, turnSound: false, actions });
+  ui.renderUI({ ...homeModel, turnSound: ctx.turnSound, actions });
   const button = ui.find('#turn-sound');
   assert.equal(button.getAttribute('type'), 'button');
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.children.map(node => node.nodeValue).join(''), '牌桌音效：开');
   ui.dispatch('click', button, { isTrusted: false });
+  f.document.emit('pointerdown', true, toggleChild('turn-sound'));
+  f.document.emit('keydown', true, toggleChild('turn-sound'));
   assert.equal(f.contexts.length, 0);
   ui.dispatch('click', button, { isTrusted: true });
   await setImmediate();
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(f.prefs, { [SFX]: 'true', [LEGACY]: 'true' });
-  assert.equal(f.starts.length, 1);
-  assert.match(f.starts[0].buffer.url, /bid-confirm-/);
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(f.contexts.length, Number(otherEnabled));
+  assert.equal(f.requests.length, Number(otherEnabled));
+  assert.ok(f.requests.every(url => url.includes('bgm-candlelit')));
+  assert.equal(f.prefs[SFX], 'false');
+  assert.equal(f.prefs[LEGACY], 'false');
   ui.dispatch('click', button, { isTrusted: true });
   await setImmediate();
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
-  assert.equal(f.starts.length, 1);
-  assert.deepEqual(f.prefs, { [SFX]: 'false', [LEGACY]: 'false' });
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(f.prefs[SFX], 'true');
+  assert.equal(f.prefs[LEGACY], 'true');
+  assert.equal(f.starts.length, 1 + Number(otherEnabled));
+  assert.match(f.starts.at(-1).buffer.url, /bid-confirm-/);
+  assert.equal(f.contexts.length, 1);
 });

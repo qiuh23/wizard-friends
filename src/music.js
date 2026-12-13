@@ -30,10 +30,9 @@ function read(storage, key) {
   try { return storage?.getItem(key); } catch { return null; }
 }
 export function resolveInitialAudioPrefs(storage) {
-  // The legacy turn-only setting never opts a user into the full set of sounds.
   return {
-    musicEnabled: read(storage, 'wizard-music-enabled') === 'true',
-    sfxEnabled: read(storage, 'wizard-sfx-enabled') === 'true',
+    musicEnabled: read(storage, 'wizard-music-enabled') !== 'false',
+    sfxEnabled: read(storage, 'wizard-sfx-enabled') !== 'false' && read(storage, 'wizard-turn-sound') !== 'false',
   };
 }
 
@@ -234,10 +233,12 @@ export function createMusic({ document = globalThis.document, window = globalThi
     sync();
   }
   function onGesture(event) {
+    // A toggle's click commits the preference after pointerdown or keydown.
+    if (event.target?.closest?.('#music-toggle, #turn-sound')) return;
     if (event.isTrusted && (musicEnabled || sfxEnabled) && (!unlocked || !ctx || (musicEnabled && ctx.state !== 'running'))) unlock();
   }
-  document.addEventListener('pointerdown', onGesture, { passive: true });
-  document.addEventListener('keydown', onGesture);
+  document.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+  document.addEventListener('keydown', onGesture, true);
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pagehide', () => { pageHidden = true; sync(); });
   window.addEventListener('pageshow', () => { pageHidden = false; sync(); });
@@ -250,7 +251,7 @@ export function createMusic({ document = globalThis.document, window = globalThi
     paused = isPaused;
     sync();
   }
-  function setSfxEnabled(enabled) {
+  function setSfxEnabled(enabled, event) {
     sfxEnabled = enabled;
     persist('wizard-sfx-enabled', enabled);
     persist('wizard-turn-sound', enabled);
@@ -258,7 +259,8 @@ export function createMusic({ document = globalThis.document, window = globalThi
       warmed = false;
       resetSfx();
     }
-    sync();
+    if (event?.isTrusted && (musicEnabled || sfxEnabled)) unlock();
+    else sync();
   }
   function updateButton() {
     if (!button) return;
@@ -274,17 +276,18 @@ export function createMusic({ document = globalThis.document, window = globalThi
       button.className = 'text-button';
       button.type = 'button';
       button.onclick = event => {
-        if (event?.isTrusted === false) return;
+        if (!event?.isTrusted) return;
         musicEnabled = !musicEnabled;
         persist('wizard-music-enabled', musicEnabled);
         updateButton();
         if (!musicEnabled) stopLoop();
-        unlock();
+        if (musicEnabled || sfxEnabled) unlock();
+        else suspendIfIdle();
       };
       updateButton();
     }
     if (button.parentElement !== host) host.append(button);
   }
-  return { mount, unlock, setPhase, isSfxEnabled: () => sfxEnabled, setSfxEnabled, playSfx,
+  return { mount, setPhase, isSfxEnabled: () => sfxEnabled, setSfxEnabled, playSfx,
     playSettlementStinger: () => playSfx(SETTLEMENT), duckBgm, resetSfx };
 }

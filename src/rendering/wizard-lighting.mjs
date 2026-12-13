@@ -8,8 +8,8 @@ import { createTableWarmth } from './wizard-warmth.mjs';
 export const LIGHT_PROFILES = Object.freeze({
   hero:    { hemisphere:.36, fill:.24, rim:.18, candle:18, range:7, count:4, exposure:1.20 },
   desktop: { hemisphere:.25, fill:.20, rim:.10, candle:12, range:6.5, count:4, exposure:1.25 },
-  portrait:{ hemisphere:.42, fill:.30, rim:.10, candle:7, range:5, count:4, exposure:1.25 },
-  compact: { hemisphere:.48, fill:.34, rim:.10, candle:9, range:5, count:4, exposure:1.25 },
+  portrait:{ hemisphere:.40, fill:.28, rim:.14, candle:10.5, range:5.8, count:4, exposure:1.25 },
+  compact: { hemisphere:.44, fill:.32, rim:.14, candle:11, range:5.8, count:4, exposure:1.25 },
 });
 export function chooseProfile({mode='game',width=1000,height=700,compact=false}={}) {
   return mode==='hero' ? 'hero' : compact ? 'compact' : height>width ? 'portrait' : 'desktop';

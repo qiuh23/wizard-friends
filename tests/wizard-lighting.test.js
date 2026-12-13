@@ -29,6 +29,26 @@ test('flame world positions and inverse-square scale compensation follow transfo
   }); rig.dispose();
 });
 
+test('mobile warmth profiles retain four candles without shadow maps', () => {
+  const { rig, renderer } = setup(false, true);
+  for (const [width, height, compact, ambient, fill, candle] of [
+    [390, 844, false, .40, .28, 10.5], [844, 390, true, .44, .32, 11],
+  ]) {
+    const state = rig.update({ width, height, compact, reducedMotion: true });
+    assert.equal(state.shadowPointLights, 0);
+    assert.equal(state.pointLights, 4);
+    assert.equal(renderer.shadowMap.enabled, false);
+    assert.equal(rig.hemisphere.intensity, ambient);
+    assert.equal(rig.fill.intensity, fill * 110);
+    assert.equal(rig.rim.intensity, .14);
+    for (const point of rig.points) {
+      assert.ok(Math.abs(point.intensity - candle * (.55 * 1.3) ** 2) < 1e-7);
+      assert.ok(Math.abs(point.distance - 5.8 * .55 * 1.3) < 1e-7);
+    }
+  }
+  rig.dispose();
+});
+
 test('four-candle rig without optional accents keeps seven lights; low power reduces it', () => {
   const { rig } = setup();
   for (const options of [{ width: 1000, height: 700 }, { width: 390, height: 844 }, { mode: 'hero', width: 390, height: 844 }, { compact: true }]) {

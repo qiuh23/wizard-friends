@@ -210,7 +210,7 @@ const packagedLoader = {
   loadAsync: url => readWizardGLB(url.split('/').at(-1).slice(0, -4), url.split('/').at(-2)),
 };
 
-test('phone LOD uses Meshopt figures with independent JesterBells handles', async t => {
+test('explicit low LOD uses Meshopt figures with independent JesterBells handles', async t => {
   const calls = t.mock.fn(packagedLoader.loadAsync);
   const owner = new SpecialFigurines({ lod: 'low', loader: { loadAsync: calls } });
   t.after(() => owner.dispose());
@@ -622,9 +622,9 @@ test('shader warmup sends hidden effects and reusable card materials through a d
 });
 
 test('TableScene hot-swaps by role and quality while preserving the exact live card placement', async t => {
-  const table = await makeScene(t, { low: true });
+  const table = await makeScene(t, { low: true, phoneQuality: true });
   const loads = t.mock.fn(packagedLoader.loadAsync);
-  table.figurines = new SpecialFigurines({ loader: { loadAsync: loads }, onReady: () => {
+  table.figurines = new SpecialFigurines({ lod: 'low', loader: { loadAsync: loads }, onReady: () => {
     table.syncFigurines();
     table.requestDraw();
   } });
@@ -643,6 +643,7 @@ test('TableScene hot-swaps by role and quality while preserving the exact live c
   assert.equal(loads.mock.callCount(), 0);
   table.setLow(false);
   assert.equal(await table.figurineLoad, true);
+  assert.ok(loads.mock.calls.every(call => call.arguments[0].includes('/high/')));
   assert.equal(loads.mock.callCount(), 2);
   assert.equal(table.requestDraw.mock.callCount(), 2);
   assert.equal(data.figurine.userData.isGLBFigurine, true);

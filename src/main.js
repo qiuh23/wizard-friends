@@ -314,12 +314,9 @@ const actions = {
   toggleQuickPlay,
   toggleTurnSound(event) {
     if (!event.isTrusted) return;
-    music.setSfxEnabled(!turnSound);
+    music.setSfxEnabled(!turnSound, event);
     turnSound = music.isSfxEnabled();
-    if (turnSound) {
-      music.unlock();
-      void music.playSfx('bid-confirm');
-    }
+    if (turnSound) void music.playSfx('bid-confirm');
     updateUIDraft({turnSound});
   },
   changeSettings,
