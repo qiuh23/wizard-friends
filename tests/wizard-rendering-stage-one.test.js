@@ -202,6 +202,8 @@ test('flame shader and wax preserve the original transforms and share the static
   effect.update({ time: 1000 });
   const shader = flame.material, companionShader = companion.material, warmWax = wax.material;
   assert.equal(shader.isShaderMaterial, true);
+  assert.equal(shader.uniforms.fade.value, 1);
+  assert.match(shader.fragmentShader, /alpha \* fade/);
   assert.equal(shader.transparent, true);
   assert.equal(shader.depthWrite, false);
   assert.equal(shader.toneMapped, false);

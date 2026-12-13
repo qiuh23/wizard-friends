@@ -6,7 +6,31 @@ import { enhanceTablePBRMaterials, setMaterialEnvironment } from './wizard-envir
 export const SPECIAL_FIGURINE_SCALE = .8;
 export const FIGURINE_AURA_Y = .026;
 export const FIGURINE_AURA_DURATION_MS = 550;
+export const FIGURINE_REACTION_DURATION_MS = 720;
 const crystalIntensity = .78;
+const ice = new THREE.Color('#4bc8f5'), warm = new THREE.Color('#ffe3ad');
+function react(group, age) {
+  const { specialKind, crystalMaterials, jesterBells } = group.userData;
+  const decay = (1 - age) ** 2;
+  if (specialKind === 'wizard') {
+    group.rotation.z = age === 1 ? 0 : .05 * Math.sin(age * Math.PI * 2) * (1 - age);
+    const flare = Math.exp(-4 * age) * (1 - age);
+    if (crystalMaterials) for (const material of crystalMaterials) {
+      material.emissive.copy(ice).lerp(warm, flare);
+      material.emissiveIntensity = THREE.MathUtils.lerp(material.emissiveIntensity, 1.75, flare);
+    }
+  } else {
+    group.rotation.x = age === 1 ? 0 : .04 * Math.sin(age * 12) * decay;
+    const swing = Math.sin(age * 26) * decay * .16;
+    if (jesterBells) jesterBells.rotation.set(swing ? -.55 * swing : 0, 0, swing);
+  }
+}
+
+function advanceEffect(effect, time, paused) {
+  if (paused) { effect.lastTime = null; return; }
+  if (effect.lastTime !== null) effect.elapsed += Math.max(0, time - effect.lastTime);
+  effect.lastTime = time;
+}
 const auraZ = .10;
 const auraColors = { wizard: '#6ad8ff', jester: '#df74c2' };
 const key = new THREE.Vector3(-.35, .85, 1).normalize();
@@ -122,7 +146,8 @@ const auraFragmentShader = `
 `;
 
 export class SpecialFigurines {
-  constructor({ loader, baseUrl, onReady, sharedTextures } = {}) {
+  constructor({ loader, baseUrl, onReady, sharedTextures, lod = 'high' } = {}) {
+    this.lod = lod;
     this.loader = loader;
     this.baseUrl = baseUrl;
     this.onReady = onReady;
@@ -134,6 +159,7 @@ export class SpecialFigurines {
     this.instances = new Map();
     this.auras = new Set();
     this.activeAuras = new Map();
+    this.activeReactions = new Map();
     this.disposed = false;
   }
   load({ lowPower = false } = {}) {
@@ -144,7 +170,7 @@ export class SpecialFigurines {
     this.pending = Promise.allSettled(missing.map(async ([kind, name]) => {
       let source;
       try {
-        source = await this.library.load(name, validateFigurine);
+        source = await this.library.load(name, { lod: lowPower ? 'low' : this.lod, validate: validateFigurine });
       } catch (error) {
         if (!this.disposed) console.warn(`Wizard figurine ${kind} unavailable; keeping the procedural miniature.`, error);
         return false;
@@ -206,6 +232,9 @@ export class SpecialFigurines {
       for (const [template, material] of clones) setMaterialEnvironment(material, texture ?? template.envMap);
     };
     setEnvironment(this.environmentTexture);
+    if (kind === 'jester') {
+      Object.defineProperty(group.userData, 'jesterBells', { value: group.getObjectByName('JesterBells') });
+    }
     const crystalMaterials = new Set();
     if (kind === 'wizard') group.getObjectByName('StaffCrystal')?.traverse(mesh => {
       if (!mesh.isMesh) return;
@@ -260,7 +289,13 @@ export class SpecialFigurines {
     aura.visible = true;
     this.activeAuras.set(aura, { lastTime: time, elapsed: 0 });
   }
-  get hasActiveAuras() { return this.activeAuras.size > 0; }
+  triggerReaction(group, time) {
+    if (!this.instances.has(group) || this.auraDisabled || this.paused) return;
+    this.activeReactions.set(group, { lastTime: time, elapsed: 0 });
+    react(group, 0);
+  }
+  get hasActiveEffects() { return this.activeAuras.size > 0 || this.activeReactions.size > 0; }
+  get hasActiveAuras() { return this.hasActiveEffects; }
   update({ time = 0, lowPower = false, reducedMotion = false, paused = false } = {}) {
     this.auraDisabled = lowPower || reducedMotion;
     this.paused = paused;
@@ -273,13 +308,16 @@ export class SpecialFigurines {
         for (const material of crystalMaterials) material.emissiveIntensity = intensity;
       }
     }
+    for (const [group, reaction] of this.activeReactions) {
+      advanceEffect(reaction, time, paused);
+      if (this.auraDisabled || reaction.elapsed >= FIGURINE_REACTION_DURATION_MS) {
+        react(group, 1);
+        this.activeReactions.delete(group);
+      } else if (!paused) react(group, reaction.elapsed / FIGURINE_REACTION_DURATION_MS);
+    }
     for (const [aura, pulse] of this.activeAuras) {
-      if (!this.auraDisabled && paused) {
-        pulse.lastTime = null;
-        continue;
-      }
-      if (pulse.lastTime !== null) pulse.elapsed += Math.max(0, time - pulse.lastTime);
-      pulse.lastTime = time;
+      advanceEffect(pulse, time, paused);
+      if (!this.auraDisabled && paused) continue;
       if (this.auraDisabled || pulse.elapsed >= FIGURINE_AURA_DURATION_MS) {
         aura.material.uniforms.opacity.value = 0;
         aura.visible = false;
@@ -294,6 +332,10 @@ export class SpecialFigurines {
   }
   release(instance) {
     if (!this.instances.has(instance)) return;
+    if (this.activeReactions.delete(instance)) {
+      react(instance, 1);
+      for (const material of instance.userData.crystalMaterials ?? []) material.emissiveIntensity = crystalIntensity;
+    }
     instance.removeFromParent();
     const pbr = this.instances.get(instance);
     if (pbr) pbr.dispose();

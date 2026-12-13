@@ -62,7 +62,7 @@ async function inspect(page) {
         transparent: scene.orb.material.transparent, transmission: scene.orb.material.transmission,
         depthWrite: scene.orb.material.depthWrite, core: Boolean(scene.orb.getObjectByName('OrbBlueCore')),
         heart: Boolean(scene.orb.getObjectByName('OrbCrystalHeart')),
-        lanternLeft: scene.scene.getObjectByName('WizardLantern').parent === scene.candles[2],
+        lanternLeft: scene.scene.getObjectByName('WizardLantern')?.parent === scene.candles[2],
         lanternCore: Boolean(scene.scene.getObjectByName('LeftRuneLanternCore')),
         warmPoolY: scene.assetLighting.warmth.pools[0].position.y,
         leftWarmth: scene.assetLighting.warmth.pools[0].material.opacity,
@@ -70,7 +70,7 @@ async function inspect(page) {
         poolY: scene.assetLighting.crystal.pool.position.y,
         sourceError: scene.orb.getWorldPosition(new THREE.Vector3()).distanceTo(scene.assetLighting.orbPoint.getWorldPosition(new THREE.Vector3())),
         pointVisible: scene.assetLighting.orbPoint.visible,
-        lanternVisible: scene.scene.getObjectByName('WizardLantern').visible,
+        lanternVisible: scene.scene.getObjectByName('WizardLantern')?.visible,
       },
       legacyOff: scene.legacyLights.every(light => !light.visible), layout: document.querySelector('.table')?.dataset.layoutMode,
       overflow: document.documentElement.scrollWidth > innerWidth + 1 };
@@ -80,18 +80,18 @@ try {
   for (const [width, height, count] of [[1440,900,0],[1440,900,3],[1440,900,6],[390,844,6],[844,390,6],[667,300,6]]) {
     const { context, page } = await open(width, height, count);
     const result = await inspect(page); expect(result.status).toBe('ready'); expect(result.legacyOff).toBe(true);
-    expect(result.points).toBe(4);
-    expect(result.lights).toBeLessThanOrEqual(7); expect(result.overflow).toBe(false);
+    expect(result.points).toBe(6);
+    expect(result.lights).toBeLessThanOrEqual(9); expect(result.overflow).toBe(false);
     expect(Math.max(...result.flameError)).toBeLessThan(1e-6);
     expect(result.orb).toMatchObject({ transparent: true, transmission: 0, depthWrite: false, core: true, heart: true, lanternLeft: true, lanternCore: true, warmPoolY: .3555, poolY: .356 });
     expect(result.orb.leftWarmth).toBeGreaterThan(result.orb.rightWarmth);
     expect(result.orb.sourceError).toBeLessThan(1e-6);
     expect(result.orb.pointVisible).toBe(true); expect(result.orb.lanternVisible).toBe(true);
-    if (count) for (const face of result.cardFaces) { expect(face.type).toBe('MeshBasicMaterial'); expect(face.toneMapped).toBe(false); expect(face.fog).toBe(false); expect(face.y).toBe(.382); }
+    if (count) for (const face of result.cardFaces) { expect(face.type).toBe('MeshBasicMaterial'); expect(face.toneMapped).toBe(false); expect(face.fog).toBe(false); expect(face.y).toBeCloseTo(.382, 10); }
     await page.screenshot({ path: `${out}/${count ? `${count}-players` : 'hero'}-${width}x${height}.png` });
     const repeats = [];
     for (let i = 0; i < 6; i++) {
-      await page.evaluate(i => { const s = window.__wizardAssetsScene; s.setLow(i % 2 === 0); s.resize(); }, i);
+      await page.evaluate(async i => { const s = window.__wizardAssetsScene; s.setLow(i % 2 === 0); await s.assetLoad; s.resize(); }, i);
       repeats.push(await inspect(page));
     }
     expect(repeats.at(-1).memory).toEqual(repeats[1].memory);
@@ -100,26 +100,27 @@ try {
     await context.close();
   }
   const { context, page } = await open(1440, 900, 6, true);
-  expect((await inspect(page)).status).toBe('fallback');
-  expect(await page.evaluate(() => window.__wizardAssetsScene.legacyLights.every(light => light.visible))).toBe(true);
+  expect((await inspect(page)).status).toBe('tier1');
+  expect(await page.evaluate(() => window.__wizardAssetsScene.tableSurface.at(-1).isMesh)).toBe(true);
   await page.unroute('**/wizard_table_felt.glb');
   expect(await page.evaluate(() => window.__wizardAssetsScene.assets.load())).toBe(true);
   expect((await inspect(page)).legacyOff).toBe(true);
   const loaded = await page.evaluate(async () => {
-    const { GLTFLoader } = await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js');
-    const { disposeObjectResources } = await import('/src/rendering/wizard-assets.mjs');
-    const manifest = await (await fetch('/assets/wizard-v5/manifest.json')).json(), loader = new GLTFLoader();
-    const gltfs = await Promise.all(manifest.assets.map(asset => loader.loadAsync(`/assets/wizard-v5/${asset.file}`)));
+    const { createWizardGLTFLoader, disposeObjectResources } = await import('/src/rendering/wizard-assets.mjs');
+    const manifest = await (await fetch('/assets/wizard-v6/manifest.json')).json();
+    const loader = await createWizardGLTFLoader();
+    const files = Object.values(manifest.assets).flatMap(pair => Object.values(pair));
+    const gltfs = await Promise.all(files.map(asset => loader.loadAsync(`/assets/wizard-v6/${asset.file}`)));
     const result = gltfs.map(gltf => { let lights = 0, cameras = 0; gltf.scene.traverse(o => { if (o.isLight) lights++; if (o.isCamera) cameras++; }); return { lights, cameras }; });
     disposeObjectResources(gltfs.map(gltf => gltf.scene)); return result;
   });
-  expect(loaded).toHaveLength(18); expect(loaded.every(x => !x.lights && !x.cameras)).toBe(true);
+  expect(loaded).toHaveLength(32); expect(loaded.every(x => !x.lights && !x.cameras)).toBe(true);
   // Same context recovery must reuse the existing rig rather than creating more.
   await page.evaluate(() => { const s = window.__wizardAssetsScene; s.onContextLost({ preventDefault() {} }); s.onContextRestored(); });
   expect(await page.evaluate(() => window.__wizardAssetsScene.scene.children.filter(o => o.name === 'WizardLightingV4').length)).toBe(1);
   await page.evaluate(() => window.__wizardAssetsScene.dispose()); await context.close();
   expect(errors).toEqual([]);
-  fs.writeFileSync(`${out}/results.json`, JSON.stringify({ results, all18Loaded: loaded, errors,
+  fs.writeFileSync(`${out}/results.json`, JSON.stringify({ results, all32Loaded: loaded, errors,
     note: 'Render timings belong to this browser/GPU only, not real-device FPS. Context callback recovery is not a physical GPU reset.' }, null, 2));
-  console.log(JSON.stringify({ cases: results.length, all18Loaded: loaded.length, errors }));
+  console.log(JSON.stringify({ cases: results.length, all32Loaded: loaded.length, errors }));
 } finally { await browser.close(); }

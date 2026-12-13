@@ -25,14 +25,20 @@ export function createPropContactShadows({ THREE, scene, entries }) {
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true,
     depthWrite: false, toneMapped: false });
-  const shadows = entries.map(({ wrapper }) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'WizardPropContactShadow';
-    mesh.userData.isContactShadow = true;
-    mesh.visible = false;
-    scene.add(mesh);
-    return mesh;
-  });
+  const shadows = [];
+  function setEntries(next) {
+    entries = next;
+    while (shadows.length > entries.length) shadows.pop().removeFromParent();
+    while (shadows.length < entries.length) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = 'WizardPropContactShadow';
+      mesh.userData.isContactShadow = true;
+      mesh.visible = false;
+      scene.add(mesh);
+      shadows.push(mesh);
+    }
+  }
+  setEntries(entries);
   const position = new THREE.Vector3(), scale = new THREE.Vector3(), rotation = new THREE.Quaternion();
   const facing = new THREE.Vector3();
   let disposed = false;
@@ -64,7 +70,7 @@ export function createPropContactShadows({ THREE, scene, entries }) {
     texture.dispose();
   }
 
-  return { shadows, texture, update, dispose };
+  return { shadows, texture, setEntries, update, dispose };
 }
 
 export function createTableRipples({ THREE, scene }) {
@@ -138,13 +144,96 @@ export function createTableRipples({ THREE, scene }) {
     if (disposed) return;
     disposed = true;
     for (const { mesh } of rings) {
+      mesh.visible = false;
       mesh.removeFromParent();
       mesh.material.dispose();
     }
     geometry.dispose();
   }
 
-  return { trigger, update, dispose, meshes: rings.map(({ mesh }) => mesh) };
+  return { trigger, update, dispose, meshes: rings.map(({ mesh }) => mesh),
+    get hasActiveRipples() { return rings.some(({ mesh }) => mesh.visible); } };
+}
+
+export function createTableSparkles({ THREE, scene }) {
+  const perBurst = 16, duration = 680;
+  const positions = new THREE.Float32BufferAttribute(new Float32Array(perBurst * 2 * 3), 3);
+  const colors = new THREE.Float32BufferAttribute(new Float32Array(perBurst * 2 * 4), 4);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', positions.setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('color', colors.setUsage(THREE.DynamicDrawUsage));
+  const map = createSoftDiscTexture(THREE, 32);
+  const material = new THREE.PointsMaterial({ map, size: .13, vertexColors: true, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
+  const points = new THREE.Points(geometry, material);
+  points.name = 'WizardTableSparkles';
+  points.frustumCulled = points.visible = false;
+  scene.add(points);
+  const gold = new THREE.Color('#f5dfaf');
+  const slots = [0, perBurst].map(offset => ({ offset, active: false, won: false, start: 0, x: 0, z: 0 }));
+  const motes = Array.from({ length: perBurst }, (_, i) => {
+    const angle = i * 2.39996, reach = .28 + .36 * ((i * 7) % perBurst) / perBurst;
+    return { dx: Math.cos(angle) * reach, dz: Math.sin(angle) * reach, rise: .29 + .024 * (i % 6) };
+  });
+  let enabled = true, disposed = false;
+
+  function draw(slot, age) {
+    const spread = 1 - (1 - age) ** 2;
+    const opacity = THREE.MathUtils.smoothstep(age, 0, .18) * (1 - age) ** 1.45;
+    for (let i = 0; i < perBurst; i++) {
+      const { dx, dz, rise } = motes[i], index = slot.offset + i;
+      positions.setXYZ(index, slot.x + dx * spread, .37 + rise * age, slot.z + dz * spread);
+      colors.setW(index, opacity * (.76 + .22 * Math.sin(age * 15 + i)));
+    }
+    positions.needsUpdate = colors.needsUpdate = true;
+  }
+
+  // Colors and card targets are borrowed. Copy directly into the two fixed
+  // vertex ranges so a simultaneous landing cannot displace a winner.
+  function trigger(target, time, color = gold, shimmer = false) {
+    if (!enabled || disposed) return;
+    const won = color === gold;
+    const a = slots[0], b = slots[1];
+    let slot = a.active ? b : a;
+    if (a.active && b.active) {
+      if (a.won !== b.won) slot = a.won ? b : a;
+      else slot = a.start <= b.start ? a : b;
+    }
+    if (slot.active && slot.won && !won) return;
+    slot.x = target.x;
+    slot.z = target.z;
+    slot.start = time;
+    slot.won = won;
+    for (let i = 0; i < perBurst; i++) {
+      const c = shimmer && i % 4 === 0 ? gold : color;
+      colors.setXYZ(slot.offset + i, c.r, c.g, c.b);
+    }
+    slot.active = points.visible = true;
+    draw(slot, 0);
+  }
+
+  function update({ time, lowPower, reducedMotion, paused }) {
+    if (disposed) return;
+    enabled = !lowPower && !reducedMotion && !paused;
+    if (!points.visible) return;
+    for (const slot of slots) {
+      if (!slot.active) continue;
+      const age = enabled ? THREE.MathUtils.clamp((time - slot.start) / duration, 0, 1) : 1;
+      draw(slot, age);
+      slot.active = age < 1;
+    }
+    points.visible = slots[0].active || slots[1].active;
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    points.visible = slots[0].active = slots[1].active = false;
+    points.removeFromParent();
+    geometry.dispose();
+    material.dispose();
+    map.dispose();
+  }
+  return { points, trigger, update, dispose, get hasActive() { return points.visible; } };
 }
 
 export function createRuneInlay({ THREE, inlay, state }) {

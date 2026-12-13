@@ -806,3 +806,73 @@
 - 使用 Playwright Headless Chromium 在 `390×844`、`1440×900`、`844×390` 完成全场景实机验收（候场、单人练习直开、第 1 轮与第 15 轮单行叫墩、观牌手牌半沉底、两步防误触出牌、上墩回看、菜单、记分簿双页签、轮末与终局结算），全程 `console.error` 与 `pageerror` 为 0，零顶栏重叠与横向溢出。
 - `390×844` 实测面积：4 人局壳层 6.02% / 6 人满员（含海外 4 钮）壳层 6.38%（≤6.5%）；观牌态手牌 36px 半沉底总非牌桌占比 7.46%–7.83%，纯净绿毡视野 92.17%–92.54%（≥90%）；第 1 轮与第 15 轮单行叫墩条高度均为 51px（≤52px）。
 - 实机审图后精修 6 处细节：公开叫墩提示改为 `已叫 预测总数/本轮墩数`、`#notice` 恢复 `--ui-text` 高对比度、6 人窄竖屏对手微胶囊仅留彩色头像字与 `赢/估` 消除文字裁切、总分榜满宽 352px 与等高数字排版、菜单偏好按钮统一边框质感。复检与 `npm run check` / `worker:check` / 双站构建全绿。
+
+<a id="wizard-v6-phase-3"></a>
+## 2026-12-13 · Wizard v6 第三阶段
+
+- 运行时、分级加载和内容寻址迁移见[本期决策](DECISIONS.md#wizard-v6-runtime)。沿用工作区已有的 v6 双档模型、清单与校验文件，没有改动 Blender 源文件或生成脚本。按要求没有提交、推送或启动浏览器。
+- Node 实测 32 个 GLB 均可解码，尺寸、节点、三角面、顶点色、无内嵌图片和 SHA-256 校验通过。高档 1,029,924 字节，低档 538,972 字节。测试包括四路并发、逐帧安装、210 ms 淡入结束、切换与延迟返回、释放事件、手机投影和空闲帧。
+- npm run check 通过。SITE_EDITION 分别取 cn、global 时 npm run build 和站点校验均通过，dist 保留 global。共 90 个精确缓存路径，65 条头规则，模型规则仅有 `/assets/immutable/wizard-v6-61a30594e8a5a4e4/*`。两版 Vite 报告原始及 gzip 体积（kB）分别为 index JS 39.68 / 14.63、main JS 432.19 / 142.10、table-scene JS 922.47 / 245.81、main CSS 206.29 / 34.17。牌桌分包超过 500 kB 提示阈值。
+- 渲染与无需端口的缓存专项通过 111/111。完整 npm test 通过 579/603，未跳过测试。沙箱禁止监听本地端口，23 项返回 listen EPERM，1 项等待子服务器启动超时。另用进程内 Node 请求处理器核验 200、304 和同目录非清单路径。未验收浏览器画面、真实 GPU 占用、实机 UI 比例及网络联机。
+
+### 第三阶段文件清单
+
+新增运行时文件
+
+- `src/rendering/wizard-asset-library.mjs`
+
+修改文件
+
+- `docs/dev-memory/DECISIONS.md`
+- `docs/dev-memory/HISTORY.md`
+- `docs/dev-memory/KNOWLEDGE.md`
+- `scripts/asset-cache.mjs`
+- `scripts/check-asset-cache.mjs`
+- `scripts/wizard-assets-review.mjs`
+- `server/static-cache.js`
+- `src/rendering/special-figurines.mjs`
+- `src/rendering/wizard-asset-url.mjs`
+- `src/rendering/wizard-assets.mjs`
+- `src/rendering/wizard-effects.mjs`
+- `src/rendering/wizard-environment.mjs`
+- `src/rendering/wizard-flame.mjs`
+- `src/rendering/wizard-lighting.mjs`
+- `src/table-scene.js`
+- `tests/asset-cache.test.js`
+- `tests/fixtures/wizard-glb.mjs`
+- `tests/special-figurines.test.js`
+- `tests/wizard-assets.test.js`
+- `tests/wizard-rendering-stage-one.test.js`
+- `tests/wizard-rendering-stage-two.test.js`
+
+移除旧版文件
+
+- `public/assets/wizard-v5/README.md`
+- `public/assets/wizard-v5/checksums.json`
+- `public/assets/wizard-v5/manifest.json`
+- `public/assets/wizard-v5/wizard_candle.glb`
+- `public/assets/wizard-v5/wizard_candle_070.glb`
+- `public/assets/wizard-v5/wizard_candle_085.glb`
+- `public/assets/wizard-v5/wizard_candle_135.glb`
+- `public/assets/wizard-v5/wizard_card_casket.glb`
+- `public/assets/wizard-v5/wizard_closed_tome.glb`
+- `public/assets/wizard-v5/wizard_figurine_jester.glb`
+- `public/assets/wizard-v5/wizard_figurine_wizard.glb`
+- `public/assets/wizard-v5/wizard_ink_quill.glb`
+- `public/assets/wizard-v5/wizard_open_tome.glb`
+- `public/assets/wizard-v5/wizard_orb_stand.glb`
+- `public/assets/wizard-v5/wizard_potion_tray.glb`
+- `public/assets/wizard-v5/wizard_rune_lantern.glb`
+- `public/assets/wizard-v5/wizard_scroll.glb`
+- `public/assets/wizard-v5/wizard_table_carved_frame.glb`
+- `public/assets/wizard-v5/wizard_table_corner_plate.glb`
+- `public/assets/wizard-v5/wizard_table_felt.glb`
+- `public/assets/wizard-v5/wizard_table_rune_inlay.glb`
+
+## 2026-12-13 · Wizard v6 第四阶段
+
+- 牌桌把主花色、轮次、已完成墩数和按观看者排序的实赢墩数传入渲染层。水晶球用 480 ms 过渡到新色，星云深色与亮色分别混入 48% 和 44% 主色，玻璃、亮芯和原有点光源同步着色。倾斜符文环显示四种花色或中性刻度。星盘沿已有轴心进动与反转，装饰运动不单独申请帧。
+- 宽屏对局复用 48 枚筹码的实例池，每席最多 8 枚，底面高 0.352，层距 0.052。初版固定位置通过实物边界检查，但部分尺寸下高堆投影会遮牌。改为用布局快照检查所有预留牌槽，冲突时改用备用位置，若无安全位置则隐藏该堆。仅计数或可见位置变化时重写矩阵。离线扩展抽查 140 个桌面尺寸 × 3 至 6 人 × 两种手牌状态，共 1,120 组，满堆均避开牌槽和道具。回归测试保留其中 5 个代表尺寸。
+- 巫师法杖暖光与倾身、小丑铃铛与回弹在落地时触发，沿用牌桌时钟，720 ms 后恢复原姿态。特殊牌、主牌落桌与赢墩触发 680 ms 星尘，同一组 32 个点复用两个槽位。覆盖末墩直接进入结算、暂停恢复、减弱动态、低画质、遮罩空闲停帧和资源释放。没有新增灯光，也未修改 0.382 牌面基准、非受光牌面、手牌布局或 HTML 回退。
+- `npm run check`、`git diff --check`、cn 与 global 的 `npm run build` 和站点校验通过，dist 保留 global。非服务器 Node 测试 589/589 通过，其中渲染与画质专项 104/104。未运行 24 项需要监听本地端口的测试。缓存检查覆盖 90 条不可变路径、32 个模型和 65 条头规则。global 牌桌分包 931.95 kB，gzip 249.36 kB，仍有 Vite 500 kB 提示。
+- 按本次要求未启动浏览器，未提交或推送。以上投影和动画验证来自 Node 与 Three.js 场景数据，未实测 WebGL 着色器、GPU 性能、截图或实机界面比例。

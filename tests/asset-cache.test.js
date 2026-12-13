@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -12,22 +12,23 @@ import { createServer } from '../server/index.js';
 import worker from '../worker/index.js';
 
 async function directory(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'wizard-cache-'));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'wizard-cache-')));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
 
-test('each model URL follows its own bytes, not timestamps, builds or other models', async t => {
+test('one model byte invalidates the entire deterministic dual-LOD directory', async t => {
   const dir = await directory(t);
-  await writeFile(join(dir, 'a.glb'), 'first model'); await writeFile(join(dir, 'b.glb'), 'second model');
+  for (const lod of ['low', 'high']) await mkdir(join(dir, lod));
+  await writeFile(join(dir, 'high/a.glb'), 'first model'); await writeFile(join(dir, 'low/a.glb'), 'second model');
   const before = fingerprintModels(dir);
-  await writeFile(join(dir, 'a.glb'), 'first model');
+  await writeFile(join(dir, 'high/a.glb'), 'first model');
   assert.deepEqual(fingerprintModels(dir), before);
-  await writeFile(join(dir, 'a.glb'), 'updated first model');
+  await writeFile(join(dir, 'high/a.glb'), 'updated first model');
   const after = fingerprintModels(dir);
   assert.notEqual(after[0].fileName, before[0].fileName);
-  assert.equal(after[1].fileName, before[1].fileName);
-  assert.match(after[0].fileName, /a-[a-f0-9]{64}\.glb$/);
+  assert.notEqual(after[1].fileName, before[1].fileName);
+  assert.match(after[0].fileName, /wizard-v6-[a-f0-9]{16}\/high\/a\.glb$/);
 });
 
 test('model loader uses versioned module-relative URLs, retaining explicit custom and dev paths', () => {
@@ -36,11 +37,18 @@ test('model loader uses versioned module-relative URLs, retaining explicit custo
     assert.equal(wizardAssetURL('candle', undefined, paths, `${base}assets/immutable/table-01234567.js`), `${base}assets/immutable/candle-abcdef12.glb`);
   }
   assert.equal(wizardAssetURL('candle', '/custom/', paths), '/custom/candle.glb');
-  assert.equal(wizardAssetURL('candle'), '/assets/wizard-v5/candle.glb');
+  assert.equal(wizardAssetURL('candle'), '/assets/wizard-v6/high/candle.glb');
+  const moduleURL = 'https://example.test/game/assets/immutable/table-01234567.js';
+  const file = './wizard-v6-0123456789abcdef/low/candle.glb';
+  const options = { lod: 'low', paths: { 'low/candle': file }, moduleURL };
+  assert.equal(wizardAssetURL('candle', undefined, options), new URL(file, moduleURL).href);
+  for (const base of ['/custom', '/custom/low/', '/custom/low']) assert.equal(wizardAssetURL('candle', base, options), '/custom/low/candle.glb');
+  assert.equal(wizardAssetURL('candle', '/assets/wizard-v6/'), '/assets/wizard-v6/high/candle.glb');
+  assert.throws(() => wizardAssetURL('candle', undefined, { lod: '../' }), /LOD/);
 });
 
 test('Cloudflare applies security headers globally and immutable caching to exact fingerprinted files', () => {
-  const path = 'assets/immutable/candle-abcdef12.glb';
+  const path = 'assets/immutable/main-abcdef12.js';
   const { headers, manifest } = cacheArtifacts([path, path, 'index.html', 'assets/wizard-v5/candle.glb']);
   assert.deepEqual(JSON.parse(manifest).immutable, [`/${path}`]);
   assert.ok(headers.includes(`/${path}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
@@ -49,14 +57,16 @@ test('Cloudflare applies security headers globally and immutable caching to exac
   const [security, ...cacheRules] = headers.trimEnd().split('\n\n');
   assert.equal(security, '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY');
   assert.doesNotMatch(cacheRules.join('\n'), /\*|wizard-v5|api\//);
-  for (const file of ['index-abcdef12.html', 'runtime-abcdef12.json', 'fixed.glb']) assert.throws(() => cacheArtifacts([`assets/immutable/${file}`]), /Only fingerprinted/);
+  for (const file of ['index-abcdef12.html', 'runtime-abcdef12.json', 'fixed.glb', 'wizard-v6-abc/high/a.glb', 'wizard-v5-0123456789abcdef/low/a.glb', 'wizard-v6-0123456789abcdef/low/a.js']) assert.throws(() => cacheArtifacts([`assets/immutable/${file}`]), /Only fingerprinted/);
+  const model = 'assets/immutable/wizard-v6-0123456789abcdef/high/a.glb';
+  assert.throws(() => cacheArtifacts([model, model.replace('0123', 'abcd')]), /one wizard bundle/);
   const files = Array.from({ length: 95 }, (_, i) => `assets/immutable/${i}-abcdef12.js`);
   assert.equal(cacheArtifacts(files.slice(1)).headers.match(/^\/.*$/gm).length, 100);
   assert.throws(() => cacheArtifacts(files), /100/);
 });
 
 test('manifest cannot turn HTML, dynamic configuration or unversioned files into immutable assets', () => {
-  const good = '/assets/immutable/candle-abcdef12.glb';
+  const good = '/assets/immutable/wizard-v6-0123456789abcdef/low/candle.glb';
   const paths = [good, '/index.html', '/runtime-config.json', '/assets/wizard-v5/candle.glb', '/assets/immutable/index-abcdef12.html', '/assets/immutable/runtime-abcdef12.json', '/assets/immutable/../index-abcdef12.js'];
   assert.deepEqual([...immutableAssetSet({ version: 1, immutable: paths })], [good]);
   assert.equal(immutableAssetSet({ version: 2, immutable: [good] }).size, 0);
@@ -69,10 +79,11 @@ test('conditional cache comparison handles weak validators, lists and wildcard',
   for (const input of [undefined, 'abc', '"old"', 'w/"abc"']) assert.equal(matchesETag(input, '"abc"'), false);
 });
 
-test('production Vite builds preserve unchanged URLs and change only edited asset URLs', async t => {
+test('production Vite builds preserve unchanged URLs and invalidate both LODs after a model change', async t => {
   const dir = await directory(t);
-  const models = join(dir, 'public/assets/wizard-v5'); await mkdir(models, { recursive: true });
-  await writeFile(join(models, 'candle.glb'), 'model a'); await writeFile(join(models, 'table.glb'), 'model b');
+  const models = join(dir, 'public/assets/wizard-v6');
+  for (const lod of ['high','low']) await mkdir(join(models, lod), { recursive: true });
+  await writeFile(join(models, 'high/candle.glb'), 'model a'); await writeFile(join(models, 'low/table.glb'), 'model b');
   await writeFile(join(dir, 'index.html'), '<script type="module" src="/main.js"></script>');
   await writeFile(join(dir, 'main.js'), 'window.assetPaths = __WIZARD_ASSET_PATHS__;');
   const compile = async () => {
@@ -85,14 +96,14 @@ test('production Vite builds preserve unchanged URLs and change only edited asse
   assert.equal(modelPaths.length, 2);
   const js = [...first].find(([path]) => path.endsWith('.js'))[1];
   for (const path of modelPaths) assert.ok(js.includes(path.split('/').at(-1)));
-  await writeFile(join(models, 'candle.glb'), 'changed model a');
+  await writeFile(join(models, 'high/candle.glb'), 'changed model a');
   const third = await compile();
-  const oldCandle = modelPaths.find(path => path.includes('/candle-')), table = modelPaths.find(path => path.includes('/table-'));
-  assert.equal(third.has(oldCandle), false); assert.equal(third.has(table), true);
-  assert.ok([...third.keys()].some(path => path.includes('/candle-') && path !== oldCandle));
+  for (const old of modelPaths) assert.equal(third.has(old), false);
+  const table = [...third.keys()].find(path => path.endsWith('/low/table.glb'));
+  assert.ok(table);
   const manifest = JSON.parse(third.get('asset-cache-manifest.json'));
   assert.ok(manifest.immutable.every(path => third.has(path.slice(1))));
-  assert.ok(!third.get('_headers').includes(oldCandle));
+  assert.ok(!third.get('_headers').includes(modelPaths[0].split('/')[2]));
   const dist = join(dir, 'checked-output');
   for (const [path, content] of third) {
     await mkdir(join(dist, path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''), { recursive: true });
@@ -106,7 +117,7 @@ test('production Vite builds preserve unchanged URLs and change only edited asse
   assert.throws(() => checkAssetCache(dist, models), /headers do not match/);
 });
 
-test('the real production bundle stays within the Cloudflare header rule budget with all v5 models', async () => {
+test('the real production bundle stays within the Cloudflare header rule budget with all v6 models', async () => {
   const edition = process.env.SITE_EDITION;
   process.env.SITE_EDITION = 'global';
   try {
@@ -114,13 +125,20 @@ test('the real production bundle stays within the Cloudflare header rule budget 
     const files = new Map(output.filter(item => item.type === 'asset').map(item => [item.fileName, item.source]));
     const rules = files.get('_headers').match(/^\/.*$/gm);
     const { immutable } = JSON.parse(files.get('asset-cache-manifest.json'));
-    assert.equal(rules.length, immutable.length + 6);
-    assert.ok(rules.length <= 100, `Cloudflare _headers has ${rules.length} rules`);
-    assert.equal(immutable.filter(path => path.endsWith('.glb')).length, 18);
+    const glbs = immutable.filter(path => path.endsWith('.glb'));
+    assert.equal(glbs.length, 32);
+    assert.equal(rules.length, immutable.length - glbs.length + 7);
+    assert.ok(rules.length < 100, `Cloudflare _headers has ${rules.length} rules`);
+    const wildcards = rules.filter(path => path.includes('*') && path !== '/*');
+    assert.equal(wildcards.length, 1);
+    assert.match(wildcards[0], /^\/assets\/immutable\/wizard-v6-[a-f0-9]{16}\/\*$/);
+    assert.ok(files.get('_headers').includes(`${wildcards[0]}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
+    assert.ok(glbs.every(path => path.startsWith(wildcards[0].slice(0, -1)) && !rules.includes(path)));
+    assert.ok(immutable.filter(path => !path.endsWith('.glb')).every(path => rules.includes(path)));
     assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 54);
     assert.equal(immutable.filter(path => path.endsWith('.svg')).length, 0);
-    for (const kind of ['wizard', 'jester']) {
-      assert.ok(rules.some(path => path.startsWith(`/assets/immutable/wizard_figurine_${kind}-`)));
+    for (const kind of ['wizard', 'jester']) for (const lod of ['high', 'low']) {
+      assert.ok(glbs.some(path => path.endsWith(`/${lod}/wizard_figurine_${kind}.glb`)));
     }
   } finally {
     if (edition === undefined) delete process.env.SITE_EDITION;
@@ -129,8 +147,8 @@ test('the real production bundle stays within the Cloudflare header rule budget 
 });
 
 test('Node serves immutable assets and real 304s while HTML, legacy files and runtime remain fresh', async t => {
-  const dir = await directory(t), model = '/assets/immutable/candle-abcdef12.glb';
-  await mkdir(join(dir, 'assets/immutable'), { recursive: true });
+  const dir = await directory(t), model = '/assets/immutable/wizard-v6-0123456789abcdef/low/candle.glb';
+  await mkdir(join(dir, 'assets/immutable/wizard-v6-0123456789abcdef/low'), { recursive: true });
   await writeFile(join(dir, model), 'cached model');
   await writeFile(join(dir, 'index.html'), '<p>first</p>');
   await writeFile(join(dir, 'legacy.js'), 'first code');
@@ -168,4 +186,32 @@ test('Cloudflare runtime config, health and API failures explicitly forbid brows
     }
   }
   assert.equal((await worker.fetch(new Request('https://wizard.test/api/health'), {})).headers.get('cache-control'), 'no-store');
+});
+
+test('Node request handler grants immutable caching only to an exact manifest member inside the wildcard', async t => {
+  const dir = await directory(t);
+  const prefix = 'assets/immutable/wizard-v6-0123456789abcdef/high/';
+  const file = prefix + 'wizard_candle.glb';
+  await mkdir(join(dir, prefix), { recursive: true });
+  await writeFile(join(dir, file), 'model');
+  await writeFile(join(dir, prefix, 'extra.glb'), 'extra');
+  await writeFile(join(dir, 'asset-cache-manifest.json'), cacheArtifacts([file]).manifest);
+  const app = await createServer({ staticDir: dir, databasePath: ':memory:', publicOrigin: 'https://wizard.test', env: { SITE_EDITION: 'cn' } });
+  t.after(() => app.close());
+  const request = (path, headers = {}) => new Promise(resolve => {
+    const response = {
+      writeHead(status, headers) { Object.assign(this, { status, headers }); },
+      end(data) { resolve({ status: this.status, headers: this.headers, data }); },
+    };
+    app.server.emit('request', { url: '/' + path, method: 'GET', headers }, response);
+  });
+  const first = await request(file);
+  assert.equal(first.status, 200);
+  assert.equal(first.data.toString(), 'model');
+  assert.equal(first.headers['Cache-Control'], IMMUTABLE_CACHE);
+  assert.equal(first.headers['Content-Type'], 'model/gltf-binary');
+  const second = await request(file, { 'if-none-match': first.headers.ETag });
+  assert.equal(second.status, 304);
+  assert.equal(second.headers['Cache-Control'], IMMUTABLE_CACHE);
+  assert.equal((await request(prefix + 'extra.glb')).headers['Cache-Control'], 'no-cache');
 });

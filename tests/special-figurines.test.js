@@ -207,10 +207,24 @@ function disposalCount(resource) {
 }
 
 const packagedLoader = {
-  loadAsync: url => readWizardGLB(url.split('/').at(-1).slice(0, -4)),
+  loadAsync: url => readWizardGLB(url.split('/').at(-1).slice(0, -4), url.split('/').at(-2)),
 };
 
-test('real v5 figures retain their ground pivot, fit their card and use isolated PBR materials', async t => {
+test('phone LOD uses Meshopt figures with independent JesterBells handles', async t => {
+  const calls = t.mock.fn(packagedLoader.loadAsync);
+  const owner = new SpecialFigurines({ lod: 'low', loader: { loadAsync: calls } });
+  t.after(() => owner.dispose());
+  assert.equal(await owner.load(), true);
+  assert.ok(calls.mock.calls.every(call => call.arguments[0].includes('/wizard-v6/low/')));
+  const a = owner.create('jester'), b = owner.create('jester');
+  assert.ok(a.userData.jesterBells?.isMesh);
+  assert.equal(a.userData.jesterBells, a.getObjectByName('JesterBells'));
+  assert.notEqual(a.userData.jesterBells, b.userData.jesterBells);
+  assert.equal(owner.create('wizard').userData.crystalMaterials.size, 1);
+  assert.ok(owner.create('jester', { lowPower: true }).isMesh);
+});
+
+test('real v6 figures retain their ground pivot, fit their card and use isolated PBR materials', async t => {
   const loaded = new Map();
   const onReady = t.mock.fn();
   const owner = new SpecialFigurines({ baseUrl: '/miniatures/', onReady, loader: {
@@ -312,6 +326,76 @@ test('the StaffCrystal pulse is ice blue, bounded, frozen when paused and indepe
     assert.equal(crystal.emissiveIntensity, .78);
     assert.equal(crystalB.emissiveIntensity, .78);
   }
+});
+
+test('a warm staff flare and damped bell swing freeze, resume and fully retire after 720 active ms', async t => {
+  const owner = new SpecialFigurines({ loader: packagedLoader });
+  t.after(() => owner.dispose());
+  await owner.load();
+  const wizard = owner.create('wizard'), jester = owner.create('jester');
+  const other = owner.create('wizard').getObjectByName('StaffCrystal').material;
+  const crystal = wizard.getObjectByName('StaffCrystal').material, bells = jester.userData.jesterBells;
+  wizard.rotation.y = .23;
+  owner.update({ time: 0 });
+  for (const group of [wizard, jester]) owner.triggerReaction(group, 0);
+  close(crystal.emissiveIntensity, 1.75);
+  assert.ok(crystal.emissive.r > other.emissive.r);
+  assert.ok(owner.hasActiveEffects && owner.hasActiveAuras);
+  owner.update({ time: 72 });
+  close(bells.rotation.z, Math.sin(2.6) * .81 * .16);
+  assert.ok(Math.abs(bells.rotation.x) > 0);
+  assert.ok(wizard.rotation.z > 0 && wizard.rotation.z <= .05);
+  assert.ok(jester.rotation.x > 0 && jester.rotation.x <= .04);
+  const flare = crystal.emissiveIntensity, swing = bells.rotation.z;
+  assert.ok(flare > 1.02 && flare < 1.75 && other.emissiveIntensity <= 1.02);
+  owner.update({ time: 5000, paused: true });
+  assert.equal(crystal.emissiveIntensity, flare);
+  assert.equal(bells.rotation.z, swing);
+  owner.update({ time: 6000 });
+  assert.equal(bells.rotation.z, swing);
+  owner.update({ time: 6647 });
+  assert.ok(owner.hasActiveEffects && Math.abs(bells.rotation.z) < .001);
+  owner.update({ time: 6648 });
+  assert.equal(owner.hasActiveEffects, false);
+  assert.equal(owner.hasActiveAuras, false);
+  assert.deepEqual(bells.rotation.toArray(), [0, 0, 0, 'XYZ']);
+  assert.equal(wizard.rotation.z, 0);
+  assert.equal(wizard.rotation.y, .23);
+  assert.equal(jester.rotation.x, 0);
+  assert.equal(crystal.emissive.getHexString(), '4bc8f5');
+  close(crystal.emissiveIntensity, .85 + .17 * Math.sin(6648 * .0028));
+});
+
+test('reduced motion, low power, release and disposal clear reactions without disturbing card yaw', async () => {
+  const owner = new SpecialFigurines({ loader: packagedLoader });
+  await owner.load();
+  const wizard = owner.create('wizard'), jester = owner.create('jester');
+  const crystal = wizard.getObjectByName('StaffCrystal').material, bells = jester.userData.jesterBells;
+  function start() {
+    owner.update({ time: 0 });
+    for (const group of [wizard, jester]) owner.triggerReaction(group, 0);
+    owner.update({ time: 90 });
+    assert.notEqual(bells.rotation.z, 0);
+  }
+  for (const flags of [{ lowPower: true }, { reducedMotion: true }]) {
+    start();
+    owner.update({ time: 100, ...flags });
+    owner.triggerReaction(wizard, 100);
+    assert.equal(owner.hasActiveEffects, false);
+    assert.equal(crystal.emissiveIntensity, .78);
+    assert.equal(bells.rotation.z, 0);
+    assert.equal(jester.rotation.x, 0);
+    assert.equal(wizard.rotation.z, 0);
+  }
+  start();
+  owner.release(jester);
+  assert.equal(bells.rotation.z, 0);
+  assert.equal(owner.activeReactions.size, 1);
+  owner.dispose();
+  owner.triggerReaction(wizard, 200);
+  assert.equal(owner.hasActiveEffects, false);
+  assert.equal(crystal.emissiveIntensity, .78);
+  assert.equal(wizard.rotation.z, 0);
 });
 
 test('the ritual aura stays over the card face, preserves corner marks and retires in 550ms of active time', () => {
@@ -589,8 +673,9 @@ test('TableScene hot-swaps by role and quality while preserving the exact live c
   pmrem.dispose();
 });
 
-test('TableScene triggers a single aura at squash landing and keeps full-rate frames until it fades', async t => {
+test('TableScene triggers a single landing and keeps full-rate frames through the reaction tail', async t => {
   const table = await makeScene(t, { figurines: new SpecialFigurines() });
+  table.assets.hasActiveTransition = false;
   table.updateCards(playedWizard, playState);
   const id = playedWizard[0].card.id;
   const { userData: data } = table.cards.get(id), aura = data.figurineAura;
@@ -628,16 +713,20 @@ test('TableScene triggers a single aura at squash landing and keeps full-rate fr
   assert.equal(table.animate(1166), 0);
   assert.ok(aura.material.uniforms.opacity.value > .7);
   assert.equal(table.animate(1649), 0);
-  assert.equal(table.animate(1650), 33);
+  assert.equal(table.animate(1650), 0);
   assert.equal(aura.visible, false);
+  assert.notEqual(data.figurine.rotation.z, 0);
+  assert.equal(table.animate(1819), 0);
+  assert.equal(table.animate(1820), null);
+  assert.equal(data.figurine.rotation.z, 0);
 
   animating = true;
   elapsed = 650;
-  table.animate(1750);
+  table.animate(1850);
   assert.equal(data.figurineAirborne, true);
   collect = .08;
   elapsed = 1050;
-  table.animate(1800);
+  table.animate(1900);
   assert.equal(data.figurineAirborne, false);
   assert.equal(aura.visible, false);
 });

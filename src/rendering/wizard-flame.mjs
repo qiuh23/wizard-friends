@@ -10,7 +10,7 @@ export function createWizardFlames({ THREE, candles, lowPower = false }) {
       const { min, max } = mesh.geometry.boundingBox;
       const shader = new THREE.ShaderMaterial({
         uniforms: {
-          flameTime: { value: 0 }, motion: { value: 1 },
+          fade: { value: 1 }, flameTime: { value: 0 }, motion: { value: 1 },
           phase: { value: flames.length * 1.3 }, baseY: { value: min.y },
           inverseHeight: { value: 1 / Math.max(max.y - min.y, .0001) },
           blue: { value: palette[0] }, ivory: { value: palette[1] },
@@ -29,6 +29,7 @@ export function createWizardFlames({ THREE, candles, lowPower = false }) {
             gl_Position = projectionMatrix * modelViewMatrix * vec4(swayed, 1.0);
           }`,
         fragmentShader: `
+          uniform float fade;
           uniform vec3 blue, ivory, amber, red;
           varying float vH;
           void main() {
@@ -37,7 +38,7 @@ export function createWizardFlames({ THREE, candles, lowPower = false }) {
             shade = mix(shade, red, smoothstep(0.58, 0.88, vH));
             float alpha = mix(0.67, 1.0, smoothstep(0.0, 0.18, vH));
             alpha *= 1.0 - smoothstep(0.88, 1.0, vH);
-            gl_FragColor = vec4(shade, alpha);
+            gl_FragColor = vec4(shade, alpha * fade);
             #include <colorspace_fragment>
           }`,
         transparent: true, depthWrite: false, toneMapped: false,

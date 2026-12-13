@@ -1,0 +1,812 @@
+{
+  "version": 6,
+  "lods": [
+    "high",
+    "low"
+  ],
+  "assets": {
+    "wizard_table_carved_frame": {
+      "high": {
+        "file": "high/wizard_table_carved_frame.glb",
+        "bytes": 112304,
+        "sha256": "fb9a28fc2c78adbcd905a20a2fea5932992e4488606b60fbe49495fbd09d3367",
+        "triangles": 10448,
+        "dimensions_gltf_xyz": [
+          13.0,
+          0.74249267578125,
+          8.800048828125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_carved_frame"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Walnut",
+          "Antique_brass",
+          "Wood_recess",
+          "Brass_highlight"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_table_carved_frame.glb",
+        "bytes": 50696,
+        "sha256": "1225aea2a0170ba70a4425597d1cb1b4bc1861f76d3934efffed2e665833ae9d",
+        "triangles": 3960,
+        "dimensions_gltf_xyz": [
+          13.0,
+          0.74249267578125,
+          8.800048828125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_carved_frame"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Walnut",
+          "Wood_recess",
+          "Antique_brass",
+          "Brass_highlight"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_table_felt": {
+      "high": {
+        "file": "high/wizard_table_felt.glb",
+        "bytes": 36160,
+        "sha256": "49df7abecbe8f29f1c0bbf979208ad808eee1de369747c62044bc68c053db3df",
+        "triangles": 2524,
+        "dimensions_gltf_xyz": [
+          10.35009765625,
+          0.027500152587890625,
+          6.5
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_felt"
+        ],
+        "materials": [
+          "Felt_emerald",
+          "Thread_olive"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_table_felt.glb",
+        "bytes": 18220,
+        "sha256": "3e983b32c1ba238e73c6f5a689ddbd08e2b212597b624500e79b34bfb884de9b",
+        "triangles": 1004,
+        "dimensions_gltf_xyz": [
+          10.35009765625,
+          0.027496337890625,
+          6.5
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_felt"
+        ],
+        "materials": [
+          "Felt_emerald",
+          "Thread_olive"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_table_rune_inlay": {
+      "high": {
+        "file": "high/wizard_table_rune_inlay.glb",
+        "bytes": 71676,
+        "sha256": "d00df8adf6279424be9c87e05baccbb1b8e71ccd485d4b052930d0a3eb50d55d",
+        "triangles": 6024,
+        "dimensions_gltf_xyz": [
+          5.6179962158203125,
+          0.01799774169921875,
+          5.6179962158203125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_rune_inlay"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_table_rune_inlay.glb",
+        "bytes": 36024,
+        "sha256": "0fba43118a50a1974f61795879c093d4eb32f56247e27bc8b1afafb3d034533a",
+        "triangles": 2504,
+        "dimensions_gltf_xyz": [
+          5.6179962158203125,
+          0.01799774169921875,
+          5.6179962158203125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_rune_inlay"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_table_corner_plate": {
+      "high": {
+        "file": "high/wizard_table_corner_plate.glb",
+        "bytes": 33336,
+        "sha256": "d1ef5da0ce899b2da66d336232d97e68f3f1f0891bdba02a539891e4ab4d4af1",
+        "triangles": 2364,
+        "dimensions_gltf_xyz": [
+          0.6199951171875,
+          0.0630035400390625,
+          0.6199951171875
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_corner_plate"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Arcane_ink",
+          "Wood_recess"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_table_corner_plate.glb",
+        "bytes": 17156,
+        "sha256": "0612452accda6104d5881886e49f615e8ee7d711ff9d2ead98570dd00ed5587a",
+        "triangles": 892,
+        "dimensions_gltf_xyz": [
+          0.6199951171875,
+          0.0630035400390625,
+          0.6199951171875
+        ],
+        "nodes": [
+          "Body",
+          "wizard_table_corner_plate"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Arcane_ink",
+          "Wood_recess"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_orb_stand": {
+      "high": {
+        "file": "high/wizard_orb_stand.glb",
+        "bytes": 61532,
+        "sha256": "ef2c81075120784040c4ba7e0f08e01d5173db3892ebfa88fdee78eac9d18c47",
+        "triangles": 5526,
+        "dimensions_gltf_xyz": [
+          1.199951171875,
+          0.9850268363952637,
+          1.199951171875
+        ],
+        "nodes": [
+          "Body",
+          "Orb",
+          "wizard_orb_stand"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Bottle_emerald",
+          "Orb_jade"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_orb_stand.glb",
+        "bytes": 35432,
+        "sha256": "3868182db5319778a4a287ce4dcafa5b3cf53bcddcbcaeff9f95dd356d7bdaac",
+        "triangles": 2410,
+        "dimensions_gltf_xyz": [
+          1.199951171875,
+          0.9850268363952637,
+          1.199951171875
+        ],
+        "nodes": [
+          "Body",
+          "Orb",
+          "wizard_orb_stand"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Bottle_emerald",
+          "Orb_jade"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_card_casket": {
+      "high": {
+        "file": "high/wizard_card_casket.glb",
+        "bytes": 79780,
+        "sha256": "6deb8bd36325c9de9489216d2462e1dbe3ab47f33fb0561f9f3b19bbb6ca23cc",
+        "triangles": 5212,
+        "dimensions_gltf_xyz": [
+          1.06005859375,
+          0.989990234375,
+          1.5550537109375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_card_casket"
+        ],
+        "materials": [
+          "Walnut",
+          "Dark_wood",
+          "Antique_brass",
+          "Oxblood_leather",
+          "Ivory_pages",
+          "Arcane_ink",
+          "Brass_highlight",
+          "Bottle_emerald"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_card_casket.glb",
+        "bytes": 36016,
+        "sha256": "6511dadeaed58c7122f072ce6e190cced1b4954fa060dd5ba3acab0df1c75fa0",
+        "triangles": 1892,
+        "dimensions_gltf_xyz": [
+          1.06005859375,
+          0.989990234375,
+          1.5550537109375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_card_casket"
+        ],
+        "materials": [
+          "Walnut",
+          "Dark_wood",
+          "Antique_brass",
+          "Oxblood_leather",
+          "Ivory_pages",
+          "Arcane_ink",
+          "Brass_highlight",
+          "Bottle_emerald"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_open_tome": {
+      "high": {
+        "file": "high/wizard_open_tome.glb",
+        "bytes": 87376,
+        "sha256": "99b100a277e5d3ebb279231eb42df8e00a5a5a3aad635446df5e1d6dcf3b71bc",
+        "triangles": 6600,
+        "dimensions_gltf_xyz": [
+          1.300048828125,
+          0.191986083984375,
+          1.800048828125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_open_tome"
+        ],
+        "materials": [
+          "Oxblood_leather",
+          "Antique_brass",
+          "Brass_highlight",
+          "Ivory_pages",
+          "Arcane_ink"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_open_tome.glb",
+        "bytes": 43832,
+        "sha256": "c1729900b1830f26ac9474d2e4f1c637b1acaf463fb97e59ff64da8f655d2cda",
+        "triangles": 2780,
+        "dimensions_gltf_xyz": [
+          1.300048828125,
+          0.191986083984375,
+          1.800048828125
+        ],
+        "nodes": [
+          "Body",
+          "wizard_open_tome"
+        ],
+        "materials": [
+          "Oxblood_leather",
+          "Antique_brass",
+          "Brass_highlight",
+          "Ivory_pages",
+          "Arcane_ink"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_astrolabe": {
+      "high": {
+        "file": "high/wizard_astrolabe.glb",
+        "bytes": 87880,
+        "sha256": "f80c834a8afce3a34d9e76cfaf038d1c1fa36ec4027e13924c1d3e25dc8d6cee",
+        "triangles": 4852,
+        "dimensions_gltf_xyz": [
+          0.9200439453125,
+          1.1199804544448853,
+          0.91998291015625
+        ],
+        "nodes": [
+          "AstrolabeCore",
+          "AstrolabeRings",
+          "Body",
+          "wizard_astrolabe"
+        ],
+        "materials": [
+          "Staff_crystal",
+          "Brass_highlight",
+          "Antique_brass",
+          "Arcane_ink",
+          "Dark_wood",
+          "Walnut"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_astrolabe.glb",
+        "bytes": 46684,
+        "sha256": "5bf4f29e4056548b75daa795b3336f6c86303fa1708b7a050418e2dff74224f7",
+        "triangles": 2120,
+        "dimensions_gltf_xyz": [
+          0.91998291015625,
+          1.1199804544448853,
+          0.91998291015625
+        ],
+        "nodes": [
+          "AstrolabeCore",
+          "AstrolabeRings",
+          "Body",
+          "wizard_astrolabe"
+        ],
+        "materials": [
+          "Staff_crystal",
+          "Brass_highlight",
+          "Antique_brass",
+          "Arcane_ink",
+          "Dark_wood",
+          "Walnut"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_candle": {
+      "high": {
+        "file": "high/wizard_candle.glb",
+        "bytes": 57108,
+        "sha256": "bd66e0f25debc6cff39e3ade1f55a2516683318716ef8d108a7f28ad0803a585",
+        "triangles": 4456,
+        "dimensions_gltf_xyz": [
+          0.780029296875,
+          2.0450081825256348,
+          0.780029296875
+        ],
+        "nodes": [
+          "Body",
+          "Flame",
+          "wizard_candle"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Warm_wax",
+          "Arcane_ink",
+          "Flame_emissive"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_candle.glb",
+        "bytes": 30700,
+        "sha256": "17c3f74ef21377106e9e8bca91b11c2f3691d6e70765bcb0635656bad538bc12",
+        "triangles": 1992,
+        "dimensions_gltf_xyz": [
+          0.780029296875,
+          2.0450081825256348,
+          0.780029296875
+        ],
+        "nodes": [
+          "Body",
+          "Flame",
+          "wizard_candle"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Warm_wax",
+          "Arcane_ink",
+          "Flame_emissive"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_rune_lantern": {
+      "high": {
+        "file": "high/wizard_rune_lantern.glb",
+        "bytes": 51792,
+        "sha256": "c23c504a2640b066d7ac1559f9ca51be8000942e6aa8bd23c31ed932db553394",
+        "triangles": 4092,
+        "dimensions_gltf_xyz": [
+          0.5,
+          0.9119873046875,
+          0.58001708984375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_rune_lantern"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Antique_brass",
+          "Brass_highlight",
+          "Orb_jade"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_rune_lantern.glb",
+        "bytes": 24644,
+        "sha256": "88f6ef57a29c6634a52f1358c46431598d75e04f60a2ebc175ad3f22d2d9a832",
+        "triangles": 1464,
+        "dimensions_gltf_xyz": [
+          0.5,
+          0.9119873046875,
+          0.58001708984375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_rune_lantern"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Antique_brass",
+          "Brass_highlight",
+          "Orb_jade"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_potion_tray": {
+      "high": {
+        "file": "high/wizard_potion_tray.glb",
+        "bytes": 47224,
+        "sha256": "bdca59d1e7aaea6ed0b23de390a4218a89c639ed0be7ac3fc9603f7b47fa1b51",
+        "triangles": 2872,
+        "dimensions_gltf_xyz": [
+          1.260009765625,
+          0.78497314453125,
+          1.260009765625
+        ],
+        "nodes": [
+          "Body",
+          "wizard_potion_tray"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Walnut",
+          "Antique_brass",
+          "Brass_highlight",
+          "Bottle_emerald",
+          "Ivory_pages",
+          "Arcane_ink",
+          "Bottle_amethyst",
+          "Bottle_amber"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_potion_tray.glb",
+        "bytes": 26356,
+        "sha256": "90307a582ced570134d48bcffb967c1d0e87b1de8c66494c82e72ef0be058d42",
+        "triangles": 1188,
+        "dimensions_gltf_xyz": [
+          1.260009765625,
+          0.78497314453125,
+          1.260009765625
+        ],
+        "nodes": [
+          "Body",
+          "wizard_potion_tray"
+        ],
+        "materials": [
+          "Dark_wood",
+          "Walnut",
+          "Antique_brass",
+          "Brass_highlight",
+          "Bottle_emerald",
+          "Ivory_pages",
+          "Arcane_ink",
+          "Bottle_amethyst",
+          "Bottle_amber"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_ink_quill": {
+      "high": {
+        "file": "high/wizard_ink_quill.glb",
+        "bytes": 26780,
+        "sha256": "f77c83f99d75d7ad195d9294ac343d393e27a747b8aa634344209c017d0d6f8b",
+        "triangles": 1244,
+        "dimensions_gltf_xyz": [
+          0.59002685546875,
+          1.18994140625,
+          0.58001708984375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_ink_quill"
+        ],
+        "materials": [
+          "Walnut",
+          "Antique_brass",
+          "Arcane_ink",
+          "Bottle_amethyst",
+          "Brass_highlight",
+          "Ivory_pages"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_ink_quill.glb",
+        "bytes": 15996,
+        "sha256": "3a13cdb3c585a71be3484ca292232dd01d7eb958e2a3b425b373301d49d8ab04",
+        "triangles": 536,
+        "dimensions_gltf_xyz": [
+          0.59002685546875,
+          1.18994140625,
+          0.58001708984375
+        ],
+        "nodes": [
+          "Body",
+          "wizard_ink_quill"
+        ],
+        "materials": [
+          "Walnut",
+          "Antique_brass",
+          "Arcane_ink",
+          "Bottle_amethyst",
+          "Brass_highlight",
+          "Ivory_pages"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_scroll": {
+      "high": {
+        "file": "high/wizard_scroll.glb",
+        "bytes": 52640,
+        "sha256": "1431f43322519192ea55565a72e133f12648e0f62114d16eb6baba73dd4a94e1",
+        "triangles": 4308,
+        "dimensions_gltf_xyz": [
+          1.1600341796875,
+          0.21002197265625,
+          1.510009765625
+        ],
+        "nodes": [
+          "Body",
+          "wizard_scroll"
+        ],
+        "materials": [
+          "Ivory_pages",
+          "Walnut",
+          "Antique_brass",
+          "Brass_highlight",
+          "Arcane_ink",
+          "Oxblood_leather"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_scroll.glb",
+        "bytes": 29988,
+        "sha256": "bda053701108222ea1993ef36796f3ecb3491de6b62efc1ee6dbd65309b92ce1",
+        "triangles": 1900,
+        "dimensions_gltf_xyz": [
+          1.1600341796875,
+          0.21002197265625,
+          1.510009765625
+        ],
+        "nodes": [
+          "Body",
+          "wizard_scroll"
+        ],
+        "materials": [
+          "Ivory_pages",
+          "Walnut",
+          "Antique_brass",
+          "Brass_highlight",
+          "Arcane_ink",
+          "Oxblood_leather"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_trick_token": {
+      "high": {
+        "file": "high/wizard_trick_token.glb",
+        "bytes": 21408,
+        "sha256": "20a128abf922cc05d3f78cb556d83953c4260c7a2a860b0ed54b60523022f365",
+        "triangles": 1516,
+        "dimensions_gltf_xyz": [
+          0.2800140380859375,
+          0.05500030517578125,
+          0.279998779296875
+        ],
+        "nodes": [
+          "Body",
+          "wizard_trick_token"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Bottle_emerald"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_trick_token.glb",
+        "bytes": 12256,
+        "sha256": "be69082210849c3e80ad0b2ea3ede0f1db962d35bc99eb2360e7a454610de307",
+        "triangles": 628,
+        "dimensions_gltf_xyz": [
+          0.2800140380859375,
+          0.05500030517578125,
+          0.279998779296875
+        ],
+        "nodes": [
+          "Body",
+          "wizard_trick_token"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Bottle_emerald"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_figurine_wizard": {
+      "high": {
+        "file": "high/wizard_figurine_wizard.glb",
+        "bytes": 108396,
+        "sha256": "8b8f93d54032b67790f1640911c92f5da17fe1d0d3cfa128926bde531d0459a1",
+        "triangles": 8334,
+        "dimensions_gltf_xyz": [
+          0.5799560546875,
+          1.1199951171875,
+          0.530029296875
+        ],
+        "nodes": [
+          "Body",
+          "StaffCrystal",
+          "wizard_figurine_wizard"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Wizard_cloak_trim",
+          "Wizard_robe",
+          "Oxblood_leather",
+          "Ivory_resin",
+          "Bottle_emerald",
+          "Arcane_ink",
+          "Ivory_pages",
+          "Staff_crystal"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_figurine_wizard.glb",
+        "bytes": 62344,
+        "sha256": "e97830e256fe5c046baf11879d899f6b015d9beb4ddc45ecaa2a65e6ed1296e3",
+        "triangles": 3750,
+        "dimensions_gltf_xyz": [
+          0.5799914598464966,
+          1.1199951171875,
+          0.530029296875
+        ],
+        "nodes": [
+          "Body",
+          "StaffCrystal",
+          "wizard_figurine_wizard"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Wizard_cloak_trim",
+          "Wizard_robe",
+          "Oxblood_leather",
+          "Ivory_resin",
+          "Bottle_emerald",
+          "Arcane_ink",
+          "Ivory_pages",
+          "Staff_crystal"
+        ],
+        "meshopt": true
+      }
+    },
+    "wizard_figurine_jester": {
+      "high": {
+        "file": "high/wizard_figurine_jester.glb",
+        "bytes": 94532,
+        "sha256": "6dbc5eda170033940c1af34598afae6f6589b3b6a83b7c01346d46dd5b79152e",
+        "triangles": 7714,
+        "dimensions_gltf_xyz": [
+          0.6200084984302521,
+          1.06005859375,
+          0.530029296875
+        ],
+        "nodes": [
+          "Body",
+          "JesterBells",
+          "wizard_figurine_jester"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Jester_plum",
+          "Jester_gold_cloth",
+          "Jester_teal",
+          "Oxblood_leather",
+          "Ivory_resin",
+          "Arcane_ink",
+          "Ivory_pages"
+        ],
+        "meshopt": true
+      },
+      "low": {
+        "file": "low/wizard_figurine_jester.glb",
+        "bytes": 52628,
+        "sha256": "27c014856130f79b570330338f64ec5c55da4766734e2ddaab6d10b8f179e563",
+        "triangles": 3186,
+        "dimensions_gltf_xyz": [
+          0.6200121641159058,
+          1.06005859375,
+          0.530029296875
+        ],
+        "nodes": [
+          "Body",
+          "JesterBells",
+          "wizard_figurine_jester"
+        ],
+        "materials": [
+          "Antique_brass",
+          "Brass_highlight",
+          "Dark_wood",
+          "Jester_plum",
+          "Jester_gold_cloth",
+          "Jester_teal",
+          "Oxblood_leather",
+          "Ivory_resin",
+          "Arcane_ink",
+          "Ivory_pages"
+        ],
+        "meshopt": true
+      }
+    }
+  },
+  "bundle_hash": "05be9b4cede9d21f5b299f03b8044b19cf0b9475e74edc85bc7cf058f3c841af"
+}
