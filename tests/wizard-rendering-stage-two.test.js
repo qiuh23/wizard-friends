@@ -139,7 +139,7 @@ test('a missing or invalid casket retains every fallback deck layer and its pick
   assert.equal(deck.children[0].name, 'WizardCardCasket');
 });
 
-test('the four accent GLBs and their AO share the wide desktop gate and bottle PBR ownership', async t => {
+test('the four accent GLBs and their AO restore desktop transforms and retain bottle PBR ownership', async t => {
   const models = await assetFixture(), table = await makeTable(t, loaderFor(models));
   assert.equal(await table.assets.load(), true);
   const group = table.scene.getObjectByName('WizardAccentProps');
@@ -159,6 +159,12 @@ test('the four accent GLBs and their AO share the wide desktop gate and bottle P
   const shadows = expected.map(([, [x, , z]]) => table.assets.contactShadows.shadows.find(shadow =>
     shadow.visible && Math.abs(shadow.position.x - x) < 1e-7 && Math.abs(shadow.position.z - z) < 1e-7));
   assert.ok(shadows.every(shadow => shadow?.userData.isContactShadow && shadow.position.y === .3542));
+  table.width = 390;
+  table.height = 844;
+  table.frameGameTable(390, 844);
+  table.resize();
+  assert.ok(group.children.every(prop => prop.visible && prop.scale.x < .6));
+  assert.ok(shadows.every(shadow => shadow.visible));
   for (const mode of ['game', 'hero']) {
     table.assets.update({ mode, width: 1440, height: 900 });
     assert.equal(group.visible, true);
@@ -172,7 +178,7 @@ test('the four accent GLBs and their AO share the wide desktop gate and bottle P
     });
   }
   for (const overrides of [
-    { width: 390, height: 844 }, { width: 850 }, { compact: true }, { lowPower: true }, { homePortrait: true },
+    { width: 390, height: 844 }, { width: 850 }, { compact: true }, { lowPower: true },
   ]) {
     table.assets.update({ mode: 'hero', width: 1440, height: 900, ...overrides });
     assert.equal(group.visible, false);
@@ -248,6 +254,7 @@ test('the study uses fewer than 450 actual submitted triangles, switches modes a
   assert.equal(lamps[0].material.opacity, .14);
   scene.environment = new THREE.Texture();
   for (const options of [
+    { mode: 'game', width: 390 }, { mode: 'game', width: 844, compact: true }, { mode: 'hero', width: 390, homePortrait: true },
     { mode: 'hero', width: 700 }, { mode: 'lobby', width: 500 }, { mode: 'game', width: 851 },
   ]) {
     backdrop.update(options);
@@ -255,8 +262,8 @@ test('the study uses fewer than 450 actual submitted triangles, switches modes a
     assert.equal(group.getObjectByName('StudyFloor').material.envMap, scene.environment);
   }
   for (const options of [
-    { mode: 'game', width: 850 }, { mode: 'game', width: 1440, compact: true },
-    { mode: 'hero', width: 1440, lowPower: true }, { mode: 'hero', width: 1440, homePortrait: true },
+    { mode: 'game', width: 844, compact: true, lowPower: true },
+    { mode: 'hero', width: 1440, lowPower: true }, { mode: 'hero', width: 390, homePortrait: true, lowPower: true },
   ]) {
     backdrop.update(options);
     assert.equal(group.visible, false);

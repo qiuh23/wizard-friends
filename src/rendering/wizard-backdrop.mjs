@@ -105,10 +105,9 @@ export function createStudyBackdrop({ THREE, scene }) {
   }
 
   let appliedEnvironment = null, disposed = false;
-  function update({ mode, width, compact, lowPower, homePortrait } = {}) {
+  function update({ lowPower } = {}) {
     if (disposed) return;
-    group.visible = !homePortrait && !lowPower &&
-      (mode === 'hero' || mode === 'lobby' || (mode === 'game' && width > 850 && !compact));
+    group.visible = !lowPower;
     const environment = group.visible ? scene.environment : null;
     if (appliedEnvironment === environment) return;
     appliedEnvironment = environment;

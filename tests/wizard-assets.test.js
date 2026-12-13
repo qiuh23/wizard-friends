@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import * as THREE from 'three';
-import { frameTableCamera } from '../src/rendering/table-framing.mjs';
+import { adaptiveTablePlaySlots, fitCompactTablePlaySlots } from '../src/table-layout.js';
 import { FIGURINE_ASSETS, TABLE_ASSETS, TIER1_ASSETS, TIER2_ASSETS, TIER2_CONCURRENCY, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
 import { enhanceTablePBRMaterials } from '../src/rendering/wizard-environment.mjs';
 import { readWizardGLB, wizardAssetDirectory as directory } from './fixtures/wizard-glb.mjs';
@@ -270,92 +270,133 @@ test('installed crystal and lantern retain their accents beside four working can
   assets.dispose(); assert.equal(table.scene.getObjectByName('OrbTableGlow'), undefined);
 });
 
-test('actual GLB flames remain in mobile portrait/landscape viewport with player-selected light budgets', async t => {
-  const original=globalThis.matchMedia,originalStyle=globalThis.getComputedStyle;globalThis.matchMedia=()=>({matches:false});
-  let padding={};globalThis.getComputedStyle=()=>padding;
-  t.after(()=>{if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;if(originalStyle)globalThis.getComputedStyle=originalStyle;else delete globalThis.getComputedStyle;});
-  const {TableScene}=await import('../src/table-scene.js');
-  const table=fakeTable();table.mode='game';
-  table.coins=new THREE.Group();
-  table.tableProps=[table.book,table.orbStand,table.coins,table.deck,...table.candles]
-    .map(group=>({group,position:group.position.clone(),scale:group.scale.clone()}));
-  const assets=new WizardTableAssets(table,{loader:clonedLoader()});table.assets=assets;await assets.load();
-  for(const [width,height] of [[320,568],[390,844],[430,932],[568,320],[667,275],[740,320],[844,390],[932,430]]) {
-    const compact=width>height, fov=compact?32:43;
-    padding=compact?{paddingLeft:'47px',paddingRight:'21px'}:{paddingTop:'44px',paddingBottom:'34px'};
-    table.host={closest:()=>({dataset:{layoutMode:compact?'strip':'ring'}})};
-    table.camera=new THREE.PerspectiveCamera(fov,width/height,.1,80);
-    frameTableCamera(table.camera,width,height,{compact});
-    for(const lowPower of [false,true,false]) {
-      table.low=lowPower;
-      TableScene.prototype.layoutDecorations.call(table,width,height);
-      const summary=assets.update({width,height,compact,lowPower,reducedMotion:true});
-      for (const {group} of table.tableProps) {
-        assert.ok(Math.abs(group.position.x)<=6 && Math.abs(group.position.z)<=3.9,
-          `${width}x${height} prop remains on physical tabletop`);
-      }
-      assert.equal(summary.pointLights,lowPower?2:6);assert.equal(summary.shadowPointLights,0);
-      assert.equal(table.assetLighting.orbPoint.visible,!lowPower);
-      assert.equal(table.assetLighting.lanternPoint.visible,!lowPower);
-      if (!lowPower) for (const root of [table.orbStand, table.scene.getObjectByName('WizardLantern')]) {
-        const bounds = new THREE.Box3();
-        root.updateWorldMatrix(true,true);
-        root.traverseVisible(object => {
-          if (!object.isMesh || object.isSprite) return;
-          object.geometry.computeBoundingBox();
-          bounds.union(object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld));
-        });
-        for (const x of [bounds.min.x,bounds.max.x]) for (const y of [bounds.min.y,bounds.max.y]) for (const z of [bounds.min.z,bounds.max.z]) {
-          const point = new THREE.Vector3(x,y,z).project(table.camera);
-          const px = (point.x+1)*width/2, py = (1-point.y)*height/2;
-          assert.ok(px >= (compact?47:0)+7 && px <= width-(compact?21:0)-7, `${width}x${height} ${root.name || 'crystal'} x=${px}`);
-          assert.ok(py >= (compact?0:44)+55 && py <= height-(compact?100:46)+1, `${width}x${height} ${root.name || 'crystal'} y=${py}`);
-        }
-      }
-      for(const [i,c] of assets.candles.entries()) {
-        const position=c.flame.getWorldPosition(new THREE.Vector3());
-        const screen=position.clone().project(table.camera);
-        assert.ok(screen.x>-1&&screen.x<1&&screen.y>-1&&screen.y<1,`${width}x${height} flame ${i}: ${screen.toArray()}`);
-        assert.ok(Math.abs(c.visualRoot.getWorldPosition(new THREE.Vector3()).y-.36)<1e-7);
-        const point=table.assetLighting.points[i];
-        assert.ok(position.distanceTo(point.getWorldPosition(new THREE.Vector3()))<1e-7);
-        assert.equal(point.visible,!lowPower||i<2);assert.equal(point.intensity>0,!lowPower||i<2);
-        const bounds=new THREE.Box3().setFromObject(c.visualRoot);
-        for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]) {
-          const p=new THREE.Vector3(x,y,z).project(table.camera),px=(p.x+1)*width/2,py=(1-p.y)*height/2;
-          assert.ok(px>=(compact?47:0)+7 && px<=width-(compact?21:0)-7,`${width}x${height} horizontal bounds ${px}`);
-          assert.ok(py>=(compact?0:44)+55 && py<=height-(compact?100:46)+1,`${width}x${height} reserved HUD/hand bounds ${py}`);
+async function tableFixture(t) {
+  const noop = () => {};
+  const context = { fillRect:noop, beginPath:noop, moveTo:noop, bezierCurveTo:noop, stroke:noop,
+    roundRect:noop, fill:noop, createRadialGradient:()=>({addColorStop:noop}) };
+  const globals = { matchMedia:()=>({matches:false}), document:{createElement:()=>({getContext:()=>context})},
+    getComputedStyle: node => node.style };
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = globalThis[key];
+    globalThis[key] = value;
+    t.after(() => { if (prior) globalThis[key] = prior; else delete globalThis[key]; });
+  }
+  const { TableScene } = await import('../src/table-scene.js');
+  const table = Object.assign(Object.create(TableScene.prototype), {
+    scene:new THREE.Scene(), camera:new THREE.PerspectiveCamera(), host:{closest:()=>null}, phoneQuality:true,
+    candles:[], flames:[], legacyLights:[], cards:new Map(), renderer:{toneMappingExposure:1.4, shadowMap:{enabled:false}},
+    face:()=>null, requestResize:noop, requestDraw:noop,
+  });
+  table.buildTable();
+  table.buildTrump();
+  return table;
+}
+
+test('phone quality swaps real LODs and fits every mobile mesh between HUD, seats, card slots and hand', async t => {
+  const table = await tableFixture(t);
+  table.mode = 'game';
+  const calls = [];
+  const assets = table.assets = new WizardTableAssets(table, { loader:{ loadAsync(url) { calls.push(url); return decoded(url); } } });
+  t.after(() => { assets.dispose(); table.backdrop.dispose(); });
+  const players = Array.from({length:6}, (_,id) => ({ id, won:2 }));
+  for (const low of [false, true, false]) {
+    calls.length = 0;
+    assert.equal(await assets.setLow(low), true);
+    assert.equal(calls.length, low ? 7 : 14);
+    assert.ok(calls.every(url => url.includes(low ? '/low/' : '/high/')));
+    for (const [width,height] of [[320,568],[360,640],[390,844],[430,932],[568,320],[640,320],[667,275],[740,320],[844,390],[932,430]]) {
+      const compact = width > height;
+      const [left,right,top,bottom] = compact ? [47,21,0,0] : [0,0,44,34];
+      const style = {paddingLeft:left, paddingRight:right, paddingTop:top, paddingBottom:bottom};
+      table.host = {closest:()=>({dataset:{layoutMode:compact?'strip':'ring'}, style})};
+      table.width = width;
+      table.height = height;
+      table.frameGameTable(width, height);
+      const projection = new THREE.Matrix4().multiplyMatrices(table.camera.projectionMatrix, table.camera.matrixWorldInverse);
+      for (const count of [0, 3, 4, 5, 6]) {
+        const withSeats = count > 0;
+        const seated = players.slice(0, count);
+        table.state = { players: seated };
+        const seats = new Map(seated.slice(1).map(({id},i) => {
+          const x = left + (width-left-right)*(i+.5)/(count-1);
+          return [id,{rect:{left:x-24,right:x+24,top:top+56,bottom:top+88}}];
+        }));
+        const area = {left:compact ? width*.17 : 10, right:width-right-10, top:top+94, bottom:height-bottom-106};
+        const layout = withSeats && (adaptiveTablePlaySlots(area,seated,[],112) ?? fitCompactTablePlaySlots(area,seated,[]));
+        if (withSeats) assert.ok(layout);
+        table.layoutSnapshot = withSeats ? {canvasRect:{left:0,top:0,width,height}, seats, layout} : null;
+        table.layoutDecorations(width,height);
+        const summary = table.updateAssetLighting();
+        assert.equal(summary.pointLights,low?2:6);
+        assert.equal(summary.shadowPointLights,0);
+        assert.equal(table.backdrop.group.visible,!low);
+        assert.equal(table.surround.visible,low);
+        const rich = !low && (!compact || width>=640);
+        assert.equal(Boolean(assets.accentProps?.visible),rich);
+        assert.equal(Boolean(assets.trickTokenPool?.visible),false);
+        for (const prop of [table.book, table.deck, table.coins]) assert.equal(prop.visible,!compact || rich);
+        const accents = assets.accents.filter(a => a.wrapper.visible);
+        assert.equal(accents.length,rich?4:0);
+        for (const {wrapper} of accents) assert.ok(Math.abs(wrapper.position.y-.36)<1e-6);
+        const roots = [...table.tableProps.map(p=>p.group), ...accents.map(a=>a.wrapper)].filter(g=>g.visible);
+        for (const time of [0,3500,9000]) {
+          table.animationTime = time;
+          table.orb.rotation.y = time*.0002;
+          table.updateAssetLighting();
+          if (rich) assert.equal(assets.astrolabe.rings.rotation.y, time*.00022);
+          const occupied = withSeats ? [...seats.values(), ...layout.slots.values()].map(s=>s.rect) : [];
+          for (const root of roots) {
+            const box = new THREE.Box3();
+            root.updateWorldMatrix(true,true);
+            root.traverseVisible(mesh => {
+              if (!mesh.isMesh || mesh.isSprite || mesh.userData.isContactShadow) return;
+              if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+              box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+            });
+            const label = width+'x'+height+' '+(root.name || table.tableProps.findIndex(p=>p.group===root))+' seats='+count;
+            assert.ok(Math.abs(box.min.y-.36)<.001, label+' grounded at '+box.min.y);
+            assert.ok(Math.abs(root.position.x)<=6 && Math.abs(root.position.z)<=3.9,label);
+            box.applyMatrix4(projection);
+            const b = {left:(1+box.min.x)*width/2, right:(1+box.max.x)*width/2,
+              top:(1-box.max.y)*height/2, bottom:(1-box.min.y)*height/2};
+            assert.ok(b.left>=left+8 && b.right<=width-right-8 && b.top>=top+56 && b.bottom<=height-bottom-100,
+              label+' outside '+JSON.stringify(b));
+            if (compact) assert.ok(b.right<=left+.28*(width-left-right)+1 || b.left>=left+.72*(width-left-right)-1, label);
+            for (const o of occupied) assert.ok(b.right<=o.left || b.left>=o.right || b.bottom<=o.top || b.top>=o.bottom,
+              label+' overlaps '+JSON.stringify([b,o]));
+            occupied.push(b);
+          }
+          for (const [i,c] of assets.candles.entries()) {
+            const point = table.assetLighting.points[i];
+            assert.ok(c.flame.getWorldPosition(new THREE.Vector3()).distanceTo(point.getWorldPosition(new THREE.Vector3()))<1e-7);
+            assert.equal(point.visible,!low||i<2);
+            assert.equal(point.intensity>0,!low||i<2);
+          }
         }
       }
     }
   }
-  assets.dispose();
 });
 
 test('portrait home fits actual props around the original three cards with no camera change',async t=>{
-  const original=globalThis.matchMedia,originalDocument=globalThis.document,originalStyle=globalThis.getComputedStyle;
-  globalThis.matchMedia=()=>({matches:false});globalThis.getComputedStyle=()=>{throw Error('home props need no game table DOM')};
-  const noop=()=>{};const context={fillRect:noop,beginPath:noop,moveTo:noop,bezierCurveTo:noop,stroke:noop,roundRect:noop,fill:noop,createRadialGradient:()=>({addColorStop:noop})};
-  globalThis.document={createElement:()=>({getContext:()=>context})};
-  t.after(()=>{for(const [key,value] of [['matchMedia',original],['document',originalDocument],['getComputedStyle',originalStyle]])if(value)globalThis[key]=value;else delete globalThis[key];});
-  const {TableScene}=await import('../src/table-scene.js');
+  const table = await tableFixture(t);
+  table.mode = 'hero';
+  table.homePortrait = true;
+  const updateLighting = table.updateAssetLighting.bind(table);
+  globalThis.getComputedStyle = () => { throw Error('home props need no game table DOM'); };
   const {homePropBounds}=await import('../src/rendering/home-table-props.mjs');
-  const table={scene:new THREE.Scene(),mode:'hero',homePortrait:true,host:{closest:()=>null},candles:[],flames:[],legacyLights:[],cards:new Map(),
-    renderer:{toneMappingExposure:1.4,shadowMap:{enabled:false}},face:()=>null,resize(){},requestDraw(){}};
-  for(const key of ['material','mesh','candle','updateAssetLighting'])table[key]=TableScene.prototype[key];
-  TableScene.prototype.buildTable.call(table);TableScene.prototype.buildTrump.call(table);
   for(const [width,height] of [[320,280],[320,368],[390,644]]) {
     table.width=width;table.height=height;table.camera=new THREE.PerspectiveCamera(43,width/height,.1,80);
     table.camera.position.set(0,7.3,10.2);table.camera.lookAt(0,0,0);table.camera.updateMatrixWorld();
-    TableScene.prototype.layoutDecorations.call(table,width,height);
+    table.layoutDecorations(width,height);
     for(const {group} of table.tableProps) {
       const b=homePropBounds(group,table.camera,width,height);
       assert.ok(b.worldBottom>=.355&&b.left>=7&&b.right<=width-7&&b.top>=54&&b.bottom<=height-12,'procedural fallback remains visible above felt');
     }
   }
-  table.homePortrait=false;TableScene.prototype.layoutDecorations.call(table,1440,900);table.homePortrait=true;
+  table.homePortrait=false;table.layoutDecorations(1440,900);table.homePortrait=true;
   table.assets=new WizardTableAssets(table,{loader:clonedLoader()});await table.assets.load();
-  TableScene.prototype.updateCards.call(table,[{player:0,card:{id:'sample-blue',kind:'number',suit:'blue',rank:13}},{player:1,card:{id:'sample-red',kind:'number',suit:'red',rank:7}}]);
+  table.updateCards([{player:0,card:{id:'sample-blue',kind:'number',suit:'blue',rank:13}},{player:1,card:{id:'sample-red',kind:'number',suit:'red',rank:7}}]);
   for(const card of table.cards.values()){card.position.copy(card.userData.target);card.rotation.y=card.userData.rotation;}
   table.trump.position.set(0,1.9,0);table.trump.scale.setScalar(1.5);
   const separated=(a,b,gap=3)=>a.right+gap<=b.left||b.right+gap<=a.left||a.bottom+gap<=b.top||b.bottom+gap<=a.top;
@@ -365,21 +406,24 @@ test('portrait home fits actual props around the original three cards with no ca
     const matrix=table.camera.matrixWorld.toArray();
     for(const low of [false,true,false]) {
       table.low=low;let lightingPasses=0;
-      table.updateAssetLighting=function(){lightingPasses++;return TableScene.prototype.updateAssetLighting.call(this)};
-      TableScene.prototype.layoutDecorations.call(table,width,height);
+      table.updateAssetLighting=function(){lightingPasses++;return updateLighting()};
+      table.layoutDecorations(width,height);
       assert.ok(lightingPasses<=7,'one lighting update per fitting pass, not per prop');
       const summary=table.updateAssetLighting();
+      assert.equal(table.backdrop.group.visible,!low);
       assert.equal(summary.profile,'hero');assert.equal(summary.pointLights,low?2:6);assert.equal(summary.exposure,1.20);
       assert.deepEqual(table.camera.matrixWorld.toArray(),matrix);assert.equal(table.trumpRingMaterial.opacity,.35);
       for(const time of [0,1000,2500]) {
         table.animationTime=time;table.updateAssetLighting();
-        const props=table.tableProps.map(({group},i)=>({i,...homePropBounds(group,table.camera,width,height)}));
+        const accentGroups = table.assets.accents.filter(a => a.wrapper.visible).map(a => ({group:a.wrapper}));
+        assert.equal(accentGroups.length, low ? 0 : 2);
+        const props=[...table.tableProps,...accentGroups].map(({group},i)=>({i,...homePropBounds(group,table.camera,width,height)}));
         for(const p of props) {
           assert.ok(p.worldBottom>=.355,`${width}×${height} prop ${p.i} buried under felt: ${p.worldBottom}`);
           assert.ok(p.left>=7&&p.right<=width-7&&p.top>=54&&p.bottom<=height-12,`${width}×${height} prop ${p.i} outside visible home: ${JSON.stringify(p)}`);
           for(const q of props)if(q.i>p.i)assert.ok(separated(p,q),`${width}×${height} props ${p.i}/${q.i} overlap: ${JSON.stringify([p,q])}`);
         }
-        for(const {group} of table.tableProps) {
+        for(const {group} of [...table.tableProps,...accentGroups]) {
           const physical=new THREE.Box3();group.updateWorldMatrix(true,true);
           group.traverseVisible(mesh=>{if(mesh.isMesh&&!mesh.isSprite){mesh.geometry.computeBoundingBox();physical.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld))}});
           assert.ok(physical.min.x>=-6.5&&physical.max.x<=6.5&&physical.min.z>=-4.4&&physical.max.z<=4.4,`${width}×${height} prop stays on the physical timber: ${JSON.stringify(physical)}`);
@@ -393,9 +437,10 @@ test('portrait home fits actual props around the original three cards with no ca
       }
     }
   }
-  table.homePortrait=false;TableScene.prototype.layoutDecorations.call(table,1440,900);
+  table.homePortrait=false;table.layoutDecorations(1440,900);
   for(const {group,position,scale} of table.tableProps){assert.deepEqual(group.position.toArray(),position.toArray());assert.deepEqual(group.scale.toArray(),scale.toArray());}
   table.assets.dispose();
+  table.backdrop.dispose();
 });
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -626,7 +671,7 @@ test('real high/low swaps retire decoded and installed resources once, including
   for (const [item, count] of releases) assert.equal(count, 1, item.name || item.type);
 });
 
-test('a superseded upload cannot attach, and phone quality keeps low meshes when decorations return', async () => {
+test('a superseded phone upload cannot attach and restoring quality reloads high meshes', async () => {
   const gate = Promise.withResolvers(), waiting = Promise.withResolvers();
   const table = fakeTable(), calls = [];
   table.phoneQuality = true;
@@ -636,16 +681,21 @@ test('a superseded upload cannot attach, and phone quality keeps low meshes when
   });
   const first = assets.load();
   await waiting.promise;
+  assert.ok(calls.length && calls.every(url => url.includes('/high/')));
+  calls.length = 0;
   const next = assets.setLow(true);
   gate.resolve();
   assert.equal(await first, false);
   assert.equal(await next, true);
   assert.equal(assets.models.size, 7);
   assert.equal(assets.hasActiveTransition, false);
+  assert.equal(calls.length, 7);
+  assert.ok(calls.every(url => url.includes('/low/')));
+  calls.length = 0;
   assert.equal(await assets.setLow(false), true);
   assert.equal(assets.models.size, 14);
-  assert.ok(calls.every(url => url.includes('/low/')));
-  assert.equal(calls.filter(url => url.endsWith('wizard_table_felt.glb')).length, 1);
+  assert.equal(calls.length, 14);
+  assert.ok(calls.every(url => url.includes('/high/')));
   assets.dispose();
 });
 

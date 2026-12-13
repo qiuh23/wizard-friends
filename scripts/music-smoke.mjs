@@ -4,7 +4,6 @@ const base = process.env.GAME_URL || 'http://127.0.0.1:5173/';
 try {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    localStorage.setItem('wizard-music-volume', '0');
     const NativeAudio = window.AudioContext;
     window.__musicContexts = [];
     window.__starts = [];
@@ -21,7 +20,7 @@ try {
       }
     };
   });
-  const page = await context.newPage(), errors = [], requests = [], inFlight = new Set();
+  const page = await context.newPage(), errors = [], requests = [], successful = [], inFlight = new Set();
   // Practice needs no relay. Keep the directory offline without masking browser errors.
   await page.routeWebSocket('**/api/presence', socket => {
     socket.onMessage(() => socket.send(JSON.stringify({ type: 'directory', count: 1, rooms: [] })));
@@ -37,6 +36,7 @@ try {
     if (inFlight.delete(request)) errors.push(request.url() + ' ' + request.failure()?.errorText);
   });
   page.on('response', response => {
+    if (isAudio(response.url()) && response.status() === 200) successful.push(response.url());
     if (response.status() === 404 || (isAudio(response.url()) && response.status() >= 400)) {
       errors.push(response.status() + ' ' + response.url());
     }
@@ -46,19 +46,26 @@ try {
   const state = () => page.evaluate(() => window.__musicContexts[0]?.state);
   const looping = () => page.evaluate(() => window.__starts.some(start => start.loop && Math.abs(start.duration - 120) < .05));
   await page.goto(base);
-  expect(await contexts()).toBe(0);
-  await page.locator('#quick-settings > summary').click();
-  await expect(music).toHaveAttribute('data-status', 'muted');
-  await expect(sfx).toHaveAttribute('aria-pressed', 'false');
-  await expect(sfx).toHaveText('牌桌音效：关');
+  // Read the closed settings panel before the first input anywhere on the page.
+  await expect(music).toHaveAttribute('data-status', 'playing');
+  await expect(music).toHaveAttribute('aria-pressed', 'true');
+  await expect(music).toHaveText('暂停音乐');
+  await expect(sfx).toHaveAttribute('aria-pressed', 'true');
+  await expect(sfx).toHaveText('牌桌音效：开');
   expect(await contexts()).toBe(0);
   expect(requests).toEqual([]);
-  await music.click();
-  await expect(music).toHaveAttribute('data-status', 'playing');
-  await expect(music).toHaveText('暂停音乐');
+
+  await page.locator('#quick-settings > summary').click();
   await expect.poll(looping, { timeout: 15000 }).toBe(true);
-  expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every(url => url.includes('/bgm-candlelit.'))).toBe(true);
+  await expect.poll(state).toBe('running');
+  expect(await contexts()).toBe(1);
+  for (const part of ['/bgm-candlelit.', '/bid-confirm-', '/turn-cue-', '/card-play-']) {
+    await expect.poll(() => successful.some(url => url.includes(part))).toBe(true);
+  }
+  await sfx.click();
+  await expect(sfx).toHaveText('牌桌音效：关');
+  await sfx.click();
+  await expect.poll(() => page.evaluate(() => window.__starts.some(start => !start.loop))).toBe(true);
   await music.click();
   await expect(music).toHaveAttribute('aria-pressed', 'false');
   await expect(music).toHaveAttribute('data-status', 'muted');
@@ -85,12 +92,21 @@ try {
   expect(await contexts()).toBe(1);
   await page.locator('#table-menu').click();
   await expect(music).toHaveAttribute('data-status', 'playing');
+  await sfx.click();
+  await expect(sfx).toHaveAttribute('aria-pressed', 'false');
   await music.click();
+  await expect.poll(state).toBe('suspended');
+  await expect.poll(() => inFlight.size).toBe(0);
+  const mutedRequests = requests.length;
   await page.reload();
   await page.locator('.table').waitFor();
   await page.locator('#table-menu').click();
-  await expect(music).toContainText('播放音乐');
+  await expect(music).toHaveText('播放音乐');
+  await expect(music).toHaveAttribute('data-status', 'muted');
+  await expect(sfx).toHaveText('牌桌音效：关');
+  await expect(sfx).toHaveAttribute('aria-pressed', 'false');
   expect(await contexts()).toBe(0);
+  expect(requests.length).toBe(mutedRequests);
 
   const beforeSfx = requests.length;
   await sfx.click();
@@ -121,7 +137,7 @@ try {
   expect(await contexts()).toBe(1);
 
   // Use the actual paths selected by the loader in dev and fingerprinted builds.
-  const urls = ['/bgm-candlelit.', '/bid-confirm-'].map(part => requests.findLast(url => url.includes(part)));
+  const urls = ['/bgm-candlelit.', '/bid-confirm-'].map(part => successful.findLast(url => url.includes(part)));
   const audio = await page.evaluate(async paths => {
     const ctx = window.__musicContexts[0];
     return Promise.all(paths.map(async url => {

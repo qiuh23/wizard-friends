@@ -33,6 +33,12 @@ export function layoutHomeTableProps(table, width, height) {
     [table.deck,.47,.67,24,Math.min(28,height*.08)],
     [table.coins,.59,.74,22,Math.min(16,height*.05)],
   ];
+  for (const { wrapper, home } of table.assets?.accents ?? []) {
+    if (!home || table.low) continue;
+    wrapper.scale.setScalar(1);
+    wrapper.position.set(0, .36, 0);
+    slots.push([wrapper, ...home]);
+  }
   for(let pass=0;pass<6;pass++) {
     // Ground all imported candles/lanterns once per pass, not once per prop.
     table.updateAssetLighting();

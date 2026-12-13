@@ -110,7 +110,8 @@ test('turn cues deduplicate one actionable turn and suppress sound when muted', 
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(source,/function resetRoomEffects\(\) \{\s*lastTurnCue = ''/);
   assert.match(source,/const music = createMusic\(\)/);
-  assert.match(source,/music\.unlock\(\);\s*void music\.playSfx\('bid-confirm'\)/);
+  assert.match(source,/music\.setSfxEnabled\(!turnSound, event\)/);
+  assert.match(source,/if \(turnSound\) void music\.playSfx\('bid-confirm'\)/);
   assert.match(source,/if \(cue\.playSound\) void music\.playSfx\('turn-cue'/);
   assert.doesNotMatch(source,/turnAudio|createOscillator/);
 });

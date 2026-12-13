@@ -198,7 +198,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     id: player.id, seat: relativeSeat(index, self, state.players.length), position: seatPosition(index, self, state.players.length),
   })).sort((a, b) => a.seat - b.seat);
   const { avatars, seatWidth, writes } = computeSeats(input, zones, ordered, me);
-  const seats = new Map(writes.map(({ node, x, y, box }) => [node.dataset.player, { x, y, width: seatWidth, rect: box }]));
+  const seats = new Map(writes.map(({ node, x, y, box, detail }) => [node.dataset.player, { x, y, width: seatWidth, rect: box, detail }]));
 
   const obstacles = [...stageObstacles, ...writes.flatMap(({ box, detail }) => [box, detail])].filter(visibleTableRect);
   // Short landscape gives the status dock a little extra room. Scale the

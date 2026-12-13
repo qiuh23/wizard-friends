@@ -8,7 +8,7 @@ import { frameScheduler } from './frame-scheduler.js';
 import { readLowGraphics, saveLowGraphics, SlowFrameAdviser } from './graphics-quality.js';
 import { WizardTableAssets } from './rendering/wizard-assets.mjs';
 import { SpecialFigurines, SPECIAL_FIGURINE_SCALE } from './rendering/special-figurines.mjs';
-import { decorationViewport } from './rendering/decoration-viewport.mjs';
+import { layoutMobileProps } from './rendering/mobile-table-props.mjs';
 import { frameTableCamera, projectedFeltBounds } from './rendering/table-framing.mjs';
 import { layoutHomeTableProps } from './rendering/home-table-props.mjs';
 import { isPhoneRenderTarget, updateDrawingBuffer, configureCardSampling } from './rendering/render-quality.mjs';
@@ -86,7 +86,7 @@ export class TableScene {
     this.refreshRenderCapabilities();
     this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = this.gameOverlayOpen = false;
     this.proceduralTextures = {};
-    this.figurines = new SpecialFigurines({ lod: this.phoneQuality ? 'low' : 'high', sharedTextures: this.proceduralTextures, onReady: () => {
+    this.figurines = new SpecialFigurines({ lod: this.low ? 'low' : 'high', sharedTextures: this.proceduralTextures, onReady: () => {
       this.syncFigurines();
       void this.warmShaders();
       this.requestDraw();
@@ -608,8 +608,9 @@ export class TableScene {
     this.trump.userData.baseHeight = this.trump.position.y;
     if (this.mode !== 'game') this.camera.lookAt(0,0,0);
     this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
-    this.layoutDecorations(width, height);
     }
+    // Seats and reserved play slots may change without resizing the canvas.
+    if (changed || (supplied && (compact || width <= 850))) this.layoutDecorations(width, height);
     this.updateAssetLighting();
     if (this.mode === 'game') { this.alignCardSeats(); this.alignTrump(); }
     this.cardsDirty = true;
@@ -759,7 +760,8 @@ export class TableScene {
     for (const { group, position, scale } of this.tableProps) { group.position.copy(position); group.scale.copy(scale); group.visible = true; }
     if (this.homePortrait) { layoutHomeTableProps(this,width,height);return; }
     if (this.mode !== 'game') return;
-    const compact = this.host.closest('.table')?.dataset.layoutMode === 'strip';
+    const table = this.host.closest('.table');
+    const compact = table?.dataset.layoutMode === 'strip';
     // A single circular inlay follows the table plane; the camera supplies its
     // ellipse. Do not squash it again for short landscape or stretch portrait.
     this.trumpRingMaterial.opacity = compact ? .28 : .34;
@@ -767,63 +769,18 @@ export class TableScene {
       for (const { group } of this.tableProps) group.scale.multiplyScalar(this.candles.includes(group) ? .55 : .68);
       return;
     }
-    const portrait = height > width;
-    const table = this.host.closest('.table');
-    const safe = decorationViewport(width, height, table && typeof getComputedStyle === 'function' ? getComputedStyle(table) : {});
-    const plane = new THREE.Plane(new THREE.Vector3(0,1,0),-.36), ray = new THREE.Raycaster();
-    const place = (group, x, y, pixels, size) => {
-      ray.setFromCamera(new THREE.Vector2(safe.x(x)*2-1,1-safe.y(y)*2),this.camera);
-      const point = ray.ray.intersectPlane(plane,new THREE.Vector3());
-      if (!point) return;
-      // Reuse desktop props at the outer rim, at a bounded screen size. The
-      // central card anchors and camera stay unchanged, including six seats.
-      group.position.set(THREE.MathUtils.clamp(point.x,-6,6), group === this.book ? .5 : 0, THREE.MathUtils.clamp(point.z,-3.9,3.9));
-      const origin=point.clone().project(this.camera), edge=point.clone().add(new THREE.Vector3(size,0,0)).project(this.camera);
-      group.scale.setScalar(pixels / Math.max(1,Math.abs(edge.x-origin.x)*width/2));
-    };
-    place(this.book, portrait ? .20 : .035, portrait ? .19 : .51, portrait ? 38 : 48, 1.3);
-    place(this.orbStand, portrait ? .80 : .965, portrait ? .19 : .43, portrait ? 32 : 36, 1.2);
-    place(this.deck, portrait ? .21 : .9, portrait ? .755 : .52, portrait ? 24 : 35, .85);
-    place(this.coins, portrait ? .80 : .94, portrait ? .755 : .39, portrait ? 24 : 28, .9);
-    for (let i=0;i<this.candles.length;i++) {
-      const left=i%2===0, outer=i<2;
-      place(this.candles[i], portrait ? (left ? .055 : .945) : (left ? .075 : .925), portrait ? outer ? .225 : .725 : outer ? .32 : .66, portrait ? 21 : compact ? 24 : 22, .78);
-    }
     if (compact) {
-      for (const group of [this.book, this.deck, this.coins]) group.visible = false;
-      // Compact layout may move the crystal, but only a player-selected low mode hides it.
+      for (const group of [this.book, this.deck, this.coins]) group.visible = !this.low && width >= 640;
       this.orbStand.visible = !this.low;
     }
-    // Elevated flames lean outward in perspective, especially in short landscape.
-    // Fit candle/lantern and crystal mesh bounds, not just ground pivots, after grounding
-    // imported assets. Keep the upper HUD and lower hand-control band unobscured.
+    for (const accent of this.assets?.accents ?? []) {
+      accent.fits = true;
+      accent.wrapper.scale.setScalar(1);
+    }
+    // Ground the imported candles, lantern and casket before measuring their meshes.
     this.assets?.update({ mode:this.mode, width, height, compact, lowPower:this.low, homePortrait:this.homePortrait,
       reducedMotion:motionMedia.matches, paused:this.paused, time:this.animationTime || 0, ...roundDecorations(this) });
-    const limits={left:safe.x(0)*width+8,right:safe.x(1)*width-8,
-      top:safe.y(0)*height+56,bottom:safe.y(1)*height-(compact?100:12)};
-    const box=new THREE.Box3(),part=new THREE.Box3();
-    for (const group of [...this.candles, this.orbStand].filter(group => group.visible)) for (let pass=0;pass<3;pass++) {
-      group.updateWorldMatrix(true,true);box.makeEmpty();
-      group.traverseVisible(object=>{
-        if(!object.isMesh || object.isSprite || object.userData.isContactShadow) return;
-        object.geometry.computeBoundingBox();
-        box.union(part.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld));
-      });
-      if(box.isEmpty()) break;
-      const points=[];
-      for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]) {
-        const p=new THREE.Vector3(x,y,z).project(this.camera);points.push({x:(p.x+1)*width/2,y:(1-p.y)*height/2});
-      }
-      const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x));
-      const top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
-      const dx=left<limits.left?limits.left-left:right>limits.right?limits.right-right:0;
-      const dy=top<limits.top?limits.top-top:bottom>limits.bottom?limits.bottom-bottom:0;
-      if(Math.abs(dx)+Math.abs(dy)<.25) break;
-      const origin=new THREE.Vector3(group.position.x,.36,group.position.z).project(this.camera);
-      ray.setFromCamera(new THREE.Vector2(origin.x+dx*2/width,origin.y-dy*2/height),this.camera);
-      const target=ray.ray.intersectPlane(plane,new THREE.Vector3());
-      if(target) { group.position.x=THREE.MathUtils.clamp(target.x,-6,6);group.position.z=THREE.MathUtils.clamp(target.z,-3.9,3.9); }
-    }
+    layoutMobileProps(this, width, height, compact, table && typeof getComputedStyle === 'function' ? getComputedStyle(table) : {});
   }
   // Keep Three.js faces and their accessible DOM labels at the same stable seat.
   // Intersect the screen anchor with the felt plane instead of changing game indices.
@@ -989,6 +946,7 @@ export class TableScene {
     this.environment.setLow(this.low);
     if (this.low && this.heroParallax) this.resetHeroParallax();
     if (this.figurines) {
+      this.figurines.lod = this.low ? 'low' : 'high';
       if (this.low) this.figurines.update({ lowPower: true });
       else this.figurineLoad = this.figurines.load();
       this.syncFigurines();
