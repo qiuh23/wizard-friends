@@ -69,7 +69,7 @@ export interface UIActions {
   toggleGraphics(): void;
   toggleTrumpMotion(): void;
   toggleQuickPlay(): void;
-  toggleTurnSound(): void;
+  toggleTurnSound(event: { isTrusted: boolean }): void;
   changeSettings(open: boolean): void;
   toggleTableMenu(): void;
   closeTableMenu(): void;
@@ -103,6 +103,7 @@ export interface UIModel {
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
   confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;
+  /** Legacy UI field for the independent table SFX switch. */
   turnSound: boolean;
   actions?: UIActions;
   roomEpoch?: number;

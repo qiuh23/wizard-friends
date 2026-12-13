@@ -22,7 +22,7 @@ function SettingsContents({model}: {model: UIModel}) {
     <span className="control-host" data-music-host=""/>
     <button id="trump-motion" onClick={model.actions?.toggleTrumpMotion} className="text-button">主牌动画</button>
     <button type="button" id="quick-play" onClick={model.actions?.toggleQuickPlay} aria-pressed={model.quickPlay}>快捷出牌：{model.quickPlay ? '开' : '关'}</button>
-    <button id="turn-sound" onClick={model.actions?.toggleTurnSound}>行动提示音：{model.turnSound ? '开' : '关'}</button>
+    <button type="button" id="turn-sound" onClick={model.actions?.toggleTurnSound} aria-pressed={model.turnSound}>牌桌音效：{model.turnSound ? '开' : '关'}</button>
     <span className="landscape-control" data-landscape-control=""><button type="button" data-screen-direction="" aria-pressed="false">横屏</button><small className="landscape-help" data-landscape-help="" role="status" aria-live="polite" hidden/></span>
   </>;
 }

@@ -109,7 +109,10 @@ test('turn cues deduplicate one actionable turn and suppress sound when muted', 
   assert.deepEqual(nextTurnCue(play,'p0',{...options,turnSound:false}),{key:first.key,playSound:false});
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(source,/function resetRoomEffects\(\) \{\s*lastTurnCue = ''/);
-  assert.match(source,/turnAudio \?\?= new Audio\(\);[\s\S]*?await turnAudio.resume\(\)/);
+  assert.match(source,/const music = createMusic\(\)/);
+  assert.match(source,/music\.unlock\(\);\s*void music\.playSfx\('bid-confirm'\)/);
+  assert.match(source,/if \(cue\.playSound\) void music\.playSfx\('turn-cue'/);
+  assert.doesNotMatch(source,/turnAudio|createOscillator/);
 });
 
 test('turn cues ignore spectator, first snapshots, pause, reconnection and continuation vote', () => {

@@ -4,7 +4,7 @@ import { mkdtemp, realpath, mkdir, writeFile, readFile, rm } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
-import { fingerprintModels, cacheArtifacts, assetCachePlugin, IMMUTABLE_CACHE } from '../scripts/asset-cache.mjs';
+import { fingerprintAudio, fingerprintModels, cacheArtifacts, assetCachePlugin, IMMUTABLE_CACHE } from '../scripts/asset-cache.mjs';
 import { checkAssetCache } from '../scripts/check-asset-cache.mjs';
 import { wizardAssetURL } from '../src/rendering/wizard-asset-url.mjs';
 import { immutableAssetSet, staticCacheHeaders, matchesETag } from '../server/static-cache.js';
@@ -29,6 +29,24 @@ test('one model byte invalidates the entire deterministic dual-LOD directory', a
   assert.notEqual(after[0].fileName, before[0].fileName);
   assert.notEqual(after[1].fileName, before[1].fileName);
   assert.match(after[0].fileName, /wizard-v6-[a-f0-9]{16}\/high\/a\.glb$/);
+});
+
+test('audio fingerprints include sorted names and bytes, rejecting empty or unexpected inputs', async t => {
+  const dir = await directory(t);
+  assert.throws(() => fingerprintAudio(dir), /Empty audio/);
+  await writeFile(join(dir, 'b.webm'), 'opus');
+  await writeFile(join(dir, 'a.m4a'), 'aac');
+  const first = fingerprintAudio(dir);
+  assert.deepEqual(first.map(asset => asset.name), ['a.m4a', 'b.webm']);
+  assert.deepEqual(fingerprintAudio(dir), first);
+  await writeFile(join(dir, 'a.m4a'), 'changed');
+  const second = fingerprintAudio(dir);
+  for (const [i, asset] of second.entries()) {
+    assert.match(asset.fileName, /^assets\/immutable\/audio-v1-[a-f0-9]{16}\//);
+    assert.notEqual(asset.fileName, first[i].fileName);
+  }
+  await writeFile(join(dir, 'b 2.webm'), 'opus');
+  assert.throws(() => fingerprintAudio(dir), /Unexpected audio/);
 });
 
 test('model loader uses versioned module-relative URLs, retaining explicit custom and dev paths', () => {
@@ -60,6 +78,11 @@ test('Cloudflare applies security headers globally and immutable caching to exac
   for (const file of ['index-abcdef12.html', 'runtime-abcdef12.json', 'fixed.glb', 'wizard-v6-abc/high/a.glb', 'wizard-v5-0123456789abcdef/low/a.glb', 'wizard-v6-0123456789abcdef/low/a.js']) assert.throws(() => cacheArtifacts([`assets/immutable/${file}`]), /Only fingerprinted/);
   const model = 'assets/immutable/wizard-v6-0123456789abcdef/high/a.glb';
   assert.throws(() => cacheArtifacts([model, model.replace('0123', 'abcd')]), /one wizard bundle/);
+  const audio = 'assets/immutable/audio-v1-0123456789abcdef/a.m4a';
+  assert.throws(() => cacheArtifacts([audio, audio.replace('0123', 'abcd')]), /one audio bundle/);
+  for (const path of ['audio-v1-0123456789abcdef.webm', 'audio-v1-123/a.webm', 'audio-v1-0123456789abcdef/a.js']) {
+    assert.throws(() => cacheArtifacts(['assets/immutable/' + path]), /Only fingerprinted/);
+  }
   const files = Array.from({ length: 95 }, (_, i) => `assets/immutable/${i}-abcdef12.js`);
   assert.equal(cacheArtifacts(files.slice(1)).headers.match(/^\/.*$/gm).length, 100);
   assert.throws(() => cacheArtifacts(files), /100/);
@@ -85,7 +108,10 @@ test('production Vite builds preserve unchanged URLs and invalidate both LODs af
   for (const lod of ['high','low']) await mkdir(join(models, lod), { recursive: true });
   await writeFile(join(models, 'high/candle.glb'), 'model a'); await writeFile(join(models, 'low/table.glb'), 'model b');
   await writeFile(join(dir, 'index.html'), '<script type="module" src="/main.js"></script>');
-  await writeFile(join(dir, 'main.js'), 'window.assetPaths = __WIZARD_ASSET_PATHS__;');
+  const audio = join(dir, 'public/assets/audio');
+  await mkdir(audio);
+  for (const {name} of fingerprintAudio('public/assets/audio')) await writeFile(join(audio, name), name);
+  await writeFile(join(dir, 'main.js'), 'window.assetPaths = [__WIZARD_ASSET_PATHS__, __WIZARD_AUDIO_PATHS__];');
   const compile = async () => {
     const result = await build({ root: dir, configFile: false, logLevel: 'silent', base: './', plugins: [assetCachePlugin()], build: { write: false } });
     return new Map(result.output.map(output => [output.fileName, output.type === 'asset' ? output.source : output.code]));
@@ -109,12 +135,20 @@ test('production Vite builds preserve unchanged URLs and invalidate both LODs af
     await mkdir(join(dist, path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''), { recursive: true });
     await writeFile(join(dist, path), content);
   }
-  assert.deepEqual(checkAssetCache(dist, models), { immutable: 3, models: 2 });
+  assert.deepEqual(checkAssetCache(dist, models), { immutable: 43, models: 2, audio: 40 });
+  const sound = manifest.immutable.find(path => path.endsWith('.webm')).slice(1);
+  assert.ok(first.has(sound));
+  await writeFile(join(dist, sound), 'bad audio');
+  assert.throws(() => checkAssetCache(dist, models), /bytes or cache identity/);
+  await writeFile(join(dist, sound), third.get(sound));
   await writeFile(join(dist, table), 'corrupted model');
   assert.throws(() => checkAssetCache(dist, models), /bytes or cache identity/);
   await writeFile(join(dist, table), third.get(table));
   await writeFile(join(dist, '_headers'), '/*\n  Cache-Control: public, max-age=31536000, immutable\n');
   assert.throws(() => checkAssetCache(dist, models), /headers do not match/);
+  await writeFile(join(dist, '_headers'), third.get('_headers'));
+  await writeFile(join(dist, 'extra.m4a'), 'copy');
+  assert.throws(() => checkAssetCache(dist, models), /duplicate unversioned audio/);
 });
 
 test('the real production bundle stays within the Cloudflare header rule budget with all v6 models', async () => {
@@ -127,14 +161,20 @@ test('the real production bundle stays within the Cloudflare header rule budget 
     const { immutable } = JSON.parse(files.get('asset-cache-manifest.json'));
     const glbs = immutable.filter(path => path.endsWith('.glb'));
     assert.equal(glbs.length, 32);
-    assert.equal(rules.length, immutable.length - glbs.length + 7);
-    assert.ok(rules.length < 100, `Cloudflare _headers has ${rules.length} rules`);
+    const sounds = immutable.filter(path => /\.(webm|m4a)$/.test(path));
+    assert.equal(sounds.length, 40);
+    assert.deepEqual(sounds, fingerprintAudio('public/assets/audio').map(item => '/' + item.fileName));
+    assert.equal(rules.length, immutable.length - glbs.length - sounds.length + 8);
+    assert.ok(rules.length <= 100, `Cloudflare _headers has ${rules.length} rules`);
     const wildcards = rules.filter(path => path.includes('*') && path !== '/*');
-    assert.equal(wildcards.length, 1);
-    assert.match(wildcards[0], /^\/assets\/immutable\/wizard-v6-[a-f0-9]{16}\/\*$/);
-    assert.ok(files.get('_headers').includes(`${wildcards[0]}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
-    assert.ok(glbs.every(path => path.startsWith(wildcards[0].slice(0, -1)) && !rules.includes(path)));
-    assert.ok(immutable.filter(path => !path.endsWith('.glb')).every(path => rules.includes(path)));
+    assert.equal(wildcards.length, 2);
+    assert.match(wildcards[0], /^\/assets\/immutable\/audio-v1-[a-f0-9]{16}\/\*$/);
+    assert.match(wildcards[1], /^\/assets\/immutable\/wizard-v6-[a-f0-9]{16}\/\*$/);
+    for (const [i, group] of [sounds, glbs].entries()) {
+      assert.ok(files.get('_headers').includes(`${wildcards[i]}\n  Cache-Control: ${IMMUTABLE_CACHE}`));
+      assert.ok(group.every(path => path.startsWith(wildcards[i].slice(0, -1)) && !rules.includes(path)));
+    }
+    assert.ok(immutable.filter(path => !glbs.includes(path) && !sounds.includes(path)).every(path => rules.includes(path)));
     assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 54);
     assert.equal(immutable.filter(path => path.endsWith('.svg')).length, 0);
     for (const kind of ['wizard', 'jester']) for (const lod of ['high', 'low']) {
@@ -195,7 +235,11 @@ test('Node request handler grants immutable caching only to an exact manifest me
   await mkdir(join(dir, prefix), { recursive: true });
   await writeFile(join(dir, file), 'model');
   await writeFile(join(dir, prefix, 'extra.glb'), 'extra');
-  await writeFile(join(dir, 'asset-cache-manifest.json'), cacheArtifacts([file]).manifest);
+  const audio = 'assets/immutable/audio-v1-0123456789abcdef/';
+  const formats = { 'a.webm': 'audio/webm', 'a.m4a': 'audio/mp4' };
+  await mkdir(join(dir, audio));
+  for (const name of [...Object.keys(formats), 'extra.m4a']) await writeFile(join(dir, audio, name), 'sound');
+  await writeFile(join(dir, 'asset-cache-manifest.json'), cacheArtifacts([file, ...Object.keys(formats).map(name => audio + name)]).manifest);
   const app = await createServer({ staticDir: dir, databasePath: ':memory:', publicOrigin: 'https://wizard.test', env: { SITE_EDITION: 'cn' } });
   t.after(() => app.close());
   const request = (path, headers = {}) => new Promise(resolve => {
@@ -205,6 +249,14 @@ test('Node request handler grants immutable caching only to an exact manifest me
     };
     app.server.emit('request', { url: '/' + path, method: 'GET', headers }, response);
   });
+  for (const [name, mime] of Object.entries(formats)) {
+    const response = await request(audio + name);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers['Cache-Control'], IMMUTABLE_CACHE);
+    assert.equal(response.headers['Content-Type'], mime);
+    assert.equal((await request(audio + name, { 'if-none-match': response.headers.ETag })).status, 304);
+  }
+  assert.equal((await request(audio + 'extra.m4a')).headers['Cache-Control'], 'no-cache');
   const first = await request(file);
   assert.equal(first.status, 200);
   assert.equal(first.data.toString(), 'model');
