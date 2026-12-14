@@ -534,6 +534,85 @@ test('physical cards consume current snapshot geometry without accessing the pla
   assert.equal(domReads, 2, 'a stale snapshot falls back to the live canvas and played DOM');
 });
 
+test('a self won final trick collects to the bottom seat without an own badge', async t => {
+  const viewport = {};
+  for (const [name, value] of Object.entries({
+    document: {}, window: { visualViewport: viewport }, matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({ paddingBottom: `${viewport.safeBottom}px` }),
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis[name] = value;
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+  }
+  const { TableScene, TABLE_CARD_Y } = await import('../src/table-scene.js');
+  const { frameTableCamera, projectedFeltBounds } = await import('../src/rendering/table-framing.mjs');
+  const THREE = await import('three');
+  const node = (bounds, dataset = {}, classes = []) => {
+    const properties = new Map();
+    return {
+      dataset, classList: { contains: name => classes.includes(name) },
+      getBoundingClientRect: () => bounds, querySelector: () => null,
+      style: { getPropertyValue: name => properties.get(name), setProperty: (name, value) => properties.set(name, value) },
+    };
+  };
+  const players = ['self', 'left', 'right'].map(id => ({ id, name: id }));
+
+  for (const phase of ['roundEnd', 'finished']) {
+    for (const [width, height, mode, safeBottom, occludedBottom] of [
+      [1440, 900, 'ring', 0, 0], [844, 390, 'strip', 21, 0], [390, 680, 'portrait-grid', 34, 64],
+    ]) {
+      const bounds = tableRect(8, 4, width + 8, height + 4);
+      Object.assign(viewport, { width, height: height - occludedBottom, offsetLeft: bounds.left, offsetTop: bounds.top, safeBottom });
+      const table = node(bounds), host = node(bounds), canvas = node(bounds);
+      host.closest = () => table;
+      host.querySelector = selector => selector === 'canvas' ? canvas : null;
+      table.querySelector = selector => selector === '.scene-host' ? host : null;
+      const cards = players.map(({ id }) => node(null, { player: id, cardId: id }, id === 'self' ? ['winner'] : []));
+      table.querySelectorAll = selector => selector === '.played' ? cards : [];
+      const played = node(null);
+      Object.assign(document, {
+        body: node(bounds),
+        querySelector: selector => ({ '.table': table, '.played-cards': played })[selector] ?? null,
+        querySelectorAll: () => [],
+      });
+      const camera = new THREE.PerspectiveCamera();
+      frameTableCamera(camera, width, height, { compact: mode === 'strip' });
+      const state = { phase, round: 2, completedTricks: 2, players };
+      let snapshot;
+      assert.equal(updateTableLayout({
+        state, me: 'self', tableMotion: { setEmphasisScale() {} },
+        feltBounds: () => projectedFeltBounds(camera, width, height),
+        onLayoutSnapshot: value => { snapshot = value; },
+      }), true);
+      assert.equal(snapshot.zones.mode, mode);
+      assert.equal(snapshot.cards.size, cards.length);
+
+      const groups = new Map(players.map(({ id }, player) => {
+        const group = new THREE.Group();
+        group.userData = { player, target: new THREE.Vector3() };
+        return [id, group];
+      }));
+      const scene = { renderer: { domElement: canvas }, host, camera, viewer: 'self', state, cards: groups };
+      TableScene.prototype.setLayoutSnapshot.call(scene, snapshot);
+      TableScene.prototype.alignCardSeats.call(scene);
+      const endX = bounds.left + width / 2;
+      const endY = bounds.bottom - occludedBottom - Math.max(24, safeBottom + 14);
+      for (const [id, anchor] of snapshot.cards) {
+        assert.ok(anchor.offsets[3] > 24);
+        assert.equal(anchor.node.style.getPropertyValue('--winner-dy'), `${anchor.offsets[3]}px`);
+        assert.ok(Math.abs(anchor.x + anchor.offsets[2] - endX) < .01);
+        assert.ok(Math.abs(anchor.y + anchor.offsets[3] - endY) < .01);
+        assert.equal(anchor.color, '#f3ead6');
+        const point = groups.get(id).userData.collectTo;
+        assert.ok(Math.abs(point.y - TABLE_CARD_Y) < .0001);
+        const projected = point.clone().project(camera);
+        assert.ok(Math.abs(bounds.left + (projected.x + 1) * width / 2 - endX) < .01);
+        assert.ok(Math.abs(bounds.top + (1 - projected.y) * height / 2 - endY) < .01);
+      }
+    }
+  }
+});
+
 test('390 × 844 uses the one-line header and releases the full hand reserve while peeking', () => {
   const screen = {width:390, height:844, phase:'play', headerBottom:44};
   const raised = computeTableZones({...screen, handRect:tableRect(10, 676, 380, 792)});

@@ -140,6 +140,10 @@ function computeSeats(input, zones, ordered, me) {
   if (me && input.ownAvatarRect) {
     const box = input.ownAvatarRect;
     avatars.set(me, { x: box.left + box.width / 2, y: box.top + box.height / 2, node: input.ownAvatar });
+  } else if (me && hasOwnSeat) {
+    // The badge is absent at settlement, but the viewer still has a collection target.
+    avatars.set(me, { x: rect.left + rect.width / 2,
+      y: rect.bottom - zones.keyboardInset - Math.max(24, safeArea.bottom + 14), node: null });
   }
   const seatObstacles = zones.stageObstacles.filter(box => box === input.spectatorBannerRect ||
     box === input.spectatorActivityRect || box === input.ownStatusRect || box === input.lifecycleBanner);
@@ -236,7 +240,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     const from = hand ? { x: hand.x * window.innerWidth, y: hand.y * window.innerHeight } : avatar;
     anchors.set(card.id, { node: card.node, player: card.player, x, y, width: layout.width, height: layout.width * 1.5,
       angle: slot.angle, offsets: [(from?.x ?? x) - x, (from?.y ?? y) - y, (winner?.x ?? x) - x, (winner?.y ?? y) - y],
-      color: avatar?.node.style.getPropertyValue('--avatar-color') || '#f3ead6', slot });
+      color: avatar?.node?.style.getPropertyValue('--avatar-color') || '#f3ead6', slot });
   }
   // TableLayoutSnapshot uses viewport CSS pixels for both renderers.
   // Its DOM identities and trick ownership let consumers reject stale anchors.
