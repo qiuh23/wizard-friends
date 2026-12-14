@@ -36,9 +36,9 @@ export function HomeScreen({ model }: { model: UIModel }) {
         <span className="home-recovery-eyebrow"><span className="ritual-star" aria-hidden="true">◆</span>继续上次牌局</span>
         <div className="home-recovery-list">
           {returnRooms.map((recovery, index) => <button type="button" key={`${recovery.room}:${index}`} id={index === 0 ? 'resume-room' : undefined} data-return-room={index} onClick={() => actions?.returnToRoom(index)} className="home-recovery-item" disabled={busy}>
-            <b>{recovery.room}</b><small>{recovery.role === 'host' ? '房主' : recovery.role === 'spectator' ? '观战' : '玩家'}</small><span>继续 →</span>
+            <b>{recovery.room}</b><small>{recovery.role === 'host' ? '房主' : recovery.role === 'spectator' ? '观战' : '玩家'}</small><span>继续</span>
           </button>)}
-          {practiceSaved && <button type="button" id="resume-practice" onClick={actions?.resumePractice} className="home-recovery-item" disabled={busy}><b>单人练习</b><span>恢复 →</span></button>}
+          {practiceSaved && <button type="button" id="resume-practice" onClick={actions?.resumePractice} className="home-recovery-item" disabled={busy}><b>单人练习</b><span>恢复</span></button>}
         </div>
       </nav>}
       <details className="home-directory">
@@ -108,7 +108,8 @@ const ruleMarks = { deckMode: 'cards', predictionMode: 'target', strict: 'sort',
 type RuleKey = keyof typeof RULE_LABELS;
 
 export function RuleSetup({ model }: { model: RoomModel }) {
-  const { state, isHost, actions } = model;
+  const { state, actions } = model;
+  const isHost = model.isHost && !model.spectating;
   const options = model.ruleDraft ?? state.options;
   const estimate = estimatedRoundsInfo(options, state.players.length);
   const lockReason = ruleSetupLockReason(state, isHost, model);
@@ -132,6 +133,7 @@ export function RuleSetup({ model }: { model: RoomModel }) {
   }
   return <section className="rules-setup" aria-label={`整局玩法${isHost ? '，房主选择' : '，由房主选择'}`}>
     <header className="salon-card-header rules-card-header"><h2 className="salon-card-title"><span className="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span className="salon-round-estimate" data-invalid={estimate.invalid ? 'true' : undefined} role="status">{estimate.label}</span></header>
+    {isHost && !lockReason && <small className="rule-sync" role="status">{model.ruleDraft ? '正在同步…' : '已同步'}</small>}
     {lockReason && <p className="rules-lock-note" role="note">{lockReason}</p>}
     <form id="rules-form" onSubmit={event => { event.preventDefault(); if (!lockReason) actions?.startGame(); }}><div className="rule-groups">
       {field('short')}
@@ -143,7 +145,8 @@ export function RuleSetup({ model }: { model: RoomModel }) {
 }
 
 export function LobbyScreen({ model }: { model: RoomModel }) {
-  const { state, me, domestic, isHost, lobbyPanel, preferredBotDifficulty, actions } = model;
+  const { state, me, domestic, lobbyPanel, preferredBotDifficulty, actions } = model;
+  const isHost = model.isHost && !model.spectating;
   const table = useRef<HTMLElement>(null);
   const scroll = useRef<Record<string, number>>({});
   useLayoutEffect(() => { scroll.current = {}; }, [model.roomEpoch]);
@@ -160,7 +163,7 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
             <div className="seat-name"><b title={player.name}>{player.name}</b><small>
               {index === 0 ? '房主' : player.bot ? `${domestic ? '电脑' : '机器人'} · ${player.botDifficulty === 'simple' ? '简单' : '策略'}` : player.online ? '真人' : '真人 · 离线'}{player.id === me ? ' · 你' : ''}
             </small></div>
-            {isHost && index > 0 && <button data-remove={player.id} disabled={locked} onClick={() => actions?.removePlayer(player.id)} className="text-button" aria-label={`移除${player.bot ? '机器人' : '玩家'} ${player.name}`} title={`移除${player.bot ? '机器人' : '玩家'}`}>×</button>}
+            {isHost && index > 0 && <button data-remove={player.id} disabled={locked} onClick={event => actions?.removePlayer(player.id, event.currentTarget)} className="text-button" aria-label={`移除${player.bot ? '机器人' : '玩家'} ${player.name}`} title={`移除${player.bot ? '机器人' : '玩家'}`}>×</button>}
           </div>)}
           {Array.from({ length: Math.max(0, 6 - state.players.length) }, (_, index) => isHost
             ? <button type="button" key={`empty:${index}`} className="seat empty seat-add-bot" data-quick-add-bot="" disabled={locked} onClick={() => actions?.addBot(false)} aria-label="点击空位添加陪练机器人"><span className="avatar" aria-hidden="true">＋</span><span className="seat-name"><b>空位</b><small>点击添加陪练</small></span></button>
@@ -169,23 +172,32 @@ export function LobbyScreen({ model }: { model: RoomModel }) {
         {isHost && state.players.length < 6 && <div className="lobby-options bot-controls" role="group" aria-label="添加机器人">
           <label className="sr-only" htmlFor="bot-difficulty">机器人难度</label>
           <select id="bot-difficulty" value={preferredBotDifficulty} onChange={event => actions?.changeBotDifficulty(event.currentTarget.value)}><option value="smart">策略陪练</option><option value="simple">简单陪练</option></select>
+          <button type="button" id="addbot" disabled={locked} onClick={() => actions?.addBot(false)}>添加陪练</button>
         </div>}
       </section>
       <section id="room-rules-panel" className="lobby-panel" role="tabpanel" tabIndex={0} aria-labelledby="room-rules-tab" hidden={lobbyPanel !== 'rules'}><RuleSetup model={model} /></section>
     </div>
+    <LobbyStart model={model}/>
   </main>;
 }
 
 export function LobbyStart({ model }: { model: RoomModel }) {
-  const { state, isHost, actions } = model;
+  const { state, actions } = model;
+  const isHost = model.isHost && !model.spectating;
   const options = model.ruleDraft ?? state.options;
   const locked = !!ruleSetupLockReason(state, isHost, model);
   const startHint = state.players.length < 3 ? `还差 ${3 - state.players.length} 人` : state.players.some(player => !player.online) ? '等待玩家重连' : options.deckMode === 'mono' && state.players.length > 4 ? '单色限 3–4 人，请选择标准牌库' : '';
-  return <div className="lobby-controls"><div className="lobby-start">
+  const online = state.players.every(p => p.online);
+  return <div className="lobby-controls lobby-start-dock"><div className="lobby-start">
     {isHost ? <>
+      <ul className="readiness-checklist" aria-label="开局检查">
+        <li data-ready={state.players.length >= 3}>{state.players.length}/3 满 3 人开局</li>
+        <li data-ready={online}>{online ? '全员在线' : '有人离线'}</li>
+        <li data-ready={options.deckMode !== 'mono' || state.players.length <= 4}>{options.deckMode === 'mono' ? '单色限 3–4 人' : '标准牌库 · 最多 6 人'}</li>
+      </ul>
       {startHint && <span className="start-hint">{startHint}</span>}
       {state.players.length < 3 && <div className="start-quick-actions">
-        <button type="button" className="start-quick-btn" data-quick-fill-bot="" disabled={locked} onClick={() => actions?.addBot(true)}>一键补齐电脑</button>
+        <button type="button" id="quick-fill-bot" className="start-quick-btn" data-quick-fill-bot="" disabled={locked} onClick={() => actions?.addBot(true)}>一键补齐电脑</button>
       </div>}
       <button id="start" className="primary" disabled={locked || !!startHint} onClick={actions?.startGame}>开始游戏</button>
     </> : <span className="start-hint">等待 {state.players[0]?.name} 开始游戏</span>}

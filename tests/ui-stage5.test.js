@@ -192,7 +192,8 @@ test('HUD capsules, played owner dots and winner badges use distinct shared toke
   const dot = declarations('src/styles/table-stage.css', played + ' > small::before');
   const winner = declarations('src/styles/table-stage.css', played + '.winner .played-state');
   const seat = declarations('src/styles/table-stage.css', '.opponents .player');
-  assert.equal(seat.background, 'rgba(10, 17, 15, .56)');
+  assert.equal(seat.background, 'var(--art-seat-plate)');
+  assert.equal(tokens['--art-seat-plate'], 'rgba(10, 17, 15, .56)');
   assert.equal(seat['border-radius'], 'var(--radius-pill)');
   assert.equal(declarations('src/styles/table-stage.css', '.seat-plate').background, undefined);
   const lead = declarations('src/styles/table-stage.css', '.table-lead-suit');
@@ -229,7 +230,7 @@ test('the north badge combines round, trump and follow-suit while the reveal kee
     Object.assign(cascade, declarations('src/' + path, badge));
     Object.assign(north, declarations('src/' + path, '.north-badge'));
   }
-  assert.equal(north.background, 'rgba(10, 17, 15, .62)');
+  assert.equal(north.background, 'var(--ui-hud-surface)');
   assert.equal(north.border, '1px solid var(--ui-border)');
   assert.equal(north['border-radius'], 'var(--radius-pill)');
   assert.equal(north.display, 'inline-flex');

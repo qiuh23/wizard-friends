@@ -1,5 +1,8 @@
 import { shortName } from './graphemes.js';
 import { isDomestic } from './backend-entry.js';
+import { BREAKPOINTS, tableLayoutMode } from './breakpoints.js';
+export { tableLayoutMode };
+
 // Search obstacle edges as well as the preferred center. Every returned slot
 // fits the viewport and leaves a gap around the DOM seats and played cards.
 export function openCardSlot(area, obstacles, width, height, preferred, gap = 8) {
@@ -30,12 +33,6 @@ export function playedCardRect(node) {
     width: face.offsetWidth, height: face.offsetHeight };
 }
 
-// This mode is shared by DOM seats, controls and the physical-card renderer.
-// A wide phone is still compact when its browser toolbar consumes the height.
-export function tableLayoutMode(width, height) {
-  return width >= 480 && width > height && height <= 540 ? 'strip' : width < 600 && height <= 700 ? 'portrait-grid' : 'ring';
-}
-
 // The expanded hand is an explicit, temporary overlay. Its underlying card
 // lane must be recoverable even on a fresh mount or an orientation change.
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -46,10 +43,10 @@ function smoothstep(from, to, value) {
 }
 
 export function tableLayoutProfile(width, height) {
-  const landscape = width >= 480 ? (1 - smoothstep(460, 660, height)) * smoothstep(0, 40, width - height) : 0;
+  const landscape = width >= BREAKPOINTS.shortLandscapeMinWidth ? (1 - smoothstep(BREAKPOINTS.shortLandscapeMaxHeight - 70, BREAKPOINTS.shortLandscapeMaxHeight + 70, height)) * smoothstep(0, 40, width - height) : 0;
   const tallPortrait = smoothstep(650, 750, height);
   const lowLandscape = smoothstep(320, 380, height);
-  const narrow = width < 600;
+  const narrow = width <= BREAKPOINTS.mobileMax;
   const headerReserve = 44;
   const bottomReserve = lerp(narrow ? lerp(210, 260, tallPortrait) : 280, lerp(88, 104, lowLandscape), landscape);
   return { landscape, tallPortrait, lowLandscape, headerReserve, bottomReserve };
@@ -90,7 +87,7 @@ export function computeTableZones({
     const y = clamp(rect.top, headerEnd, safeBottom);
     return tableRect(x, y, clamp(rect.right, x, safeRight), clamp(rect.bottom, y, safeBottom));
   };
-  const hasHand = !spectating && (visibleTableRect(hand) || handExpanded || handCollapsed || foresightActive);
+  const hasHand = !spectating && !['finished', 'roundEnd'].includes(phase) && (visibleTableRect(hand) || handExpanded || handCollapsed || foresightActive);
   const handReserve = handPeeking ? 36 : handCollapsed || foresightActive ? Math.min(88, profile.bottomReserve) : profile.bottomReserve;
   const handDock = hasHand && handExpanded && !handCollapsed
     ? tableRect(safeLeft, safeBottom - handReserve, safeRight, safeBottom)

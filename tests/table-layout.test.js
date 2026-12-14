@@ -382,7 +382,7 @@ test('the DOM preserves ring ownership, measures empty spectator activity, and k
     return {};
   });
 
-  function render(width, height, spectating = false, count = 6) {
+  function render(width, height, spectating = false, count = 6, withHUD = false) {
     wrote = false;
     nodeReads = new Map();
     const players = Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `牌友${i}` }));
@@ -401,10 +401,15 @@ test('the DOM preserves ring ownership, measures empty spectator activity, and k
     const activityBounds = tableRect(16, height - 155, width - 16, height - 44);
     const spectatorActivity = node(activityBounds, { children: { ol: { textContent: '' } } });
     const hand = node(tableRect(10, height - 130, width - 10, height - 20));
+    const hud = withHUD ? {
+      '.north-badge': node(tableRect(width / 2 - 100, 10, width / 2 + 100, 44)),
+      '.game-toolbar': node(tableRect(width - 162, 9, width - 8, 43)),
+      '.play-confirm': node(tableRect(width / 2 - 72, height - 182, width / 2 + 72, height - 138)),
+    } : {};
     Object.assign(document, {
       body,
       querySelector: selector => ({
-        '.table': table, '.played-cards': played,
+        ...hud, '.table': table, '.played-cards': played,
         '.spectator-banner': spectating ? spectatorBanner : null, '.spectator-activity': spectating ? spectatorActivity : null,
         '.hand-section': spectating ? null : hand,
       })[selector] ?? null,
@@ -442,10 +447,10 @@ test('the DOM preserves ring ownership, measures empty spectator activity, and k
     return snapshot;
   }
 
-  for (const [width, height, mode] of [[900, 540, 'strip'], [390, 700, 'portrait-grid']]) {
+  for (const [width, height, mode] of [[900, 540, 'strip'], [844, 541, 'strip'], [844, 600, 'strip'], [390, 700, 'portrait-grid']]) {
     const before = render(width, height), after = render(width, height + 1);
     assert.equal(before.zones.mode, mode);
-    assert.equal(after.zones.mode, 'ring');
+    assert.equal(after.zones.mode, height < 600 ? 'strip' : 'ring');
     assert.ok(Math.abs(tableOverlayReserve(width, height + 1) - tableOverlayReserve(width, height)) < 2);
     assert.ok(Math.abs(after.zones.stageRect.height - before.zones.stageRect.height) < 4);
     assert.ok(Math.abs(after.layout.width - before.layout.width) < 4);
@@ -458,6 +463,16 @@ test('the DOM preserves ring ownership, measures empty spectator activity, and k
       const b = after.seats.get(id);
       assert.ok(Math.abs(a.width - b.width) < 2);
       assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 8);
+    }
+  }
+  for (const height of [541, 600]) {
+    const { zones, seats, layout, cards } = render(844, height, false, 6, true);
+    assert.equal(zones.mode, 'strip');
+    assert.equal(cards.size, 6);
+    const boxes = [zones.headerRect, zones.actionRect, zones.handRect,
+      ...[...seats.values()].map(seat => seat.rect), ...[...layout.slots.values()].map(slot => slot.rect)];
+    for (const [index, a] of boxes.entries()) {
+      for (const b of boxes.slice(index + 1)) assert.ok(a && b && !overlaps(a, b), JSON.stringify({ height, a, b }));
     }
   }
   const ring = render(850, 650, false, 3);

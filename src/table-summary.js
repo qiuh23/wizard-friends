@@ -1,9 +1,4 @@
-import { predictionState } from './hand-model.js';
-import { shortSeatName } from './table-layout.js';
 import { winner, SUIT_NAMES } from './game.js';
-
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const signed = value => `${value >= 0 ? '+' : ''}${value}`;
 
 const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
 export function seatColor(index) { return avatarColors[index % avatarColors.length]; }
@@ -69,20 +64,4 @@ export function scoreHistoryRows(state) {
   const rows = state.history.map(h => ({ ...h, settled: true }));
   if (state.round && !rows.some(h => h.round === state.round)) rows.push({ round: state.round, settled: false, result: state.players.map(p => ({ id: p.id, bid: p.bid, won: p.won, total: p.score, bidSubmitted: p.bidSubmitted, delta: 0 })) });
   return rows;
-}
-export function scoreHistoryHTML(state, me, focusId) {
-  const columnClass = id => [id === me && 'ledger-self', id === focusId && 'ledger-focus'].filter(Boolean).join(' ');
-  const headings = state.players.map((p, i) => `<th scope="col" class="${columnClass(p.id)}" data-player-col="${escape(p.id)}" title="${escape(p.name)}">${escape(shortSeatName(p.name, i, p.id === me, false))}</th>`);
-  const rows = scoreHistoryRows(state).map(h => {
-    const cells = state.players.map(p => {
-      const r = h.result.find(row => row.id === p.id);
-      if (!r) return '<td>—</td>';
-      const target = predictionState(r);
-      const mark = target === 'matched' ? '✓' : target === 'over' ? '✕' : '';
-      const delta = h.settled ? signed(r.delta) : '…';
-      return `<td class="${columnClass(p.id)}" data-player-col="${escape(p.id)}" title="累计 ${r.total} 分" aria-label="实赢 ${r.won}，预测 ${r.bid ?? '未公开'}，得分 ${delta}，累计 ${r.total}"><div class="ledger-cell"><span class="prediction" data-target-state="${target}">${r.won}/${r.bid ?? '—'}<i aria-hidden="true">${mark}</i></span><b>${delta}</b></div></td>`;
-    });
-    return `<tr><th scope="row">R${h.round}</th>${cells.join('')}</tr>`;
-  });
-  return `<section class="score-ledger"><p class="ledger-hint">上行实赢/预测，下行本轮得分。</p><div class="history-scroll" role="region" tabindex="0" aria-label="逐轮明细，可横向滚动"><table><thead><tr><th scope="col">轮次</th>${headings.join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
 }

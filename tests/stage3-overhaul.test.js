@@ -1,21 +1,19 @@
+import { chatDOM } from './social-dom.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { MEDIA_QUERIES } from '../src/breakpoints.js';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { mountUI, homeModel } from './ui-dom.js';
-import { buildSync } from 'esbuild';
 import postcss from 'postcss';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { HomeScreen, JoinRoomModal, LobbyScreen, LobbyStart, RuleSetup, Scores, Settlement, render } from './ui-static.js';
 import { Group, Vector3 } from 'three';
 import { chooseLobbyRule, showLobbyPanel } from '../scripts/lobby-smoke-controls.mjs';
 import { loadRuntimeConfig, normalizeJoinCode, parseRoomCode } from '../src/backend-entry.js';
 import { act, createGame, addPlayer } from '../src/game.js';
 import { RoomSocial } from '../src/room-social.js';
-import { estimatedRoundsInfo, RULE_LABELS, ruleSetupHTML } from '../src/rule-ui.js';
+import { estimatedRoundsInfo, RULE_LABELS } from '../src/rule-ui.js';
 import { DEFAULT_OPTIONS } from '../src/rules-options.js';
-import { settlementHTML } from '../src/settlement.js';
 import { tableLayoutMode } from '../src/table-layout.js';
 import { CARD_COLLECT_MS, LEADING_CARD_SCALE, TableMotion } from '../src/table-motion.js';
 import { rankPlayers, scrollScorePanelToPlayer } from '../src/table-summary.js';
@@ -23,17 +21,6 @@ import { rankPlayers, scrollScorePanelToPlayer } from '../src/table-summary.js';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const main = read('src/main.js');
 const between = (start, end) => main.slice(main.indexOf(start), main.indexOf(end, main.indexOf(start)));
-const compiled = buildSync({
-  stdin: { contents: `export * from './src/ui/entry.tsx';
-    export * from './src/ui/scores.tsx';
-    export * from './src/ui/settlement.tsx';`, resolveDir: process.cwd() },
-  bundle: true, platform: 'node', format: 'cjs', packages: 'external', write: false, jsx: 'automatic',
-  define: { 'import.meta.url': JSON.stringify(new URL('../src/card-art.js', import.meta.url).href) },
-}).outputFiles[0].text;
-const components = { exports: {} };
-runInNewContext(compiled, { module: components, require: createRequire(import.meta.url), URL });
-const { HomeScreen, JoinRoomModal, LobbyScreen, LobbyStart, RuleSetup, Scores, Settlement } = components.exports;
-const render = (Component, model) => renderToStaticMarkup(createElement(Component, { model }));
 const players = scores => scores.map((score, i) => ({
   id: `p${i}`, name: `玩家 ${i}`, score, bid: 0, won: 0, online: true,
 }));
@@ -55,7 +42,7 @@ const declarations = (path, selector, media) => {
   return result;
 };
 
-test('shared competition ranking is stable and identical in all three score views', () => {
+test('shared competition ranking is stable and identical in both score views', () => {
   for (const [scores, expected, order] of [
     [[30, 10, 30], [1, 1, 3], ['p0', 'p2', 'p1']],
     [[10, 20, 30, 20], [1, 2, 2, 4], ['p2', 'p1', 'p3', 'p0']],
@@ -70,13 +57,10 @@ test('shared competition ranking is stable and identical in all three score view
     const model = roomModel(state);
     const scoreboard = render(Scores, model);
     const final = render(Settlement, model);
-    const legacy = settlementHTML(state, { me: model.me, isHost: true });
     assert.deepEqual([...scoreboard.matchAll(/data-player-row="([^"]+)"[^>]*><span class="rank" data-rank="\d+">(\d+)/g)]
       .map(match => match.slice(1)), order.map((id, index) => [id, String(expected[index])]));
-    for (const html of [final, legacy]) {
-      assert.deepEqual([...html.matchAll(/data-player="([^"]+)"[^>]*><td class="final-rank[^"]*">(\d+)<\/td>/g)]
+    assert.deepEqual([...final.matchAll(/data-player="([^"]+)"[^>]*><td class="final-rank[^"]*">(\d+)<\/td>/g)]
         .map(match => [match[1], Number(match[2])]), order.map((id, index) => [id, expected[index]]));
-    }
     assert.equal((scoreboard.match(/data-rank="1">1<\/span>/g) || []).length, expected.filter(rank => rank === 1).length);
   }
   assert.deepEqual(rankPlayers([]), []);
@@ -115,7 +99,7 @@ test('round estimates agree with the engine and describe short, underfilled and 
   }
 });
 
-test('both rule views render concise hints and explain every read-only state', () => {
+test('rule controls render concise hints and explain every read-only state', () => {
   for (const [isHost, connection, lifecycle, reason] of [
     [false, {}, {}, '仅房主可调整玩法'],
     [true, { networkReady: false }, {}, '连接恢复中，暂不可修改'],
@@ -127,7 +111,8 @@ test('both rule views render concise hints and explain every read-only state', (
     [true, { networkReady: true }, {}, ''],
   ]) {
     const state = gameView([0, 0, 0], { lifecycle });
-    for (const html of [render(RuleSetup, roomModel(state, { isHost, ...connection })), ruleSetupHTML(state, isHost, connection)]) {
+    {
+      const html = render(RuleSetup, roomModel(state, { isHost, ...connection }));
       if (reason) {
         assert(html.includes(`<p class="rules-lock-note" role="note">${reason}</p>`));
         assert.match(html, /rule-chip is-selected is-readonly/);
@@ -172,7 +157,8 @@ test('salon panels expose seat fill, synchronized rule chips and the wide two-co
   assert.doesNotMatch(render(LobbyStart, roomModel(gameView([0, 0, 0]))), /data-quick-fill-bot/);
 
   const invalid = gameView([0, 0, 0, 0, 0], { options: { ...DEFAULT_OPTIONS, deckMode: 'mono', predictionMode: 'hidden' } });
-  for (const html of [render(RuleSetup, roomModel(invalid)), ruleSetupHTML(invalid, true)]) {
+  {
+    const html = render(RuleSetup, roomModel(invalid));
     assert.match(html, /class="salon-round-estimate" data-invalid="true" role="status">当前 5 人 · 单色限 3–4 人/);
     assert.match(html, /class="rule-chip is-selected is-unavailable"><input type="radio"(?=[^>]*name="deckMode")(?=[^>]*value="mono")(?=[^>]*disabled)/);
     assert.match(html, /class="rule-chip-reason">限 3–4 人<\/small>/);
@@ -194,8 +180,8 @@ test('lobby seats add one bot and one-click fill sends one request with the sele
   const calls = [];
   const ui = mountUI();
   const ctx = {
-    state, isHost: true, practice: false, networkReady: true, lobbyPanel: 'players',
-    preferredBotDifficulty: 'simple', matchMedia: () => ({ matches: true }),
+    state, isHost: true, spectating:false, practice: false, networkReady: true, lobbyPanel: 'players',
+    MEDIA_QUERIES, preferredBotDifficulty: 'simple', matchMedia: () => ({ matches: true }),
     $: ui.find,
     roomControl(type, data) { calls.push([type, data.difficulty, data.fill]); return true; },
     render: () => ui.renderUI({ ...homeModel, ...ctx, me:'p0', actions:{addBot: ctx.addBotToLobby} }),
@@ -243,7 +229,7 @@ test('home returns are explicit and only the overseas join dialog offers an inli
   assert.match(render(JoinRoomModal, { ...model, nickname: '星河', joinNeedsNickname: true }), /id="join-nickname"/);
   assert.doesNotMatch(render(JoinRoomModal, { ...model, domestic: true, joinNeedsNickname: true }), /id="join-nickname"/);
   const home = render(HomeScreen, { ...model, returnRooms: [{ room: 'C-ABCD2345', role: 'spectator' }], practiceSaved: true });
-  assert.match(home, /继续上次牌局.*id="resume-room" data-return-room="0".*C-ABCD2345.*观战.*继续 →.*id="resume-practice".*恢复 →/);
+  assert.match(home, /继续上次牌局.*id="resume-room" data-return-room="0".*C-ABCD2345.*观战.*继续.*id="resume-practice".*恢复/);
 });
 
 test('join stays locked between ready and the first state, then enters with the inline nickname', () => {
@@ -267,6 +253,7 @@ test('join stays locked between ready and the first state, then enters with the 
   assert.equal(requests.length, 1);
   const [request] = requests;
   request.onStatus('connected');
+  assert.equal(ctx.networkReady, false);
   assert.equal(ctx.joinOpen, true);
   assert.equal(ctx.busy, true);
   ctx.submitJoin(' C-ABCD2345 ', '其他');
@@ -276,6 +263,7 @@ test('join stays locked between ready and the first state, then enters with the 
   assert.equal(ctx.automaticName, false);
   const state = gameView([0, 0, 0]);
   request.onData({ type: 'state', me: 'p1', state });
+  assert.equal(ctx.networkReady, true);
   assert.equal(ctx.state, state);
   assert.equal(ctx.joinOpen, false);
   assert.equal(ctx.joinNeedsNickname, false);
@@ -296,7 +284,7 @@ test('avatar click opens the ranking and switching to history scrolls to the sel
   runInNewContext(between('function toggleTableMenu()', 'function saveName('), ctx);
   const model = {
     ...homeModel, ...roomModel(state, { scoresOpen:false }),
-    practice:true, actions:{showPlayerDetails:ctx.showPlayerDetails},
+    practice:true, actions:{showPlayerDetails:ctx.showPlayerDetails, selectScoreTab: tab => { model.scoreTab = tab; }},
   };
   ui.renderUI(model);
   const avatar = ui.find('.seat-details');
@@ -348,10 +336,11 @@ test('authority updates preserve scroll and focus for the active score tab', () 
   const { renderUI, find, document, dispatch } = mountUI();
   const state = gameView([0, 0, 0], {phase:'play', trick:[], legal:[]});
   const model = {...homeModel, ...roomModel(state), practice:true, spectating:true};
+  model.actions = {selectScoreTab: tab => { model.scoreTab = tab; }};
   renderUI(model);
   const panel = find('#table-score-panel'), rankingTab = find('#tab-ranking'), historyTab = find('#tab-history');
   for (const [tab, controlSelectors] of [
-    [rankingTab, ['.close-scores', '#tab-ranking', '.journal-details', '#table-scores']],
+    [rankingTab, ['.close-scores', '#tab-ranking', '#tab-log', '#table-scores']],
     [historyTab, ['.close-scores', '#tab-history', '.history-scroll', '#table-scores']],
   ]) {
     dispatch('click', tab);
@@ -360,7 +349,7 @@ test('authority updates preserve scroll and focus for the active score tab', () 
     assert.equal(Boolean(ledger), tab === historyTab);
     for (const selector of controlSelectors) {
       const control = find(selector);
-      const focus = selector === '.journal-details' ? control.find('summary') : control;
+      const focus = control;
       focus.focus();
       panel.scrollTop = 175;
       if (ledger) Object.assign(ledger, {scrollLeft:320, scrollTop:85});
@@ -397,7 +386,7 @@ test('finished results toggle between a scrollable strip card and an accessible 
   assert.equal((expanded.match(/final-row-first/g) || []).length, 2);
   const finished = 'body[data-game-theme="wizard"][data-screen="game"][data-phase="finished"]';
   const strip = declarations('src/styles/hand-actions.css',
-    `${finished}[data-table-layout="strip"] .action-panel.settlement-panel:not([data-board-peek="true"])`);
+    `${finished}[data-table-layout="strip"] .action-panel.settlement-panel:not([data-board-peek="true"])`, '(orientation: landscape) and (max-height: 600px)');
   assert.equal(strip['max-height'], 'calc(100dvh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom))');
   const results = declarations('src/styles/hand-actions.css', `${finished} .settlement-panel .final-results`);
   assert.deepEqual([results['max-height'], results['min-height'], results.overflow], ['none', '0', 'auto']);
@@ -475,48 +464,10 @@ test('finished peek restores already collected cards and labels in both renderer
   assert.equal(tableMotion.snapshot(now).poses.get('winner').opacity, 0);
 });
 
-function chatDOM(t) {
-  const nodes = new Map();
-  const makeNode = () => ({
-    children: [], dataset: {}, attributes: {}, hidden: false,
-    style: { setProperty() {} }, classList: { add() {} },
-    setAttribute(name, value) { this.attributes[name] = value; },
-    removeAttribute(name) { delete this.attributes[name]; },
-    append(...children) { this.children.push(...children); for (const node of children) node.parentElement = this; },
-    prepend(node) { node.isConnected = true; node.parentElement = this; this.children.unshift(node); },
-    replaceChildren() { this.children = []; },
-    querySelector(selector) {
-      if (this.className === 'chat-dock') return this.children.find(node => '#' + node.id === selector);
-      if (!nodes.has(selector)) nodes.set(selector, makeNode());
-      return nodes.get(selector);
-    },
-    focus() {},
-  });
-  const body = makeNode();
-  body.dataset.screen = 'game';
-  const listeners = {};
-  const mockGlobals = {
-    document: { body, createElement: makeNode, addEventListener() {}, querySelectorAll: () => [] },
-    window: { visualViewport: { offsetTop: 0, height: 210, addEventListener() {} }, addEventListener() {} },
-    innerHeight: 844, matchMedia: () => ({ matches: true }), requestAnimationFrame: fn => fn(),
-  };
-  for (const [key, value] of Object.entries(mockGlobals)) {
-    listeners[key] = Object.getOwnPropertyDescriptor(globalThis, key);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
-  t.after(() => {
-    for (const [key, old] of Object.entries(listeners)) {
-      if (old) Object.defineProperty(globalThis, key, old);
-      else delete globalThis[key];
-    }
-  });
-  return { body, makeNode };
-}
-
 test('narrow game chat uses viewport bounds at every orientation, with a separate strip clearance', () => {
-  const narrow = declarations('src/styles/overlays.css', 'body[data-screen="game"] #room-chat', '(max-width:850px)');
+  const narrow = declarations('src/styles/overlays.css', 'body[data-screen="game"] #room-chat', '(max-width: 1024px)');
   const strip = declarations('src/styles/overlays.css', 'body[data-screen="game"][data-table-layout="strip"] #room-chat');
-  for (const [width, height, mode] of [[800, 600, 'ring'], [390, 844, 'ring'], [844, 390, 'strip']]) {
+  for (const [width, height, mode] of [[800, 600, 'strip'], [390, 844, 'ring'], [844, 390, 'strip']]) {
     assert.equal(tableLayoutMode(width, height), mode);
     const style = mode === 'strip' ? { ...narrow, ...strip } : narrow;
     assert.deepEqual([style.position, style.left, style.right, style.bottom],
@@ -608,7 +559,7 @@ test('global chat alerts on each actionable phase and closes before returning fo
     assert.equal(social.chat.dataset.turnUrgent, 'false');
   }
   const hand = 'body[data-screen="game"][data-chat-open="true"] .hand-section';
-  assert.equal(declarations('src/styles/hand-actions.css', hand, '(max-width:850px)').visibility, 'visible');
+  assert.equal(declarations('src/styles/hand-actions.css', hand, '(max-width: 1024px)').visibility, 'visible');
   postcss.parse(read('src/styles/hand-actions.css')).walkRules(/data-chat-open/, rule => {
     rule.walkDecls('--hand-height', () => assert.fail('Opening chat must preserve the hand reserve'));
     if (rule.selector.includes('.hand-section')) {
@@ -629,7 +580,7 @@ test('global chat alerts on each actionable phase and closes before returning fo
   const domestic = new RoomSocial(() => assert.fail('domestic chat sent a message'));
   domestic.update(state, 'p0', controls);
   assert.equal(domestic.disabled, true);
-  assert.equal(domestic.root.hidden, true);
+  assert.equal(domestic.root, undefined);
   assert.equal(domestic.turnAlert, undefined);
   assert.equal(domestic.chatButton, undefined);
 });

@@ -1,3 +1,5 @@
+import { Deadline } from './timers';
+import type { TableViewModel } from './view-model';
 import { closeModal, ModalFrame } from './modal';
 import { parseLastTrick } from '../last-trick.js';
 import { Icon, IconButton, RoomCodeChip } from './primitives';
@@ -38,13 +40,13 @@ export function QuickSettings({model}: {model: UIModel}) {
       settings?.querySelector('summary')?.focus();
     }} className="visual-icon-button settings-close" aria-label="关闭设置" title="关闭设置"><Icon name="close"/></button>
       <SettingsContents model={model}/>{model.state && <RulesButton showLabel actions={model.actions}/>}
-      <span className="control-host" data-rename-host=""/>
+      {!model.domestic && !model.spectating && <span className="control-host" data-rename-host=""/>}
     </div>
   </details>;
 }
 export function GameToolbar({model}: {model: RoomModel}) {
   return <nav className="game-toolbar" aria-label="对局工具">
-    {parseLastTrick(model.state, model.me) && <IconButton id="last-trick-toggle" onClick={model.actions?.toggleLastTrick}
+    {model.state.phase !== 'finished' && parseLastTrick(model.state, model.me) && <IconButton id="last-trick-toggle" onClick={model.actions?.toggleLastTrick}
       name="history" label="回看上一墩" aria-expanded={model.lastTrickOpen} aria-controls="last-trick-panel" />}
     <IconButton id="table-scores" onClick={model.actions?.toggleScores} name="scores" label="记分簿" aria-controls="table-score-panel" aria-expanded={model.scoresOpen}/>
     {!model.domestic && <span className="control-host" data-chat-host=""/>}
@@ -61,20 +63,26 @@ export function GameMenu({model}: {model: RoomModel}) {
     </header>
     <div className="menu-preferences">
       <SettingsContents model={model}/>
-      {!model.spectating && <button id="hand-sort" onClick={model.actions?.toggleHandSort}>手牌排序 · {model.handSort === 'suit' ? '花色' : '点数'}</button>}
-      {!model.domestic && <span className="control-host" data-rename-host=""/>}
+      {!model.spectating && model.state.phase !== 'finished' && <button id="hand-sort" onClick={model.actions?.toggleHandSort}>手牌排序 · {model.handSort === 'suit' ? '花色' : '点数'}</button>}
+      {!model.domestic && !model.spectating && <span className="control-host" data-rename-host=""/>}
       <RulesButton showLabel actions={model.actions}/>
     </div>
     <RoomOperations model={model}/>
   </section>;
 }
-export function Lifecycle({model}: {model: RoomModel}) {
+export function Lifecycle({model, vm}: {model: RoomModel; vm: TableViewModel}) {
+  const { freezeReason, canHostResume } = vm.interactionState;
+  const connection = freezeReason === 'disconnected' ? '网络已断开' : freezeReason === 'reconnecting' ? '正在恢复连接，同步牌局与计时…' : '';
   const life = model.state.lifecycle || {}, vote = life.continuationVote;
   const deadline = life.retentionDeadline ? new Date(life.retentionDeadline).toLocaleString('zh-CN', {hour12:false}) : null;
   return <>
-    {(life.paused || life.hostOffline || life.closeAfterRound) && <div className="lifecycle-banner" role="status">
-      {life.paused ? `已暂停 · ${life.pauseReason || '房主主动暂停'}` : life.hostOffline ? '房主离线 · 牌局进度已保留' : ''}{life.closeAfterRound && ' · 仅完成当前轮，结果确认后关闭'}
-      <small>{deadline ? `${life.paused && !life.hostOffline ? '本次暂停再次离线仍沿用截止' : '保留截止'} ${deadline}` : model.practice ? '离开后原浏览器保留 10 分钟' : '房主在线时不因闲置过期'}{deadline && life.hostOffline && !vote && !life.closeAfterRound && <> · <span id="retention-countdown" role="timer"/>；到期符合条件时发起 60 秒续赛投票，否则关闭</>}</small>
+    {(connection || life.paused || life.hostOffline || life.closeAfterRound) && <div className="lifecycle-banner" role="status">
+      {connection && <span>{connection}</span>}
+      {canHostResume && <button type="button" id="banner-resume" className="primary" onClick={model.actions?.togglePause}>继续对局</button>}
+      {life.paused && <span>已暂停 · {life.pauseReason || (life.hostOffline ? '房主离线' : '房主主动暂停')}</span>}
+      {life.hostOffline && !life.paused && <span>房主离线 · 牌局进度已保留</span>}
+      {life.closeAfterRound && <span>仅完成当前轮，结果确认后关闭</span>}
+      {(deadline || life.paused) && <small>{deadline ? `${life.paused && !life.hostOffline ? '本次暂停再次离线仍沿用截止' : '保留截止'} ${deadline}` : model.practice ? '离开后原浏览器保留 10 分钟' : '房主在线时不因闲置过期'}{deadline && life.hostOffline && !vote && !life.closeAfterRound && <> · <Deadline id="retention-countdown" deadline={life.retentionDeadline}/>；到期符合条件时发起 60 秒续赛投票，否则关闭</>}</small>}
     </div>}
   </>;
 }
@@ -91,7 +99,7 @@ export function ContinuationModal({model}: {model: RoomModel}) {
     <button type="button" className="close" id="close-continuation" onClick={closeModal} aria-label="暂收续赛投票">×</button>
     <h2 id="continuation-title">到期续赛投票</h2>
     <p>房间保留时间已到。全体在线真人同意后，仅完成当前轮。任一拒绝或 60 秒未全员确认即关闭。</p>
-    <p>{vote.accepted.length} / {vote.voters.length} 已同意 · <span id="continuation-countdown" role="timer"/></p>
+    <p>{vote.accepted.length} / {vote.voters.length} 已同意 · <Deadline id="continuation-countdown" deadline={vote.deadline}/></p>
     {vote.voters.includes(model.me) ? <><button type="button" id="continue-no" onClick={() => model.actions?.voteContinuation(false)} disabled={vote.accepted.includes(model.me)}>拒绝并关闭</button><button type="button" id="continue-yes" onClick={() => model.actions?.voteContinuation(true)} className="primary" disabled={vote.accepted.includes(model.me)}>{vote.accepted.includes(model.me) ? '已同意，等待其他人' : '同意完成本轮'}</button></> : <p>等待投票结果</p>}
     <button type="button" id="continue-minimize" onClick={closeModal} data-modal-initial="">暂收看盘面</button>
   </ModalFrame>;

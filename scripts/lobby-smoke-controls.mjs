@@ -14,6 +14,10 @@ export async function showLobbyPanel(page, panel) {
 export async function chooseLobbyRule(page, key, value) {
   const radio = `input[name="${key}"][value="${value}"]`;
   if (await page.locator(`#rules-form ${radio}`).isChecked()) return;
+  if (key !== 'short') {
+    const closed = page.locator('#rules-form .advanced-variants:not([open]) > summary');
+    if (await closed.isVisible()) await closed.click();
+  }
   await page.locator('#rules-form label').filter({ has: page.locator(radio) }).click();
   await page.locator(`#rules-form ${radio}:checked`).waitFor({ state: 'attached' });
 }

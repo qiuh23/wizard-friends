@@ -4,7 +4,8 @@ description: 深绿毡面、黑檀铭牌与烛光黄铜构成牌桌，卡面、�
 colors:
   text: '#f5efe2'
   muted: '#a8b2aa'
-  paper: 'rgba(14, 20, 18, .90)'
+  paper: '#0e1412'
+  surface: 'rgba(14, 20, 18, .90)'
   control: 'rgba(23, 34, 30, .88)'
   controlHover: '#22332d'
   controlActive: '#2b4038'
@@ -33,8 +34,12 @@ typography:
   body:
     fontFamily: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
       "Noto Sans SC", system-ui, sans-serif
+    fontSize: 14px
+    lineHeight: 1.5
   title:
     fontFamily: '"Noto Serif SC", "Songti SC", serif'
+    fontSize: 24px
+    fontWeight: 700
   card:
     fontFamily: Georgia, "Noto Serif SC", serif
   weights: [400, 500, 600, 700, 800]
@@ -42,9 +47,12 @@ rounded:
   control: 12px
   panel: 14px
   pill: 999px
+  circle: 50%
 focus:
   outline: 3px solid var(--ui-focus)
   outlineOffset: 3px
+  width: 3px
+  offset: 3px
 spacing:
   sm: 8px
   md: 16px
@@ -54,6 +62,7 @@ components:
     backgroundColor: '#e6c486'
     textColor: '#221b10'
     rounded: 12px
+    padding: 10px 18px
 ---
 
 # 巫师牌 · 暗夜书房 · 铜金秘仪
@@ -66,6 +75,7 @@ components:
 | --- | --- | --- |
 | 正文 | `--ui-text` | `#f5efe2` |
 | 次级文字 | `--ui-text-muted` | `#a8b2aa` |
+| 不透明底色 | `--ui-paper` | `#0e1412` |
 | 面板 | `--ui-surface` | `rgba(14, 20, 18, .90)` |
 | 普通控件 | `--ui-control` | `rgba(23, 34, 30, .88)` |
 | 悬停控件 | `--ui-control-hover` | `#22332d` |
@@ -102,15 +112,19 @@ components:
 ## Layout
 首页由背景牌桌、顶部品牌与工具、昵称和三列入口、恢复入口及折叠房间目录组成；加入房间使用独立弹窗。房间及对局保持场景、状态、手牌和操作的分层。
 
-首页、候场和观战外壳使用 ≤640px、641–1024px、>1024px 三档。短横屏为横向且高度 ≤600px。≤359px 时微调归航、轮次和工具栏的避让。对局的牌桌、手牌与座位继续使用各自的布局条件。
+以 `src/breakpoints.js` 为准。宽度 ≤359px 时压缩徽章间距，≤640px 使用手机布局，641–1024px 使用平板布局，≥1025px 的候场区左侧排座位、右侧排规则。开局检查和主操作在两栏下方。横屏高度 ≤600px 且宽度 ≥480px 时优先用条带布局。其余宽度 ≤640px、高度 ≤700px 的牌桌使用竖屏网格，其他牌桌采用环形座位。
 
 ## Stage & Camera
 
 首页在 ≤640px 的竖屏启用围桌道具构图，CSS 场景范围与 `table-scene.js` 的相机分支使用同一阈值。首页保留原斜俯视相机和三张示例牌。候场和对局沿用已有相机、毡面和手牌扇形几何。
 
-局内房间码位于工具栏左侧，手机竖屏移到工具栏下方。牌桌布局测量该组控件与轮次条、主牌徽章，给席位和出牌区域预留空间。
+局内房间码收在菜单。顶部中间排列轮次、主牌、领出花色和计时胶囊，左右保留归航键与工具栏的位置。布局根据顶栏、手牌和操作区的实际边界安排席位与出牌。
 
 ## In-Game Feedback
+
+计时胶囊用等宽数字显示服务器校时后的剩余秒数。最后十秒转为赤陶色，断线保护改用琥珀色并对应到离线席位，暂停和本地重连使用低饱和铜色。房间状态横幅与临时提示分开。
+
+选主和叫墩都先预选、再用金色按钮确认。大轮次的快捷数字只更新草稿。等待时操作区收起，手牌露出 36px。记分簿的总分榜、逐轮明细和对局记录保留页签与滚动位置。终局独立展示获胜者与五列榜单，收起榜单后可回看最后一墩。
 
 黑檀铭牌容纳昵称和赢／估两项数值。头像使用固定座号，四角分别标记庄家、先手、预测状态和座号。公开预测达标采用翡翠边，爆墩采用赤陶边。顶栏在主牌旁显示本墩公开的领出花色。出牌归属签保留玩家色点，领先与赢墩用独立金边标记。
 
@@ -127,7 +141,9 @@ components:
 
 卡片厚度、主牌光晕、烛光、胜出牌与选中牌效果分别记录在 `--effect-*` 和 `--glow-candle`，不与普通面板阴影混为一类。完整值见 Tokens 表和 JSON 镜像。
 
-## Shapes
+## Shapes & Icons
+圆形座号和归属点使用 `--radius-circle`。花色图标配文字，按钮使用线性图标，图形之外保留 44px 触控范围。
+
 `--radius-sm` 为 8px，`--radius-md` 为 12px，`--radius-lg` 为 14px，`--radius-pill` 为 999px。首页入口使用 md；`--ui-radius` 引用 lg，供通用弹窗、菜单和确认出牌按钮使用。卡片、扇形手牌、桌沿和场景道具保留专用几何。
 
 ## Tokens
@@ -143,6 +159,7 @@ components:
 | `--felt-1` | `#254d49` |
 | `--felt-2` | `#183933` |
 | `--night` | `#111c25` |
+| `--ui-paper` | `#0e1412` |
 | `--ui-surface` | `rgba(14, 20, 18, .90)` |
 | `--ui-control` | `rgba(23, 34, 30, .88)` |
 | `--ui-control-hover` | `#22332d` |
@@ -160,6 +177,7 @@ components:
 | `--radius-sm` | `8px` |
 | `--radius-md` | `12px` |
 | `--radius-lg` | `14px` |
+| `--radius-circle` | `50%` |
 | `--radius-pill` | `999px` |
 | `--shadow-1` | `0 2px 8px rgba(0, 0, 0, .18)` |
 | `--shadow-2` | `0 8px 24px rgba(0, 0, 0, .28)` |
@@ -235,11 +253,6 @@ components:
 | `--effect-bid-medallion-pressed` | `0 1px 0 var(--gold-edge), inset 0 1px 2px rgba(0, 0, 0, .30)` |
 | `--effect-confirm-play` | `0 3px 0 var(--gold-edge), 0 8px 18px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .55)` |
 | `--effect-confirm-play-pressed` | `0 1px 0 var(--gold-edge), 0 3px 8px rgba(0, 0, 0, .32)` |
-| `--effect-home-primary-foil` | `0 3px 0 var(--gold-edge), 0 8px 20px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .52)` |
-| `--effect-home-primary-foil-hover` | `0 3px 0 var(--gold-edge), 0 10px 26px rgba(0, 0, 0, .44), 0 0 18px color-mix(in srgb, var(--gold) 28%, transparent), inset 0 1px 0 rgba(255, 250, 232, .68)` |
-| `--effect-rule-chip-selected` | `inset 0 0 0 1px color-mix(in srgb, var(--gold) 52%, transparent), 0 2px 10px rgba(0, 0, 0, .28)` |
-| `--effect-salon-card` | `0 12px 32px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 240, 203, .10)` |
-| `--effect-chat-turn-banner` | `0 4px 14px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 250, 232, .35)` |
 | `--effect-hand-card-legal` | `0 -2px 10px color-mix(in srgb, var(--gold) 38%, transparent), 0 0 0 1px var(--gold), 0 4px 12px rgba(0, 0, 0, .32)` |
 | `--effect-home-title` | `0 4px 24px #0006` |
 | `--ui-positive-surface` | `color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface))` |
@@ -303,12 +316,81 @@ components:
 | `--effect-table-ui-desktop-fan-card-selected-57` | `0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)` |
 | `--effect-table-ui-hover-preview-card-58` | `0 0 0 1px var(--table-parchment),0 8px 30px #0008` |
 | `--effect-trump-display-trump-reveal-trump-card-face-trump-reveal-back-59` | `0 6px 20px #00130d66` |
+| `--art-night-fall` | `#121014` |
+| `--art-return-surface` | `rgba(12, 20, 17, .88)` |
+| `--art-family-sage` | `#9acbaf` |
+| `--art-family-jade` | `#4e8a7c` |
+| `--art-brand-halo` | `#e1a74888` |
+| `--art-brand-etch` | `#b6a37a80` |
+| `--art-lobby-wall` | `#101715` |
+| `--art-lobby-wood` | `#493a29` |
+| `--art-lobby-inlay` | `#b7a27655` |
+| `--art-lobby-seat` | `#23392e` |
+| `--art-lobby-seat-ink` | `#dfd4b7` |
+| `--art-lobby-bot-ink` | `#d0be8d` |
+| `--art-lobby-bot` | `#26352b` |
+| `--art-lobby-etch` | `#94866b` |
+| `--art-lobby-desk` | `#141c1b` |
+| `--art-study-wall` | `#101516` |
+| `--art-card-hover-back` | `#262922` |
+| `--art-card-hover-paper` | `#eee3c4` |
+| `--art-hand-preview-edge` | `#fff1c466` |
+| `--art-chip-blue` | `#78c5fa` |
+| `--art-chip-red` | `#f68d85` |
+| `--art-chip-green` | `#82d7a0` |
+| `--art-chip-yellow` | `#f2d071` |
+| `--art-card-trim` | `#d7d0b5` |
+| `--art-own-plate` | `rgba(10, 17, 15, .58)` |
+| `--art-seat-plate` | `rgba(10, 17, 15, .56)` |
+| `--art-seat-line` | `rgba(216, 186, 128, .22)` |
+| `--art-rank-silver` | `#c6d3d1` |
+| `--art-rank-bronze` | `#d29670` |
+| `--art-table-depth` | `#071d18` |
+| `--art-table-rail` | `#73958955` |
+| `--art-table-etch` | `#9cba8740` |
+| `--art-table-etch-ink` | `#638083` |
+| `--art-card-base` | `#ede7d7` |
+| `--art-card-edge` | `#dcd4bc` |
+| `--art-card-ink` | `#3b6c86` |
+| `--art-card-rule` | `#a18b565e` |
+| `--art-card-foil` | `#e1c58c` |
+| `--art-card-keyline` | `#957a453a` |
+| `--art-card-lit` | `#fff8df` |
+| `--art-table-gilt` | `#e0c992` |
+| `--art-candle-flame` | `#ffdda1` |
+| `--art-book-binding` | `#7f573e` |
+| `--art-book-spine` | `#402127` |
+| `--art-book-lettering` | `#c4a66e` |
+| `--art-orb-rim` | `#b49c62` |
+| `--art-coin-rim` | `#d3b96a` |
+| `--art-coin-face` | `#987437` |
+| `--art-table-ink` | `#0b1518` |
+| `--art-seal-rim` | `#c7b27c` |
+| `--art-seal-ink` | `#e3cc92` |
+| `--art-seal-shade` | `#00150e` |
+| `--art-table-shadow` | `#0b1518f5` |
+| `--art-seat-matched` | `rgba(124, 203, 160, .52)` |
+| `--art-seat-over` | `rgba(224, 130, 114, .56)` |
+| `--effect-return-edge` | `var(--shadow-1), inset 0 1px 0 rgba(255, 240, 203, .12)` |
+| `--effect-turn-ring` | `inset 0 0 0 1px var(--gold)` |
+| `--effect-turn-arrival` | `inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent)` |
+| `--effect-active-seat` | `0 0 7px rgba(230, 196, 134, .4)` |
+| `--effect-reconnect-seat` | `0 0 0 2px color-mix(in srgb, var(--suit-yellow) 25%, transparent)` |
+| `--effect-choice-inset` | `inset 0 0 0 1px var(--gold), inset 0 1px 8px color-mix(in srgb, var(--gold) 16%, transparent)` |
+| `--effect-podium` | `var(--shadow-3), inset 0 0 0 3px var(--ui-paper), inset 0 0 0 4px var(--ui-border)` |
 | `--ui-text-shadow-color` | `#000` |
+| `--effect-home-primary-foil` | `0 3px 0 var(--gold-edge), 0 8px 20px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .52)` |
+| `--effect-home-primary-foil-hover` | `0 3px 0 var(--gold-edge), 0 10px 26px rgba(0, 0, 0, .44), 0 0 18px color-mix(in srgb, var(--gold) 28%, transparent), inset 0 1px 0 rgba(255, 250, 232, .68)` |
+| `--effect-rule-chip-selected` | `inset 0 0 0 1px color-mix(in srgb, var(--gold) 52%, transparent), 0 2px 10px rgba(0, 0, 0, .28)` |
+| `--effect-salon-card` | `0 12px 32px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 240, 203, .10)` |
+| `--effect-chat-turn-banner` | `0 4px 14px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 250, 232, .35)` |
 
 ### 减弱动态效果
 当 `(prefers-reduced-motion: reduce)` 生效时，`--duration-1`、`--duration-2`、`--duration-3` 均为 `0ms`，JSON 的 `extensions.reducedMotion` 单独记录这些覆盖值。
 
-## Components
+## Components & Craft
+黑曜石面板用细铜框区分层级。主按钮采用 10px 18px 内边距与金色实边，紧凑选择控件保留触控下限。
+
 - 首页主入口使用金色背景与深色文字，其余入口使用控件表面和正文色；悬停、禁用与焦点状态仍由对应语义色表达。
 - 菜单和弹窗使用面板边框、lg 圆角及二级阴影；滚动内容位于手牌与行动区域上方的可用空间。
 - 普通交互控件的触控尺寸基准为 `--ui-touch-size`（44px）；卡牌保留自己的交互几何。

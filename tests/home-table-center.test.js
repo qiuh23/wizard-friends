@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
+import { BREAKPOINTS, MEDIA_QUERIES } from '../src/breakpoints.js';
 import { frameTableCamera } from '../src/rendering/table-framing.mjs';
 
 const source = readFileSync(new URL('../src/table-scene.js', import.meta.url), 'utf8');
 const resizeSource = source.slice(source.indexOf('  resize() {'), source.indexOf('    this.updateAssetLighting();', source.indexOf('  resize() {')));
 let viewport = [1440,900];
 const resize = runInNewContext(`({${resizeSource}}}).resize`, {
-  updateDrawingBuffer() {}, frameTableCamera, globalThis: { devicePixelRatio: 1 }, performance: { now: () => 0 },
-  matchMedia(query) { assert.equal(query,'(max-width:640px) and (orientation:portrait)'); return {matches:viewport[0]<=640&&viewport[1]>viewport[0]}; },
+  BREAKPOINTS, MEDIA_QUERIES, updateDrawingBuffer() {}, frameTableCamera, globalThis: { devicePixelRatio: 1 }, performance: { now: () => 0 },
+  matchMedia(query) { assert.equal(query,MEDIA_QUERIES.mobile + ' and (orientation:portrait)'); return {matches:viewport[0]<=640&&viewport[1]>viewport[0]}; },
 });
 function sceneFor(width,height,{lobby=false,game=false,compact=false}={}) {
   return {mode:game?'game':lobby?'lobby':'hero',foresight:false,camera:new THREE.PerspectiveCamera(43,1,.1,80),

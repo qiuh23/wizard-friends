@@ -111,7 +111,7 @@ test('fine and coarse pointers switch to a strip before card corners get too nar
   assert.equal(shouldUseDesktopFan({...desktop,count:1,width:390,desktop:false}),false);
 });
 
-test('a one-card hand fan scales smoothly from 900×540 to 900×541', async t => {
+test('a one-card hand fan scales smoothly from 1100×600 to 1100×601', async t => {
   const { HandMotion } = await import('../src/hand-motion.js');
   const before = new Map();
   const styles = () => ({
@@ -123,9 +123,9 @@ test('a one-card hand fan scales smoothly from 900×540 to 900×541', async t =>
   const hand = { clientWidth: 500, style: styles(), classList };
   const motion = Object.assign(new HandMotion(() => {}), { hand, nodes: [card], updateScroll() {} });
   const globals = {
-    window: { innerWidth: 900, innerHeight: 540 },
+    window: { innerWidth: 1100, innerHeight: 600 },
     document: { body: { dataset: { tableLayout: 'strip' } } },
-    matchMedia: query => ({ matches: !query.includes('min-height') || window.innerHeight >= 541 }),
+    matchMedia: () => ({ matches: true }),
   };
   for (const [key, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -136,7 +136,7 @@ test('a one-card hand fan scales smoothly from 900×540 to 900×541', async t =>
   assert.equal(motion.fan, true);
   const props = ['--fan-card-width', '--fan-x', '--fan-y'];
   const initial = props.map(prop => parseFloat(before.get(prop)));
-  window.innerHeight = 541;
+  window.innerHeight = 601;
   document.body.dataset.tableLayout = 'ring';
   motion.layout();
   assert.equal(motion.fan, true);
@@ -150,7 +150,7 @@ test('HandMotion remeasures the mounted hand, lifts only playable faces and main
   const { HandMotion } = await import('../src/hand-motion.js');
   let resize;
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  globalThis.window = { innerWidth: 900, innerHeight: 720 };
+  globalThis.window = { innerWidth: 1100, innerHeight: 720 };
   globalThis.document = { body:{ dataset:{tableLayout:'ring'} } };
   globalThis.matchMedia = query => ({ matches: !query.includes('reduce') });
   globalThis.ResizeObserver = class {

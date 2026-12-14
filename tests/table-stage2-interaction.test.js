@@ -6,6 +6,7 @@ import { mountUI, homeModel } from './ui-dom.js';
 import { DEFAULT_OPTIONS } from '../src/rules-options.js';
 import postcss from 'postcss';
 import { autoSelectedCard, playBlockedReason } from '../src/hand-model.js';
+import { deriveTableViewModel } from '../src/ui/view-model.ts';
 import { FloatingLayers, containsEvent } from '../src/floating-layers.js';
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -19,7 +20,7 @@ function handFixture() {
   const captures = [], prefs = new Map(), sent = [];
   const ctx = {
     localStore:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)}, document:{body:{dataset:{}}},
-    playBlockedReason, autoSelectedCard, me:'me', spectating:false, practice:false,
+    deriveTableViewModel, uiModel:()=>ctx, playBlockedReason, autoSelectedCard, me:'me', spectating:false, practice:false,
     networkReady:true, handExpanded:false, handPeekOpen:false, gridScroll:0, handScroll:0,
     pendingPlay:null,pendingBid:null,pendingTrump:null, selectedCard:null,selectionAuto:false,selectionContext:'',pendingContext:()=>'turn',
     state:{phase:'play',players:[{id:'me',online:true,name:'星河',hand:[
@@ -128,9 +129,9 @@ test('peeking consumes the first tap and an unavailable connection blocks a stal
 
 test('bid zero and trump have independent request locks and ignore unrelated error replies', () => {
   for (const type of ['bid','trump']) {
-    const state = {phase:type,canBid:true,bids:[0],turn:0,players:[{id:'me'}]};
+    const state = {phase:type,canBid:true,bids:[0],turn:0,players:[{id:'me',online:true}],trick:[]};
     const sent = [];
-    const ctx = { state, me:'me', pendingBid:null,pendingTrump:null,pendingPlay:null,pendingSettlement:null,
+    const ctx = { state, me:'me', networkReady:true, deriveTableViewModel, uiModel:()=>ctx, social:{handleSendFailure:()=>false}, pendingBid:null,pendingTrump:null,pendingPlay:null,pendingSettlement:null,
       notify(){}, render(){}, updateUIDraft(){}, clearRuleDraft(){}, uuidV4:()=>String(sent.length+1),pendingContext:()=>'current',
 
       send(action,id){sent.push({action,id});return true;},
@@ -139,7 +140,7 @@ test('bid zero and trump have independent request locks and ignore unrelated err
     const click = () => type === 'bid' ? ctx.submitBid(0) : ctx.submitTrump('red');
     click(); click(); assert.equal(sent.length,1);
     assert.equal(type==='bid'?ctx.pendingBid.value:ctx.pendingTrump.suit,type==='bid'?0:'red');
-    const error = between("      if (msg?.type === 'error')", "      if (msg?.type === 'removed')");
+    const error = '(() => {' + between("      if (msg?.type === 'error')", "      if (msg?.type === 'removed')") + '})();';
     ctx.msg={type:'error',requestId:'stale'}; runInNewContext(error,ctx); click(); assert.equal(sent.length,1);
     ctx.msg.requestId=sent[0].id; runInNewContext(error,ctx); click(); assert.equal(sent.length,2);
   }
@@ -204,9 +205,11 @@ test('decision dock caps its height and hand gestures retain their strip spacing
   }
   const strip = 'body[data-screen="game"][data-table-layout="strip"]';
   const dock = styles('body[data-game-theme="wizard"][data-screen="game"][data-table-layout] .action-panel.your-action');
-  assert.equal(dock['max-height'], '52px');
+  assert.equal(dock['max-height'], '48dvh');
   assert.match(dock.bottom, /--decision-bottom/);
-  assert.equal(styles('.bid-options, .trump-options')['grid-auto-flow'], 'column');
+  assert.equal(styles('.bid-options, .trump-options')['flex-wrap'], 'wrap');
+  const choice = styles('body[data-game-theme="wizard"][data-screen="game"] .action-panel.your-action button');
+  assert.deepEqual([choice['min-width'],choice['min-height']], ['var(--ui-touch-size)','var(--ui-touch-size)']);
   const stripCard = strip+' .hand-section:not(.expanded) .hand.hand-strip:not(.desktop-fan) .card';
   assert.equal(styles(stripCard)['margin-left'],'-4px');
   assert.equal(styles(stripCard+':first-child')['margin-left'],'0');

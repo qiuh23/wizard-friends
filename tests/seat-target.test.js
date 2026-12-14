@@ -88,7 +88,7 @@ test('table HUD styles only the target values disclosed to the current player or
     ['hidden', 'play', 'over', 'matched'],
     ['secret', 'play', 'pending', 'matched'],
     ['secret', 'trickEnd', 'pending', 'matched'],
-    ['secret', 'roundEnd', 'over', 'matched'],
+    ['secret', 'roundEnd', 'over', null],
   ];
   for (const [predictionMode, phase, opponent, own] of views) {
     game.options.predictionMode = predictionMode;
@@ -122,29 +122,29 @@ test('bid workbench renders every position, accessible forbidden reason and only
   assert.match(bids(html)[1],/data-bid-forbidden="true"/);
   assert.match(bids(html)[1],/aria-disabled="true"/);
   assert.match(bids(html)[1],/aria-label="不可选 1：加减预估总和不能等于 4"/);
-  assert.match(html, /叫几墩？（已叫 3\/4 · 禁选 1）/);
+  assert.match(html, /已叫 3\/4 · 还差 1 · 禁选 1：总和不能等于 4/);
   assert.match(html, /class="bid-options bid-direct"/);
   assert.doesNotMatch(html, /bid-progress-track|bid-summary-delta/);
   const waiting = renderTable(viewFor(game, 'p1'), 'p1');
-  assert.match(waiting, /class="bid-wait-pill" role="status">等云舒叫墩 · 已叫 3\/4/);
+  assert.match(waiting, /bid-wait-pill" role="status" data-freeze-reason="waiting-others">等云舒叫墩 · 已叫 3\/4/);
   assert.doesNotMatch(waiting, /class="bid-options|data-bid-forbidden/);
   html = renderTable(viewFor(game, 'p2'), 'p2', false, { pendingBid: 0 });
   assert.ok(bids(html).every(button => button.includes('disabled=""')));
-  assert.match(html, /正在提交 0 墩…/);
+  assert.match(html, /正在提交…/);
   assert.match(html, /class="bid-options bid-direct"[^>]*aria-busy="true"/);
   for (const mode of ['hidden', 'secret']) {
     game.options.predictionMode = mode;
     for (const id of ['p2', 'p1', '']) {
       const state = id ? viewFor(game, id) : spectatorView(game);
       const output = renderTable(state, id, !id);
-      assert.match(output, id === 'p2' ? /叫几墩？（已交 3\/4）/ : /等待预估 · 已交 3\/4/);
+      assert.match(output, id === 'p2' ? /已交 3\/4 人/ : id ? /等待预估 · 已交 3\/4/ : /class="opponents"/);
       assert.doesNotMatch(output, /等云舒叫墩|禁选|data-bid-forbidden|bid-progress-track/);
       assert.equal(output.includes('class="bid-options bid-direct"'), id === 'p2');
     }
   }
 });
 
-test('rounds 1–8 fit one direct choice row and rounds 9–20 use a legal range stepper', () => {
+test('rounds 1–8 show direct draft choices and rounds 9–20 use a legal range stepper', () => {
   const game = tableGame();
   game.phase = 'bid'; game.turn = 2;
   game.players.forEach((p, i) => { p.bid = [0, 2, null, 1][i]; });
@@ -152,12 +152,12 @@ test('rounds 1–8 fit one direct choice row and rounds 9–20 use a legal range
     game.round = game.cardsPerRound = round;
     const output = renderTable(viewFor(game, 'p2'));
     const direct = [...output.matchAll(/class="bid" data-bid="(\d+)"/g)].map(match => Number(match[1]));
-    assert.deepEqual(direct, Array.from({ length: round <= 8 ? round + 1 : 3 }, (_, bid) => bid), 'round ' + round);
+    assert.deepEqual(direct, Array.from({ length: round <= 8 ? round + 1 : 0 }, (_, bid) => bid), 'round ' + round);
     assert.match(output, round <= 8 ? /class="bid-options bid-direct"/ : /class="bid-options bid-stepper"/);
-    assert.equal(/class="primary bid-commit"/.test(output), round >= 9);
+    assert.match(output, /id="confirm-bid" class="primary bid-commit"/);
   }
   const css = readFileSync(new URL('../src/styles/hand-actions.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bid-options, \.trump-options \{[^}]*grid-auto-flow: column/);
+  assert.match(css, /\.bid-options, \.trump-options \{[^}]*flex-wrap: wrap/);
 
   const ui = mountUI(), submitted = [];
   game.round = game.cardsPerRound = 9;
@@ -170,12 +170,13 @@ test('rounds 1–8 fit one direct choice row and rounds 9–20 use a legal range
   ui.renderUI(model);
   assert.equal(decrease().getAttribute('disabled'), '');
   for (let step = 0; step < 8; step++) click(increase());
-  assert.equal(commit().dataset.bid, '9');
+  assert.equal(commit().dataset.bidCommit, '9');
   assert.equal(increase().getAttribute('disabled'), '');
   assert.deepEqual(submitted, []);
   assert.equal(ui.dispatch('keydown', decrease(), { key: 'Enter' }).defaultPrevented, undefined);
   click(decrease());
-  assert.equal(commit().dataset.bid, '7');
+  assert.equal(commit().dataset.bidCommit, '7');
+  commit().focus();
   const arrow = ui.dispatch('keydown', commit(), { key: 'ArrowRight' });
   assert.equal(arrow.defaultPrevented, true);
   assert.equal(ui.document.activeElement, commit());
@@ -216,9 +217,9 @@ test('confirmation stays hidden until a legal selection and the hand peeks only 
   const waiting = viewFor(game, 'p2');
   assert.match(render({}, waiting), /class="hand-section [^"]*is-peeking"[^>]*data-hand-peek="true"/);
   assert.match(render({}, { ...waiting, phase:'trickEnd' }), /data-hand-peek="true"/);
-  assert.match(render({}, { ...waiting, phase:'bid', canBid:false }), /data-hand-peek="false"/);
+  assert.match(render({}, { ...waiting, phase:'bid', canBid:false }), /data-hand-peek="true"/);
   assert.doesNotMatch(render({}, { ...waiting, foresightActive:true }), /data-hand-peek|data-card="/);
-  for (const patch of [{ handPeekOpen:true }, { handExpanded:true }, { selectedCard:'red-5' }]) {
+  for (const patch of [{ handPeekOpen:true }, { handExpanded:true }]) {
     assert.match(render(patch, waiting), /data-hand-peek="false"/);
   }
   assert.doesNotMatch(render({}, waiting), /hand-count|hand-collapse|selected-preview/);

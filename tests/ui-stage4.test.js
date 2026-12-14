@@ -27,8 +27,7 @@ function context(n) {
 }
 
 function originalValue(v) {
-    const m = /^var\((--(?:effect-|glow-candle)[^)]*)\)$/.exec(v);
-    return m ? tokens.get(m[1]) : v;
+    return v?.replace(/var\((--(?:art-[\w-]+|effect-[\w-]+|glow-candle|cream|card-paper))\)/g, (_, name) => tokens.get(name) ?? _);
 }
 const lookup = new Map();
 for (const [file, ast] of roots) {
@@ -101,23 +100,32 @@ test('semantic UI roles have one canonical definition, independent of raw color 
     assert.equal(read('src/styles/entry-lobby.css', '.menu-options .menu-tile:hover:not(:disabled)', 'background'), 'var(--ui-control-hover)');
     assert.equal(read('src/styles/entry-lobby.css', '.menu-options .menu-tile:disabled', 'color'), 'var(--ui-text-muted)');
 });
+test('responsive surfaces avoid blur and always provide adjacent vh fallbacks', () => {
+    for (const [file, ast] of roots) {
+        ast.walkAtRules('media', r => assert.doesNotMatch(r.params, /\b(580|850|851|540|541)px/, file));
+        ast.walkDecls(d => {
+            assert.doesNotMatch(d.prop, /backdrop-filter$/, file);
+            if (!d.value.includes('dvh')) return;
+            const where = file + ':' + d.source.start.line;
+            assert.equal(d.prev()?.prop, d.prop, where);
+            assert.equal(d.prev()?.value, d.value.replaceAll('dvh', 'vh'), where);
+        });
+    }
+});
+
 test('UI type uses approved scales with exact compact badge sizes', () => {
-    const drawing = /(?:\.sigil\b|\.brand-icon\b|\.table-empty\s*>\s*span\b|\.lobby-settings:after)/;
-    const compactSizes = new Map([
-        ['body[data-screen="game"] .seat-details .avatar :is(.dealer-badge, .lead-badge, .bid-state-mark)', '9px'],
-        ['.prediction i', '.85em'],
-        ['@media (max-width: 360px) | .north-badge, .north-badge:has(.table-lead-suit)', '10px'],
-    ]);
+    const compactSizes = ['.prediction i', '.north-badge',
+        'body[data-screen="game"] .seat-details .avatar :is(.dealer-badge, .lead-badge, .bid-state-mark)'];
+    for (const selector of compactSizes)
+        assert.equal(read('src/styles/table-stage.css', selector, 'font-size'), 'var(--font-size-11)', selector);
     for (const n of [11, 12, 13, 14, 16, 18, 20, 24, 32])
         assert.equal(tokens.get(`--font-size-${n}`), `${n}px`);
     for (const [file, ast] of roots)
         ast.walkDecls(d => {
-            if (drawing.test(d.parent.selector || '') || d.prop.startsWith('--') || d.value === '0' || d.value === 'inherit')
+            if (d.prop.startsWith('--') || d.value === '0' || d.value === 'inherit')
                 return;
             const scale = /^var\(--font-size-(?:11|12|13|14|16|18|20|24|32)\)$/;
-            if (d.prop === 'font-size' && !scale.test(d.value) && file === 'src/styles/table-stage.css' && compactSizes.has(context(d)))
-                assert.equal(d.value, compactSizes.get(context(d)));
-            else if (d.prop === 'font-size')
+            if (d.prop === 'font-size')
                 assert.match(d.value, scale, file + ' ' + d.value);
             if (d.prop === 'font' && d.parent.type === 'rule')
                 assert.match(d.value, /var\(--font-size-(?:11|12|13|14|16|18|20|24|32)\)/, file + ' ' + d.value);
@@ -142,12 +150,17 @@ test('UI shadows are elevations or explicit exact-valued art effects', () => {
     for (const [file, ast] of roots)
         ast.walkDecls('box-shadow', d => {
             const exact = exactNewEffects.get(file + '|' + context(d));
-            if (exact) assert.equal(d.value, exact);
-            else assert.match(d.value, /^(?:none|var\(--(?:shadow-|ui-shadow|effect-|glow-candle)[^)]*\))$/, file + ' ' + d.value);
+            if (exact) assert.equal(originalValue(d.value), exact);
+            assert.match(d.value, /^(?:none|var\(--(?:shadow-|ui-shadow|effect-|glow-candle)[^)]*\))$/, file + ' ' + d.value);
         });
 });
 test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () => {
-    const {outline,outlineOffset} = design.extensions.focus;
+    const {outline, outlineOffset, width, offset} = design.extensions.focus;
+    const { typography, components } = design.extensions.frontmatter;
+    assert.deepEqual([width, offset], ['3px', '3px']);
+    assert.deepEqual([typography.body.fontSize, typography.body.lineHeight], ['14px', 1.5]);
+    assert.deepEqual([typography.title.fontSize, typography.title.fontWeight], ['24px', 700]);
+    assert.equal(components['button-primary'].padding, '10px 18px');
     assert.equal(outline, '3px solid var(--ui-focus)');
     assert.equal(outlineOffset, '3px');
     assert.equal(read('src/styles/base.css', ':focus-visible', 'outline'), outline);
@@ -182,6 +195,10 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
         rule.first.walkDecls(d => motion[d.prop] = d.value);
     });
     assert.deepEqual(motion, { '--duration-1': '0ms', '--duration-2': '0ms', '--duration-3': '0ms' });
+    assert.deepEqual(['--gold', '--art-family-sage', '--cream', '--art-family-jade'].map(name => tokens.get(name)),
+        ['#e6c486', '#9acbaf', '#fff0cb', '#4e8a7c']);
+    assert.equal(tokens.get('--ui-paper'), '#0e1412');
+    assert.equal(tokens.get('--radius-circle'), '50%');
     assert.equal(tokens.get('--radius-pill'), '999px');
     assert.equal(design.extensions.frontmatter.rounded.pill, '999px');
     assert.match(designDoc, /  pill: 999px/);
@@ -192,7 +209,7 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
 
     for (const [, ast] of roots)
         ast.walkDecls(d => {
-            if (/:focus-visible/.test(d.parent.selector || '') && d.prop === 'outline' && d.value !== 'none')
+            if (/:focus-visible/.test(d.parent.selector || '') && d.prop === 'outline')
                 assert.equal(d.value, outline);
             if (/:focus-visible/.test(d.parent.selector || '') && d.prop === 'outline-offset')
                 assert.equal(d.value, outlineOffset);
@@ -205,7 +222,10 @@ test('keyboard focus and tokens agree across CSS, DESIGN.md and Impeccable', () 
 test('touch controls and hand CSS have 44px floors, choice glyphs keep their original size', () => {
     assert.equal(tokens.get('--ui-touch-size'), '44px');
     for (const dimension of ['min-width', 'min-height'])
-        assert.equal(read('src/styles/overlays.css', '#table-menu-panel > #close-table-menu', dimension), 'var(--ui-touch-size)');
+        assert.equal(read('src/styles/overlays.css', '#table-menu-panel .table-menu-header > #close-table-menu', dimension), 'var(--ui-touch-size)');
+    const decision = 'body[data-game-theme="wizard"][data-screen="game"] .action-panel.your-action button';
+    for (const dimension of ['min-width', 'min-height'])
+        assert.equal(read('src/styles/hand-actions.css', decision, dimension), 'var(--ui-touch-size)');
     const difficulty = '.lobby-content .bot-controls #bot-difficulty';
     assert.equal(read('src/styles/entry-lobby.css', difficulty, 'padding-inline'), 'var(--space-3)');
     assert.equal(read('src/styles/entry-lobby.css', '.lobby-content .bot-controls select', 'background-image'), undefined);
@@ -223,22 +243,11 @@ test('touch controls and hand CSS have 44px floors, choice glyphs keep their ori
     assert(labels);
 });
 test('literal UI color declarations match the artwork and approved compact HUD', () => {
-    const protectedKeys = new Set(art.filter(row => !row.retired).map(row => {
-        const update = artUpdate(row);
-        return [row.file, update?.stage5Context || row.context, row.property, row.nth].join('\n');
-    }));
     for (const [key, value] of lookup) {
         const [file, ctx, property] = key.split('\n');
         if (property.startsWith('--') || !/^(?:color|background(?:-color)?|border(?:-[\w-]+)?|outline(?:-color)?|text-shadow|scrollbar-color|accent-color|fill|stroke)$/.test(property) || !/#[\da-f]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/i.test(value) || /gradient\(|url\(/.test(value))
             continue;
-        if (file === 'src/styles/base.css' && property === 'background') {
-            const swatch = /^\.lobby-family-mark i:nth-child\(([1-4])\)$/.exec(ctx);
-            if (swatch) {
-                assert.equal(value, ['#e6c486','#9acbaf','#fff0cb','#4e8a7c'][swatch[1]-1]);
-                continue;
-            }
-        }
-        assert(protectedKeys.has(key), `Unclassified literal UI color: ${file} ${ctx} ${property}: ${value}`);
+        assert.fail(`Unclassified literal UI color: ${file} ${ctx} ${property}: ${value}`);
     }
     for (const [, ast] of roots)
         ast.walkDecls('scrollbar-color', d => assert.match(d.value, /^var\(--ui-control-border\) (?:var\(--ui-surface\)|transparent)$/));

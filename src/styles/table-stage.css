@@ -37,7 +37,6 @@ body[data-screen="game"] .game-layout aside {
   border-radius: var(--radius-sm);
   background: var(--ui-surface);
   box-shadow: var(--shadow-2);
-  backdrop-filter: blur(15px);
   top: 124px;
   width: min(1080px,calc(100vw - 36px));
 }
@@ -48,13 +47,13 @@ body[data-screen="game"]:not(.has-webgl) .table-props :is(.prop-candle,.prop-boo
   inset: -20px;
   z-index: -1;
   pointer-events: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: radial-gradient(ellipse, color-mix(in srgb, var(--gold) 24%, transparent), transparent 70%);
   box-shadow: var(--glow-candle);
 }
 body[data-screen="game"] {
   overflow: hidden;
-  background: #071d18;
+  background: var(--art-table-depth);
   --hand-height: var(--fan-height,194px);
   --hand-bottom: max(12px,env(safe-area-inset-bottom));
   --dock-gap: 12px;
@@ -79,12 +78,13 @@ body[data-game-theme="wizard"][data-screen="game"] .game-layout > aside {
   top: max(64px, calc(env(safe-area-inset-top) + 56px));
   bottom: var(--ui-overlay-bottom, 240px);
   height: auto;
+  max-height: calc(100vh - 64px - var(--ui-overlay-bottom, 240px));
   max-height: calc(100dvh - 64px - var(--ui-overlay-bottom, 240px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-@media (max-width:800px) {
+@media (max-width: 1024px) {
   .game-layout aside { gap: 14px; }
   .game-layout aside {
     display: grid;
@@ -94,21 +94,22 @@ body[data-game-theme="wizard"][data-screen="game"] .game-layout > aside {
   }
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .game-layout aside { gap: 10px; }
 }
 
-@media (min-width:801px) {
+@media (min-width: 1025px) {
   body[data-screen="game"] .table { height: clamp(300px,40vh,400px); }
 }
 
 body[data-screen="game"] .page {
   max-width: none;
   padding: 0;
+  height: 100vh;
   height: 100dvh;
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   body[data-screen="game"] .game-layout aside {
     top: 114px;
     width: calc(100vw - 20px);
@@ -118,14 +119,14 @@ body[data-screen="game"] .page {
   body[data-screen="game"] .table .scene-host:after { background: none; }
 }
 
-@media (max-width:850px) and (orientation:portrait) {
+@media (max-width: 1024px) and (orientation: portrait) {
   body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) {
     --hand-height: 116px;
     --hand-bottom: calc(60px + env(safe-area-inset-bottom));
   }
 }
 
-@media (max-width:599px) and (max-height:700px) {
+@media (max-width: 640px) and (max-height: 700px) {
   body[data-screen="game"]:is([data-table-layout="ring"],[data-table-layout="portrait-grid"]) {
     --hand-height: 84px;
     --hand-bottom: calc(48px + env(safe-area-inset-bottom));
@@ -141,17 +142,17 @@ body[data-screen="game"][data-table-layout="strip"] {
 /* Round and trump HUD */
 
 dialog.trump-preview { position: fixed; color: var(--ui-text); }
-dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter: blur(7px); }
+dialog.trump-preview::backdrop { background: var(--ui-backdrop); }
 .trump-reveal .trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-32); }
 .trump-preview::backdrop { background: var(--ui-backdrop); }
 
 /* Opponent seats */
 
 .avatar {
-  border: 1px solid #73958955;
+  border: 1px solid var(--art-table-rail);
   width: 42px;
   height: 42px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -162,13 +163,13 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
 .table-ring {
   position: absolute;
   inset: 70px 25px 30px;
-  border: 1px solid #9cba8740;
-  border-radius: 50%;
+  border: 1px solid var(--art-table-etch);
+  border-radius: var(--radius-circle);
   pointer-events: none;
 }
 .empty .avatar {
   background: none;
-  color: #638083;
+  color: var(--art-table-etch-ink);
   border-style: dashed;
 }
 .prediction { font-family: var(--ui-font); }
@@ -184,7 +185,7 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   color: var(--ui-text);
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .seat .avatar {
     width: 30px;
     height: 30px;
@@ -214,27 +215,27 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: #ede7d7;
-  border: 3px solid #dcd4bc;
-  color: #3b6c86;
+  background: var(--art-card-base);
+  border: 3px solid var(--art-card-edge);
+  color: var(--art-card-ink);
   box-shadow: var(--effect-style-card-35);
   padding: 0;
 }
 .avatar {
   background: linear-gradient(150deg,#4a4836,#202c2a);
-  border-color: #a18b565e;
-  color: #e1c58c;
+  border-color: var(--art-card-rule);
+  color: var(--art-card-foil);
   box-shadow: var(--shadow-1);
 }
 .table {
   background: radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%);
-  border: 1px solid #957a453a;
+  border: 1px solid var(--art-card-keyline);
   border-top: 0;
   isolation: isolate;
   box-shadow: var(--effect-cinematic-table-4);
 }
 .card.playable { opacity: 1; box-shadow: var(--effect-style-card-playable-36); }
-.card.playable:hover { background: #fff8df; transform: translateY(-9px); }
+.card.playable:hover { background: var(--art-card-lit); transform: translateY(-9px); }
 .corner {
   position: absolute;
   top: 8px;
@@ -252,13 +253,13 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
 }
 .prediction { color: var(--ui-text); font-size: var(--font-size-20); }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .prediction { font-size: var(--font-size-16); }
   .table-ring { inset: 100px 10px 35px; }
   .played .corner small { font-size: var(--font-size-11); margin-top: 2px; }
 }
 
-@media (min-width:801px) {
+@media (min-width: 1025px) {
   body[data-screen="game"] .prediction { font-size: var(--font-size-16); }
 }
 
@@ -268,7 +269,7 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   margin-top: 3px;
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .prediction small { font-size: var(--font-size-11); }
   .played .corner.bottom { bottom: 3px; right: 4px; }
   .played .card:before { inset: 4px; }
@@ -284,15 +285,15 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
 }
 .played-cards { gap: 14px; }
 
-@media (max-width:1100px) {
+@media (max-width: 1024px) {
   .game-layout { grid-template-columns: minmax(0,1fr) 220px; gap: 15px; }
 }
 
-@media (max-width:800px) {
+@media (max-width: 1024px) {
   .game-layout { grid-template-columns: 1fr; }
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .played .corner { top: 3px; left: 4px; }
 }
 .hero .scene-host {
@@ -309,11 +310,11 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
 }
 .table .scene-host { z-index: 0; }
 
-@media (min-width:1500px) {
+@media (min-width: 1025px) {
   .hero .scene-host { top: 190px; bottom: 25px; }
 }
 
-@media (max-width:1100px) {
+@media (max-width: 1024px) {
   .hero .scene-host {
     left: -80px;
     right: -75px;
@@ -322,7 +323,7 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   }
 }
 
-@media (max-width:800px) {
+@media (max-width: 1024px) {
   .hero .scene-host {
     left: -65px;
     right: -35px;
@@ -331,7 +332,7 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   }
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .hero .scene-host {
     top: 177px;
     bottom: 34px;
@@ -341,13 +342,13 @@ dialog.trump-preview::backdrop { background: var(--ui-backdrop); backdrop-filter
   }
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .table-props .prop-book { left: 24px; top: 18%; }
   .table-props .prop-orb { right: 24px; top: 19%; }
   .table-props .prop-deck,.table-props .prop-coins { top: 49%; }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   .table-props .prop-book { left: 5px; top: 46%; }
   .table-props .prop-orb { right: 8px; top: 40%; }
 }
@@ -358,6 +359,7 @@ body[data-screen="game"] .table {
   position: fixed;
   inset: 0;
   width: 100%;
+  height: 100vh;
   height: 100dvh;
   min-height: 0;
   border: 0;
@@ -374,7 +376,7 @@ body[data-screen="game"] .table {
   background: radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%);
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   .played-state:after { content: attr(data-compact); font-size: var(--font-size-12); }
 }
 
@@ -386,7 +388,7 @@ body[data-screen="game"] .table {
   background-size: 100% 100%;
   border: 0;
   border-radius: var(--radius-sm);
-  color: #e0c992;
+  color: var(--art-table-gilt);
   box-shadow: var(--effect-cinematic-wizard-card-jester-11);
   transform-style: preserve-3d;
 }
@@ -398,7 +400,7 @@ body[data-screen="game"] .table {
   white-space: nowrap;
 }
 
-@media (max-width:1024px) {
+@media (max-width: 1024px) {
   .seat-count { padding-left: var(--space-2); font-size: var(--font-size-12); }
 }
 .card:before {
@@ -420,7 +422,7 @@ body[data-screen="game"] .table {
   width: 7px;
   height: 15px;
   border-radius: 65% 35% 60% 40%;
-  background: #ffdda1;
+  background: var(--art-candle-flame);
   box-shadow: var(--glow-candle);
 }
 .card .corner { visibility: hidden; }
@@ -458,22 +460,22 @@ body[data-screen="game"] .played,body[data-screen="game"].has-webgl .played {
   min-width: 0;
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
     inset: 115px 0 calc(var(--hand-height) + 185px);
   }
 }
 
-@media (max-width:580px) {
+@media (max-width: 640px) {
   .played-cards { flex-wrap: wrap; gap: 6px; }
 }
 .seat-name { min-width: 0; flex: 1; }
 
-@media (max-width:700px) {
+@media (max-width: 1024px) {
   body[data-screen="game"].has-webgl .played > small { font-size: var(--font-size-11); }
 }
 
-@media (max-width:600px) {
+@media (max-width: 640px) {
   body[data-screen="game"].has-webgl .played-cards { gap: 4px; }
 }
 
@@ -496,7 +498,7 @@ body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .pla
   border-radius: var(--radius-sm);
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card {
     width: 53px;
     height: 80px;
@@ -556,7 +558,7 @@ body[data-screen="game"] .played > small {
   gap: 1px;
   padding: 0;
   background: none;
-  color: #fff0cb;
+  color: var(--cream);
   font: 700 var(--font-size-24)/1 var(--font-card);
   text-align: left;
   white-space: nowrap;
@@ -564,22 +566,22 @@ body[data-screen="game"] .played > small {
 .card > .corner .card-value { font: inherit; line-height: .9; }
 .trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-24); }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .trump-card-face > .corner:not(.bottom) { font-size: var(--font-size-18); }
   body[data-screen="game"] .played .corner { font-size: var(--font-size-18); }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   .played-name { flex: 1; min-width: 0; }
 }
 
-@media (max-height:540px) and (min-width:600px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
     inset: 52px 0 175px;
   }
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   body[data-screen="game"].hand-expanded .played-cards,body[data-screen="game"].hand-expanded.has-webgl .played-cards,body[data-screen="game"].hand-expanded:not(.has-webgl) .played-cards {
     bottom: 343px;
   }
@@ -592,19 +594,19 @@ body[data-screen="game"] .played > small {
   }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
     height: 15px;
     width: 64px;
   }
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .played-name,.played-state { font-size: var(--font-size-12); }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
-  .played-state { font-size: 0; min-height: 0; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .played-state { font-size: var(--font-size-11); min-height: 0; }
 }
 
 .lead-badge {
@@ -625,12 +627,12 @@ body[data-screen="game"] .played > small {
   top: 45%;
   width: 42px;
   height: 58px;
-  border: 3px solid #7f573e;
-  border-left: 8px solid #402127;
+  border: 3px solid var(--art-book-binding);
+  border-left: 8px solid var(--art-book-spine);
   border-radius: 2px 6px 6px 2px;
   rotate: 12deg;
   background: linear-gradient(100deg,#622c37,#291c27);
-  color: #c4a66e;
+  color: var(--art-book-lettering);
   text-align: center;
   padding-top: 12px;
   box-shadow: var(--effect-round-summary-prop-book-23);
@@ -640,7 +642,7 @@ body[data-screen="game"] .played > small {
   top: 43%;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: radial-gradient(circle at 30% 25%,#b5e7df,#54838b 45%,#203b4c 80%);
   box-shadow: var(--effect-round-summary-prop-orb-24);
 }
@@ -649,7 +651,7 @@ body[data-screen="game"] .played > small {
   top: 63%;
   width: 32px;
   height: 47px;
-  border: 3px double #b49c62;
+  border: 3px double var(--art-orb-rim);
   border-radius: 3px;
   background: repeating-linear-gradient(45deg,#213c3b 0 6px,#294a47 6px 12px);
   box-shadow: var(--effect-round-summary-prop-deck-25);
@@ -660,9 +662,9 @@ body[data-screen="game"] .played > small {
   top: 64%;
   width: 19px;
   height: 8px;
-  border-radius: 50%;
-  border: 2px solid #d3b96a;
-  background: #987437;
+  border-radius: var(--radius-circle);
+  border: 2px solid var(--art-coin-rim);
+  background: var(--art-coin-face);
   box-shadow: var(--effect-round-summary-prop-coins-26);
 }
 .prop-candle {
@@ -680,7 +682,7 @@ body[data-screen="game"] .played > small {
   border: 0;
   box-shadow: none;
 }
-.card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester { background-color: #e8deca; }
+.card,.card.red,.card.green,.card.yellow,.card.wizard,.card.jester { background-color: var(--card-paper); }
 .trump-reveal .trump-reveal-front { transform: translateZ(1px); background-size: cover; }
 .card:after {
   content: '';
@@ -732,9 +734,9 @@ body[data-screen="game"].has-webgl .played .card .suit-mark { visibility: hidden
   place-items: center;
   width: 18%;
   aspect-ratio: 1;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--card-color);
-  color: #0b1518;
+  color: var(--art-table-ink);
   font: 700 var(--font-size-13)/1 var(--ui-font);
 }
 .trump-suit-icon {
@@ -803,7 +805,7 @@ body[data-screen="game"][data-table-layout] .table .played-cards .played > small
   height: 6px;
   flex: none;
   background: var(--player-color);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 body[data-screen="game"][data-table-layout] .table .played-cards .played.winner .played-state {
   position: absolute;
@@ -851,7 +853,7 @@ body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fa
   top: 0;
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .compact-trick .played-name {
     flex: 1;
     min-width: 0;
@@ -861,7 +863,7 @@ body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fa
   .compact-trick .played-state {
     flex: 0 0 auto;
     min-height: 0;
-    font-size: 0;
+    font-size: var(--font-size-11);
     line-height: 13px;
   }
 }
@@ -881,11 +883,11 @@ body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fa
   display: grid;
   place-items: center;
   transform: rotateY(180deg) translateZ(1px);
-  border: 4px double #c7b27c;
+  border: 4px double var(--art-seal-rim);
   background: repeating-linear-gradient(45deg,#213c3b 0 7px,#294a47 7px 14px);
-  color: #e3cc92;
+  color: var(--art-seal-ink);
   font-size: var(--font-size-32);
-  text-shadow: 0 1px 6px #00150e;
+  text-shadow: 0 1px 6px var(--art-seal-shade);
 }
 .trump-reveal-sheen {
   position: absolute;
@@ -914,11 +916,11 @@ body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fa
   box-shadow: var(--effect-trump-halo);
 }
 
-@media (max-width:600px),(max-height:540px) {
+@media (max-width: 640px), (orientation: landscape) and (max-height: 600px) {
   .trump-reveal-label { font-size: var(--font-size-13); padding: 4px 9px; }
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .compact-trick .played-state:after {
     content: attr(data-compact);
     font-size: var(--font-size-12);
@@ -927,21 +929,21 @@ body[data-screen="game"][data-table-layout] .table .played-cards[data-layout="fa
   body[data-screen="game"] .played .card > .corner:not(.bottom) { font-size: var(--font-size-18); }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
     top: 123px;
     bottom: 179px;
   }
 }
 
-@media (min-width:851px) {
+@media (min-width: 1025px) {
   body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
     top: 270px;
     bottom: calc(var(--hand-height) + 152px);
   }
 }
 
-@media (min-width:851px) and (min-height:541px) and (max-height:800px) {
+@media (min-width: 1025px) and (min-height: 601px) and (max-height: 800px) {
   body[data-screen="game"] .played-cards,body[data-screen="game"].has-webgl .played-cards,body[data-screen="game"]:not(.has-webgl) .played-cards {
     top: 245px;
   }
@@ -958,7 +960,7 @@ body[data-screen="game"]:not(.has-webgl) .table-props {
 body[data-screen="game"] .table-ring { opacity: .22; }
 body[data-screen="game"] .table-props { opacity: .8; }
 
-@media (min-width:851px) {
+@media (min-width: 1025px) {
   body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
     position: absolute;
     left: 50%;
@@ -970,7 +972,7 @@ body[data-screen="game"] .table-props { opacity: .8; }
   body[data-screen="game"] .played.winner > small { background: var(--gold); color: var(--gold-ink); }
 }
 
-@media (min-width:851px) and (min-height:541px) and (max-height:800px) {
+@media (min-width: 1025px) and (min-height: 601px) and (max-height: 800px) {
   body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card {
     width: 60px;
     height: 90px;
@@ -978,7 +980,7 @@ body[data-screen="game"] .table-props { opacity: .8; }
   body[data-screen="game"] .played > small { width: 90px; max-width: 90px; }
 }
 
-@media (max-width:850px) and (orientation:portrait) {
+@media (max-width: 1024px) and (orientation: portrait) {
   body[data-screen="game"] .played-cards.compact-trick .played > small,
   body[data-screen="game"].has-webgl .played-cards.compact-trick .played > small {
     position: absolute;
@@ -1000,7 +1002,7 @@ body[data-screen="game"] .table-props { opacity: .8; }
   }
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played .card,body[data-screen="game"].has-webgl .played .card,
   body[data-screen="game"] .played-cards.compact-trick .played .card,body[data-screen="game"].has-webgl .played-cards.compact-trick .played .card {
     width: 40px;
@@ -1048,7 +1050,7 @@ body[data-screen="game"] .avatar[data-bid-state="held"] {
   outline-offset: 2px;
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played > small,body[data-screen="game"].has-webgl .played > small {
     font-size: var(--font-size-12);
     line-height: 13px;
@@ -1072,7 +1074,7 @@ body[data-game-theme="wizard"][data-screen="game"] :is(.seat-name, .seat-name b)
 .card > .corner small {
   padding: 0 1px;
   border-radius: 2px;
-  background: #0b1518f5;
+  background: var(--art-table-shadow);
 }
 
 body[data-screen="game"] .table {
@@ -1087,7 +1089,7 @@ body[data-screen="game"] .table {
   margin: 0;
 }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .trump-card-face > .corner small { font-size: var(--font-size-11); }
 }
 
@@ -1110,11 +1112,12 @@ body[data-screen="game"] .trump-preview {
   padding: 20px;
   text-align: center;
   pointer-events: auto;
+  max-height: 90vh;
   max-height: 90dvh;
   overflow: auto;
 }
 
-@media (orientation:landscape) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .page {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -1132,7 +1135,7 @@ body[data-screen="game"][data-table-layout] .table .played-cards .played .card {
   height: calc(var(--played-width,56px) * 1.5);
 }
 
-@media (orientation:landscape) and (min-width:600px) and (max-height:540px) {
+@media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="game"] .played.winner > small { background: var(--gold); color: var(--gold-ink); }
 }
 
@@ -1196,7 +1199,7 @@ body[data-screen="game"][data-table-layout] .table .played-cards .played-name {
   font-weight: 600;
 }
 
-@media (max-width:420px) {
+@media (max-width: 640px) {
   body[data-screen="game"][data-table-layout] .table .played-cards .played > small {
     max-width: calc(100% + 14px);
     padding: 0 5px 0 4px;
@@ -1264,7 +1267,7 @@ body[data-game-theme="wizard"][data-screen="game"] .prediction b {
   .round-score-bubble { animation: none; }
 }
 
-@media (max-width:380px) {
+@media (max-width: 359px) {
   .round-score-bubble { font-size: var(--font-size-16); padding: 5px 7px; }
 }
 
@@ -1293,28 +1296,24 @@ body[data-game-theme="wizard"][data-screen="game"] .prediction b {
 }
 .card-contact-shadow { display: none; }
 
-@media (max-width:850px) {
+@media (max-width: 1024px) {
   .player .round-score-bubble { bottom: calc(100% - 10px); }
 }
 
 /* One header line. Keep the badge centred until the right toolbar needs the space. */
 body[data-screen="game"] {
   --toolbar-width: 74px;
-  --badge-width: 128px;
 }
 body[data-screen="game"]:has(#last-trick-toggle),
-body[data-screen="game"]:has(.game-toolbar [data-chat-host]) { --toolbar-width: 114px; }
+body[data-screen="game"]:has(.game-toolbar :is(#last-trick-toggle, [data-chat-host])) { --toolbar-width: 114px; }
 body[data-screen="game"]:has(#last-trick-toggle):has(.game-toolbar [data-chat-host]) { --toolbar-width: 154px; }
 .north-badge {
   position: fixed;
   top: max(10px, calc(env(safe-area-inset-top) + 2px));
-  left: min(50%, calc(100% - max(8px, env(safe-area-inset-right)) - var(--toolbar-width) - 8px - var(--badge-width) / 2));
-  transform: translateX(-50%);
-  width: var(--badge-width);
   height: 30px;
   padding: 0 10px;
   border-radius: var(--radius-pill);
-  background: rgba(10, 17, 15, .62);
+  background: var(--ui-hud-surface);
   border: 1px solid var(--ui-border);
   display: inline-flex;
   justify-content: center;
@@ -1325,7 +1324,7 @@ body[data-screen="game"]:has(#last-trick-toggle):has(.game-toolbar [data-chat-ho
   white-space: nowrap;
   z-index: var(--z-sticky);
 }
-.north-badge:has(.table-lead-suit) { --badge-width: 136px; gap: 3px; }
+.north-badge:has(.table-lead-suit) { gap: 3px; }
 .north-badge .roundbar { font: inherit; font-variant-numeric: tabular-nums; color: var(--gold); }
 .north-badge :is(.trump-display, .table-trump, .table-lead-suit) {
   display: inline-flex;
@@ -1354,19 +1353,24 @@ body[data-game-theme="wizard"][data-screen="game"] .north-badge .table-trump {
 body[data-screen="game"] .north-badge .trump-suit-icon,
 .north-badge .trump-suit-icon .ui-icon { width: 13px; height: 13px; }
 .table-lead-suit { color: var(--lead-suit-color); }
-.bid-wait-pill {
+.turn-status-dock {
   position: fixed;
-  top: calc(max(10px, env(safe-area-inset-top)) + 38px);
+  bottom: var(--decision-bottom, 44px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 2px 8px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(10, 17, 15, .62);
-  font: 500 var(--font-size-11)/16px var(--ui-font);
-  white-space: nowrap;
+  background: var(--ui-surface);
+  font: 500 var(--font-size-12)/1.4 var(--ui-font);
+  font-variant-numeric: tabular-nums;
   z-index: var(--z-sticky);
 }
-body:has(#notice:not(:empty)) .bid-wait-pill { visibility: hidden; }
+.bid-wait-pill { background: var(--ui-hud-surface); }
 .table .opponents { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .opponents .player {
   position: absolute;
@@ -1378,8 +1382,8 @@ body:has(#notice:not(:empty)) .bid-wait-pill { visibility: hidden; }
   display: flex;
   align-items: center;
   border-radius: var(--radius-pill);
-  background: rgba(10, 17, 15, .56);
-  border: 1px solid rgba(216, 186, 128, .22);
+  background: var(--art-seat-plate);
+  border: 1px solid var(--art-seat-line);
   pointer-events: auto;
 }
 .opponents:is([data-count="5"], [data-count="6"]) .player { height: 24px; }
@@ -1412,7 +1416,7 @@ body[data-screen="game"] :is(.seat-details, .own-badge) .avatar {
   padding: 0;
   margin: 0;
   border: 1px solid var(--avatar-color);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   color: var(--avatar-color);
   font: 600 var(--font-size-11)/1 var(--ui-font);
 }
@@ -1423,9 +1427,9 @@ body[data-screen="game"] .seat-details .avatar :is(.dealer-badge, .lead-badge, .
   width: 11px;
   height: 11px;
   padding: 0;
-  font-size: 9px;
+  font-size: var(--font-size-11);
   line-height: 1;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 .seat-details .avatar .lead-badge { left: auto; right: -3px; top: -3px; }
 .seat-details .avatar .bid-state-mark { left: -3px; bottom: -3px; }
@@ -1445,28 +1449,122 @@ body[data-screen="game"] .prediction {
 }
 body[data-screen="game"] .prediction[data-target-state="matched"] { color: var(--score-plus); }
 body[data-screen="game"] .prediction[data-target-state="over"] { color: var(--score-minus); }
-.prediction i { color: inherit; font-size: .85em; font-style: normal; }
+.prediction i { color: inherit; font-size: var(--font-size-11); font-style: normal; }
 body[data-screen="game"] :is(.opponents .player, .own-badge):is([data-target-state="matched"], [data-target-state="success"]) {
-  background: linear-gradient(rgba(124, 203, 160, .14), rgba(124, 203, 160, .14)), rgba(10, 17, 15, .56);
-  border-color: rgba(124, 203, 160, .52);
+  background: linear-gradient(rgba(124, 203, 160, .14), rgba(124, 203, 160, .14)), var(--art-seat-plate);
+  border-color: var(--art-seat-matched);
 }
 body[data-screen="game"] :is(.opponents .player, .own-badge)[data-target-state="over"] {
-  background: linear-gradient(rgba(224, 130, 114, .14), rgba(224, 130, 114, .14)), rgba(10, 17, 15, .56);
-  border-color: rgba(224, 130, 114, .56);
+  background: linear-gradient(rgba(224, 130, 114, .14), rgba(224, 130, 114, .14)), var(--art-seat-plate);
+  border-color: var(--art-seat-over);
 }
 body[data-screen="game"] .opponents .player.active[data-target-state] {
   border: 1.5px solid var(--gold);
-  box-shadow: 0 0 7px rgba(230, 196, 134, .4);
+  box-shadow: var(--effect-active-seat);
 }
-@media (max-width: 440px) {
+@media (max-width: 640px) {
   .opponents[data-count="6"] .seat-plate .seat-name { display: none; }
   .opponents[data-count="6"] .seat-plate { justify-content: center; }
 }
-@media (max-width: 360px) {
-  .north-badge, .north-badge:has(.table-lead-suit) {
-    --badge-width: 108px;
-    padding: 0 2px;
-    font-size: 10px;
-    gap: 2px;
+@media (max-width: 359px) {
+  .north-badge { font-size: var(--font-size-11); gap: 2px; }
+}
+
+/* Reserve the complete toolbar, including the hit area outside each icon. */
+body[data-screen="game"] .north-badge {
+  width: max-content;
+  max-width: calc(100vw - 80px - var(--toolbar-width) - env(safe-area-inset-left) - env(safe-area-inset-right));
+  left: max(60px, calc(env(safe-area-inset-left) + 56px));
+  right: calc(max(8px, env(safe-area-inset-right)) + var(--toolbar-width) + 12px);
+  margin-inline: auto;
+  transform: none;
+  height: auto;
+  min-height: 32px;
+  padding: 3px 9px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  box-shadow: var(--shadow-1);
+}
+.north-badge #turn-countdown {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 4ch;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  background: var(--ui-paper);
+  color: var(--gold-bright);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.north-badge #turn-countdown.urgent {
+  color: var(--ui-paper);
+  background: var(--score-minus);
+  border-color: var(--score-minus);
+}
+.north-badge #turn-countdown[data-countdown-mode="reconnect"] {
+  color: var(--suit-yellow);
+  border-color: var(--suit-yellow);
+  background: color-mix(in srgb, var(--suit-yellow) 10%, var(--ui-paper));
+}
+.north-badge #turn-countdown:is([data-countdown-mode="paused"], [data-countdown-mode="reconnecting-local"], [data-countdown-mode="syncing"]) {
+  color: color-mix(in srgb, var(--gold) 38%, var(--ui-text-muted));
+  border-style: dashed;
+}
+@media (min-width: 641px) {
+  body[data-screen="game"] .north-badge {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 2 * (var(--toolbar-width) + max(20px, env(safe-area-inset-right))));
   }
 }
+@media (max-width: 640px) and (orientation: portrait), (max-width: 359px) {
+  body[data-screen="game"] .north-badge {
+    top: max(54px, calc(env(safe-area-inset-top) + 50px));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding-inline: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opponents .player.active:not(.offline) .avatar { animation: candle-turn-breathe 2.4s ease-in-out infinite; }
+}
+body[data-screen="game"] .opponents .player.offline { opacity: .7; animation: none; }
+body[data-screen="game"] .opponents .player[data-reconnect-target="true"] {
+  border: 1px solid var(--suit-yellow);
+  box-shadow: var(--effect-reconnect-seat);
+  background: var(--ui-paper);
+  opacity: 1;
+}
+.reconnect-badge {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 1px);
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  white-space: nowrap;
+  font: 600 var(--font-size-11)/1.1 var(--ui-font);
+  border-radius: var(--radius-sm);
+  color: var(--ui-paper);
+  background: var(--suit-yellow);
+}
+.turn-status-dock {
+  justify-content: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--ui-control-border);
+  box-shadow: var(--shadow-1);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.turn-status-dock[data-freeze-reason="actor-offline"] { color: var(--suit-yellow); }
+.turn-status-dock[data-freeze-reason="paused"] { border-radius: var(--radius-md); padding: 6px 8px; }
+#inline-resume, #banner-resume { flex: none; white-space: nowrap; }

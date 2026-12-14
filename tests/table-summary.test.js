@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leadInfo, playerTotals, winnerReason, scoreHistoryHTML } from '../src/table-summary.js';
+import { leadInfo, playerTotals, winnerReason } from '../src/table-summary.js';
 import { createGame, addPlayer, viewFor, spectatorView } from '../src/game.js';
+
+import { render, Scores } from './ui-static.js';
+const renderLedger = (state, me) => render(Scores, { state, me, scoresOpen: true, scoreTab: 'history' });
 
 const n = (suit, rank) => ({ kind: 'number', suit, rank });
 const trick = (...cards) => cards.map((card, player) => ({ player, card }));
@@ -29,20 +32,20 @@ test('totals do not count the settled current round twice; ledger maps identitie
   g.options.predictionMode = 'secret';
   g.history = [{ round: 1, result: [{ id: 'p1', bid: 1, won: 1, delta: 30, total: 30 }, { id: 'p0', bid: 0, won: 0, delta: 20, total: 20 }] }];
   Object.assign(g.players[1], { bid: 2, won: 1, score: 30, matchWins: 3 });
-  const visible = viewFor(g, 'p0'), html = scoreHistoryHTML(visible, 'p0');
+  const visible = viewFor(g, 'p0'), html = renderLedger(visible, 'p0');
   assert.deepEqual(playerTotals(visible, 'p1'), { tricks: 2, exactRounds: 1, matchWins: 3 });
   assert.match(html, /&lt;玩家&gt;/);
   const settled = html.match(/<tr><th scope="row">R1<\/th>.*?<\/tr>/)?.[0];
-  assert.match(settled, /data-player-col="p1" title="累计 30 分" aria-label="实赢 1，预测 1，得分 \+30，累计 30"/);
+  assert.match(settled, /data-player-col="p1"[^>]*title="累计 30 分" aria-label="实赢 1，预测 1，得分 \+30，累计 30"/);
   assert.match(settled, />1\/1<i aria-hidden="true">✓<\/i><\/span><b>\+30<\/b>/);
-  for (const ledger of [html, scoreHistoryHTML(spectatorView(g), '')]) {
+  for (const ledger of [html, renderLedger(spectatorView(g), '')]) {
     const live = ledger.match(/<tr><th scope="row">R2<\/th>.*?<\/tr>/)?.[0];
     assert.match(live, /data-player-col="p1"[^>]*aria-label="实赢 1，预测 未公开，得分 …，累计 30"/);
-    assert.match(live, />1\/—<i aria-hidden="true"><\/i><\/span><b>…<\/b>/);
+    assert.match(live, />1\/—<\/span><b>…<\/b>/);
     assert.doesNotMatch(live, /预测 2|1\/2/);
   }
   g.phase = 'roundEnd'; g.history.push({ round: 2, result: [{ id: 'p1', bid: 2, won: 1, delta: -10, total: 20 }] });
   const roundEnd = viewFor(g, 'p0');
   assert.deepEqual(playerTotals(roundEnd, 'p1'), { tricks: 2, exactRounds: 1, matchWins: 3 });
-  assert.match(scoreHistoryHTML(roundEnd, 'p0'), /实赢 1，预测 2，得分 -10，累计 20/);
+  assert.match(renderLedger(roundEnd, 'p0'), /实赢 1，预测 2，得分 -10，累计 20/);
 });

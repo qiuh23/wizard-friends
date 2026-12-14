@@ -33,6 +33,7 @@ test('both editions keep three ordered primary actions and compact optional reco
     assert.match(actions,new RegExp(`aria-expanded="${joinOpen}"`)); assert.match(actions,/aria-haspopup="dialog"/);
     assert.equal((actions.match(/class="ui-icon"/g)||[]).length,3);
     assert.equal(/<output id="nickname"/.test(html),domestic); assert.equal(/<input id="nickname"/.test(html),!domestic);
+    assert.doesNotMatch(html, /(?:继续|恢复)\s*→/);
     assert.equal(/home-recovery/.test(html),recovery);
     if(recovery) { const links=html.match(/<nav class="home-recovery"[^>]*>(.*?)<\/nav>/s)[1]; assert.doesNotMatch(links,/menu-choice/); assert.match(links,/data-return-room="0"/);assert.match(links,/id="resume-practice"/);assert(html.indexOf('home-recovery')>html.indexOf('id="practice"')); }
     assert.doesNotMatch(html,/entry-context|home-title|data-lobby-navigation/);
@@ -87,7 +88,7 @@ function departureFixture(practice = false, state = {phase:'play'}, busy = false
  const ctx = {
   $:select, document:{addEventListener:(event,fn)=>listeners[event]=fn}, window:{addEventListener:(event,fn)=>listeners[event]=fn},
   state, room:'ABCD2345', me:'p0', isHost:true, spectating:false, practice, busy, game:{phase:'play',turnDeadline:1000}, identities:{},
-  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', persistTimer:undefined, pageSuspended:false, confirmation:null, renderedTableKey:'previous',
+  practicePaused:false, practiceCollection:null, lobbyNavigationPending:false, roomEpoch:1, botTimer:'bot', turnTimer:'turn', persistTimer:undefined, pageSuspended:false, updateCountdown(){}, confirmation:null, renderedTableKey:'previous',
   lastTurnCue:'previous', pendingTurnArrival:false, continuationMinimized:false, trumpReveal:{finish(){}}, scoreBubbles:{finish(){}},
   transport:{send:value=>events.push(value.type),stop:()=>events.push('stop')}, clearTimeout:timer=>events.push(timer),
   sessionStore:session, localStore:Object.assign(local,{removeItem:key=>local.delete(key)}),
@@ -435,8 +436,8 @@ test('portrait source budget gives the scene the majority and keeps one three-ti
  assert.equal(declarations('body[data-screen="home"] .home-directory .home-room-list').position,'absolute');
  assert.equal(declarations('body[data-game-theme="wizard"][data-screen="home"] .home-recovery')['border-left'],'3px solid var(--gold)');
  assert.equal(declarations('.home-recovery-list')['overflow-x'],'auto');
- assert.equal(declarations('body[data-screen="home"] .home-screen .home-scene','(max-width:640px) and (orientation:portrait)').height,'calc(100dvh - 200px)');
- assert.match(read('src/table-scene.js'), /max-width:640px/);
+ assert.equal(declarations('body[data-screen="home"] .home-screen .home-scene','(max-width: 640px) and (orientation: portrait)').height,'calc(100dvh - 200px)');
+ assert.match(read('src/table-scene.js'), /MEDIA_QUERIES\.mobile/);
  const menuCSS=postcss.parse(read('src/styles/entry-lobby.css')),menu={};
  menuCSS.walkRules(rule=>{if(rule.selector==='.menu-options')rule.walkDecls(d=>menu[d.prop]=d.value);});
  assert.equal(menu.display,'grid');assert.equal(menu['grid-template-columns'],'repeat(3, minmax(0, 1fr))');
