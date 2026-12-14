@@ -2,22 +2,26 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties,
 import type { RoomModel, CardView, PlayerView, Suit } from './types';
 import { Card, Icon, IconButton, Prediction, cardLabel } from './primitives';
 import { SUITS, SUIT_NAMES, winner } from '../game.js';
-import { leadInfo, seatColor } from '../table-summary.js';
-import { bidStatus, bidSummary, suitHandCounts } from '../bid-status.js';
+import { seatColor } from '../table-summary.js';
+import { bidSummary, suitHandCounts } from '../bid-status.js';
 import { avatarCharacter } from '../graphemes.js';
-import { relativeSeat, isSwipe, isUpwardPlaySwipe, playBlockedReason, sortCards, visibleTargetState } from '../hand-model.js';
+import { relativeSeat, isSwipe, isUpwardPlaySwipe, playBlockedReason, sortCards } from '../hand-model.js';
 import { shortSeatName } from '../table-layout.js';
 import { CARD_ENTER_MS } from '../table-motion.js';
 import { Scores } from './scores';
 import { Settlement } from './settlement';
-import { actionableTurn } from '../turn-cue.js';
+import { MEDIA_QUERIES } from '../breakpoints.js';
+import { deriveTableViewModel, type TableViewModel } from './view-model';
+import { TurnCountdown } from './timers';
 
 import { parseLastTrick } from '../last-trick.js';
 import { icon } from '../ui-icons.js';
 
-function SeatDetails({ model, player, index, dealer, lead, children }: { model: RoomModel; player: PlayerView; index: number; dealer?: boolean; lead?: { label: string } | null; children: ReactNode }) {
-  const prediction = bidStatus(model.state, player.id, { connected: model.practice || model.networkReady });
-  const detail = `${player.name}${player.id === model.me ? ' · 你' : ''}${dealer ? ' · 庄家' : ''}${lead ? ` · ${lead.label}` : ''}${prediction === 'submitted' ? ' · 已预测' : prediction ? ' · 等待预测' : ''}`;
+type SeatState = TableViewModel['seatStates'][number];
+type TableProps = { model: RoomModel; vm: TableViewModel };
+function SeatDetails({ model, player, seat, children }: { model: RoomModel; player: PlayerView; seat: SeatState; children: ReactNode }) {
+  const { index, isDealer: dealer, leadLabel: lead, bidState: prediction } = seat;
+  const detail = `${player.name}${player.id === model.me ? ' · 你' : ''}${dealer ? ' · 庄家' : ''}${lead ? ` · ${lead}` : ''}${prediction === 'submitted' ? ' · 已预测' : prediction ? ' · 等待预测' : ''}`;
   return <button type="button" className="seat-details" data-player-details={player.id} onClick={() => model.actions?.showPlayerDetails(player.id)} aria-controls="table-score-panel" aria-expanded={model.scoresOpen && model.scoreSource === player.id} aria-label={`查看 ${detail}，实赢 ${player.won}，预测 ${player.bid ?? (player.bidSubmitted ? '已锁定' : '未提交')}`} title={detail}>
     <span className="avatar" data-bid-state={prediction} style={{ '--avatar-color': seatColor(index) } as CSSProperties} aria-hidden="true">
       <span className="avatar-glyph">{avatarCharacter(player.name)}</span>
@@ -26,30 +30,31 @@ function SeatDetails({ model, player, index, dealer, lead, children }: { model: 
       {lead && <span className="lead-badge" aria-hidden="true">先</span>}
       {prediction && <span className="bid-state-mark" aria-hidden="true">{prediction === 'submitted' ? '✓' : '…'}</span>}
     </span>{children}
+    {seat.isReconnectTarget && <span className="reconnect-badge">断线保护</span>}
   </button>;
 }
 
-function OwnBadge({ model, player }: { model: RoomModel; player?: PlayerView }) {
+function OwnBadge({ model, player, vm }: TableProps & { player?: PlayerView }) {
   if (!player || model.state.phase === 'bid') return null;
   const index = model.state.players.indexOf(player);
   return <div className="own-dock"><button type="button" className="own-badge" data-player-details={player.id}
-    data-target-state={visibleTargetState(model.state, player)}
+    data-target-state={vm.seatStates[index].targetState}
     aria-label={`你，实赢 ${player.won}，预测 ${player.bid ?? '未提交'}，查看总分榜`}
     aria-controls="table-score-panel" aria-expanded={model.scoresOpen && model.scoreSource === player.id}
     onClick={() => model.actions?.showPlayerDetails(player.id)}>
     <span className="avatar" style={{ '--avatar-color': seatColor(index) } as CSSProperties} aria-hidden="true">{avatarCharacter(player.name)}</span>
-    你 <Prediction player={player} target={visibleTargetState(model.state, player)} />
+    {model.domestic ? <span className="own-name">{player.name}</span> : '你'} <Prediction player={player} target={vm.seatStates[index].targetState} />
   </button></div>;
 }
 
 type HandPointer = { x: number; y: number; pointerId: number; selected: string | null };
 const handCard = (target: EventTarget) => (target as Element).closest<HTMLButtonElement>('[data-card]');
 
-function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: PlayerView; myTurn: boolean; yourTurn: boolean }) {
-  const { state, me, handExpanded, handPeekOpen, handSort, selectedCard, pendingPlay, networkReady, practice, quickPlay, selectionAuto, actions } = model;
-  const isPeeking = !model.spectating && !handExpanded && !state.foresightActive &&
-    ['play', 'trickEnd', 'trump'].includes(state.phase) && !(myTurn && state.phase === 'trump') &&
-    !yourTurn && !handPeekOpen && !selectedCard;
+function Hand({ model, player, vm }: TableProps & { player?: PlayerView }) {
+  const { state, me, handExpanded, handPeekOpen, handSort, selectedCard, pendingPlay, quickPlay, selectionAuto, actions } = model;
+  const yourTurn = vm.interactionState.canAct;
+  const myTurn = yourTurn && state.phase === 'play';
+  const isPeeking = !yourTurn && !handExpanded && !handPeekOpen;
   const hand = useRef<HTMLDivElement>(null);
   const start = useRef<HandPointer | null>(null);
   const dragged = useRef(false);
@@ -58,7 +63,7 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
   useLayoutEffect(() => {
     const node = hand.current;
     if (!node) return;
-    const narrow = matchMedia('(max-width: 580px)');
+    const narrow = matchMedia(MEDIA_QUERIES.mobile);
     const decorate = () => node.classList.toggle('large-hand', total > 9 || (narrow.matches && total > 5));
     decorate();
     narrow.addEventListener('change', decorate);
@@ -73,7 +78,7 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
     if (!event.isPrimary || event.button !== 0) return;
     const card = handCard(event.target);
     const swipeCard = quickPlay && event.pointerType === 'touch' && selectedCard && !selectionAuto &&
-      !pendingPlay && (practice || networkReady) &&
+      myTurn &&
       card?.dataset.card === selectedCard && !playBlockedReason(state, me, { id: selectedCard });
     start.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, selected: swipeCard ? selectedCard : null };
     dragged.current = false;
@@ -110,11 +115,11 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
   if (state.foresightActive) return <section className="concealed-hand" aria-label="你的手牌" role="status">手牌暂时保密，全员预测后揭晓</section>;
   const selected = cards.find(card => card.id === selectedCard);
   const hovered = cards.find(card => card.id === model.hoveredCard && card.id !== selectedCard);
-  const reason = pendingPlay ? '正在提交，等待房间确认' : selected ? !networkReady && !practice ? '连接恢复中，重新连接后再选择' : playBlockedReason(state, me, selected) : '';
+  const reason = pendingPlay ? '正在提交，等待房间确认' : selected && myTurn ? playBlockedReason(state, me, selected) : '';
   return <>
     <div className="hover-preview" hidden={!hovered || isPeeking} aria-live="polite">{hovered && <><Card card={hovered} /><span>查看 {cardLabel(hovered)}</span><small>点击选中，再确认出牌</small></>}</div>
     <section className={`hand-section ${handExpanded ? 'expanded' : ''} ${isPeeking ? 'is-peeking' : ''}`}
-      aria-label="你的手牌" data-hand-peek={isPeeking} data-your-turn={yourTurn && state.phase === 'play' || undefined}
+      aria-label="你的手牌" data-empty={!total || undefined} data-hand-peek={isPeeking} data-your-turn={yourTurn && state.phase === 'play' || undefined}
       onTransitionEnd={event => {
         if (event.target === event.currentTarget && event.propertyName === 'transform') actions?.handTransitionEnd();
       }}
@@ -139,7 +144,7 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
             inspectable legal={myTurn && state.legal.includes(card.id!)} selected={card.id === selectedCard} />;
         }) : <p className="muted" aria-label="本轮手牌已出完" />}
       </div>
-      {state.phase === 'play' && myTurn && (pendingPlay || selected) && <div className="play-confirm" data-submitting={pendingPlay} aria-busy={pendingPlay}>
+      {vm.dockMode === 'play' && (pendingPlay || selected) && <div className="play-confirm" data-submitting={pendingPlay} aria-busy={pendingPlay}>
         {reason && !pendingPlay ? <small className="play-block-reason" role="status">{reason}</small> :
           <button type="button" id="confirm-play" className="primary" disabled={pendingPlay}
             onClick={() => { if (selectedCard) actions?.submitPlay(selectedCard); }}>
@@ -153,7 +158,7 @@ function Hand({ model, player, myTurn, yourTurn }: { model: RoomModel; player?: 
 
 /** Sibling of the table, matching the established floating tool placement. */
 export function HandTools({ model }: { model: RoomModel }) {
-  if (model.spectating || model.state.foresightActive) return null;
+  if (model.spectating || model.state.foresightActive || ['finished', 'roundEnd'].includes(model.state.phase)) return null;
   return <div className="hand-tools" aria-label="手牌工具">
     <IconButton id="hand-expand" onClick={model.actions?.toggleHandExpanded} name={model.handExpanded ? 'fan' : 'expand'}
       label={model.handExpanded ? '切换扇形手牌' : '展开全部手牌'} aria-expanded={model.handExpanded} />
@@ -172,58 +177,88 @@ function Foresight({ model }: { model: RoomModel }) {
   </section>;
 }
 
-function BidWorkbench({ model }: { model: RoomModel }) {
+function BidWorkbench({ model, vm }: TableProps) {
   const { state, pendingBid } = model;
   const summary = bidSummary(state);
-  const legal = state.bids;
+  const legal = state.bids, size = summary.cardsPerRound;
   const [draft, setDraft] = useState(legal[0] ?? 0);
-  const value = legal.includes(draft) ? draft : legal[0];
+  const value = pendingBid ?? (legal.includes(draft) ? draft : legal[0] ?? 0);
+  useEffect(() => { if (!legal.includes(draft)) setDraft(legal[0] ?? 0); }, [legal, draft]);
   const index = legal.indexOf(value);
-  const large = summary.cardsPerRound >= 9;
-  const locked = pendingBid != null || !actionableTurn(state, model.me, { connected: model.practice || model.networkReady, spectating: model.spectating });
-  const choose = (bid: number) => { if (!locked && legal.includes(bid)) model.actions?.submitBid(bid); };
+  const large = size >= 9;
+  const locked = !vm.interactionState.canAct || pendingBid != null || index < 0;
+  const commit = (bid: number) => { if (!locked && legal.includes(bid)) model.actions?.submitBid(bid); };
   const step = (direction: number) => { if (!locked && legal[index + direction] !== undefined) setDraft(legal[index + direction]); };
-  return <>
-    <small className="bid-prompt" role="status">{pendingBid != null ? `正在提交 ${pendingBid} 墩…` :
-      <>叫几墩？（{'predicted' in summary && summary.public ? `已叫 ${summary.predicted}/${summary.cardsPerRound}` : `已交 ${summary.submittedCount}/${summary.totalPlayers}`}{summary.forbidden != null && ` · 禁选 ${summary.forbidden}`}）</>}</small>
-    <div className={`bid-options ${large ? 'bid-stepper' : 'bid-direct'}`} role="group" aria-label="选择预测赢墩数" aria-busy={pendingBid != null}
-      onKeyDown={event => {
-        const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-        if (!direction || locked) return;
-        event.preventDefault();
-        if (large) {
-          step(direction);
-          event.currentTarget.querySelector<HTMLButtonElement>('.bid-commit')?.focus();
-        } else {
-          const current = Number((event.target as HTMLElement).dataset.bid);
-          event.currentTarget.querySelector<HTMLButtonElement>(`[data-bid="${legal[legal.indexOf(current) + direction]}"]`)?.focus();
-        }
-      }}>
-      {Array.from({ length: large ? 3 : summary.cardsPerRound + 1 }, (_, bid) =>
-        <button type="button" key={bid} className="bid" data-bid={bid} disabled={locked || !legal.includes(bid)} aria-disabled={bid === summary.forbidden || undefined}
-          data-bid-forbidden={bid === summary.forbidden || undefined} aria-label={bid === summary.forbidden ? summary.forbiddenText : `预测赢 ${bid} 墩`}
-          title={bid === summary.forbidden ? summary.forbiddenText : undefined} onClick={() => choose(bid)}>{bid}</button>)}
-      {large && <>
+  return <div className="bid-workbench" onKeyDown={event => {
+    if (locked || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const source = Number((event.target as HTMLElement).dataset.bid);
+    const start = legal.includes(source) ? legal.indexOf(source) : index;
+    const next = event.key === 'Home' ? legal[0] : event.key === 'End' ? legal.at(-1)
+      : legal[start + (event.key === 'ArrowLeft' ? -1 : 1)];
+    if (next == null) return;
+    setDraft(next);
+    if (!large) event.currentTarget.querySelector<HTMLButtonElement>(`[data-bid="${next}"]`)?.focus();
+  }}>
+    <small className="bid-prompt" role="status">
+      {'predicted' in summary ? `已叫 ${summary.predicted}/${size} · ${summary.deltaText}` : `已交 ${summary.submittedCount}/${summary.totalPlayers} 人`}
+      {summary.forbidden != null && ` · 禁选 ${summary.forbidden}：总和不能等于 ${size}`}
+    </small>
+    <div className={`bid-options ${large ? 'bid-stepper' : 'bid-direct'}`} role="group" aria-label="选择预测赢墩数" aria-busy={pendingBid != null}>
+      {large ? <>
+        <div className="bid-shortcuts" role="group" aria-label="快速选择草稿">
+          {[0, Math.floor(size / 2), size].filter(n => legal.includes(n)).map(n =>
+            <button type="button" key={n} data-bid-quick={n} aria-pressed={value === n} disabled={locked} onClick={() => setDraft(n)}>{n}</button>)}
+        </div>
         <button type="button" aria-label="减少一墩" disabled={locked || index <= 0} onClick={() => step(-1)}>−</button>
         <output aria-label="预测墩数" aria-live="polite">{value} 墩</output>
         <button type="button" aria-label="增加一墩" disabled={locked || index >= legal.length - 1} onClick={() => step(1)}>＋</button>
-        <button type="button" className="primary bid-commit" data-bid={value} disabled={locked} onClick={() => choose(value)}>确定</button>
-      </>}
+      </> : Array.from({ length: size + 1 }, (_, bid) =>
+        <button type="button" key={bid} className="bid" data-bid={bid} aria-pressed={value === bid}
+          disabled={!legal.includes(bid) || locked} aria-disabled={!legal.includes(bid) || locked}
+          data-bid-forbidden={bid === summary.forbidden || undefined} aria-label={bid === summary.forbidden ? summary.forbiddenText : `预测赢 ${bid} 墩`}
+          title={bid === summary.forbidden ? summary.forbiddenText : undefined} onClick={() => setDraft(bid)}>{bid}</button>)}
     </div>
+    <button type="button" id="confirm-bid" className="primary bid-commit" data-bid-commit={value} disabled={locked}
+      onClick={() => commit(value)}>{pendingBid != null ? '正在提交…' : `确认叫 ${value} 墩`}</button>
+  </div>;
+}
+
+function TrumpOptions({ model, vm }: TableProps) {
+  const { state, me, pendingTrump } = model;
+  const counts = suitHandCounts(state, me);
+  const [draft, setDraft] = useState<Suit | null>(pendingTrump ?? null);
+  const locked = !vm.interactionState.canAct || pendingTrump != null;
+  const nameOf = (suit: Suit) => SUIT_NAMES[suit].split(' · ')[0];
+  return <>
+    <div className="trump-options">{(SUITS as Suit[]).map(suit =>
+      <button key={suit} type="button" data-trump={suit} onClick={() => setDraft(suit)} className={`suit-chip ${suit}`}
+        aria-label={`选择${nameOf(suit)}色为主牌${counts ? `，手牌 ${counts[suit]} 张` : ''}`}
+        disabled={locked} aria-pressed={draft === suit} data-submitting={pendingTrump === suit || undefined}>
+        <Icon name={suit} />{nameOf(suit)}{!counts && '色'}{counts && <small className="suit-hand-count"> · {counts[suit]}张</small>}
+      </button>)}</div>
+    <button type="button" id="confirm-trump" className="primary trump-commit" disabled={!draft || locked}
+      onClick={() => { if (draft && !locked) model.actions?.submitTrump(draft); }}>
+      {pendingTrump != null ? '正在提交…' : draft ? `确认选${nameOf(draft)}为主牌` : '请先选择主牌花色'}
+    </button>
   </>;
 }
 
-function TrumpOptions({ model }: { model: RoomModel }) {
-  const { state, me, pendingTrump } = model;
-  const counts = suitHandCounts(state, me);
-  return <div className="trump-options">{(SUITS as Suit[]).map(suit => {
-    const name = SUIT_NAMES[suit].split(' · ')[0];
-    return <button key={suit} type="button" data-trump={suit} onClick={() => model.actions?.submitTrump(suit)} className={`suit-chip ${suit}`}
-      disabled={pendingTrump != null || !actionableTurn(state, me, { connected: model.practice || model.networkReady, spectating: model.spectating })}
-      data-submitting={pendingTrump === suit || undefined} aria-label={`选择${name}色为主牌${counts ? `，手牌 ${counts[suit]} 张` : ''}`}>
-      <Icon name={suit} />{counts ? <>{name}<small className="suit-hand-count"> · {counts[suit]}张</small></> : `${name}色`}
-    </button>;
-  })}</div>;
+function ActionDock({ model, vm }: TableProps) {
+  const { dockMode, interactionState: interaction } = vm;
+  if (dockMode === 'trickEnd' || dockMode === 'roundEnd') return <Settlement model={model} vm={vm}/>;
+  if (dockMode === 'trump' || dockMode === 'bid') {
+    const Controls = dockMode === 'bid' ? BidWorkbench : TrumpOptions;
+    return <section className={`action-panel bid-phase-${dockMode} your-action`} tabIndex={-1} data-your-turn={interaction.canAct || undefined}>
+      <Controls key={`${model.roomEpoch}:${model.state.round}`} model={model} vm={vm}/>
+    </section>;
+  }
+  if (dockMode === 'play' || dockMode === 'spectating') return null;
+  return <div className={`turn-status-dock wait-freeze-pill${model.state.phase === 'bid' ? ' bid-wait-pill' : ''}`}
+    role="status" data-freeze-reason={interaction.freezeReason}>
+    {interaction.freezeReason === 'actor-offline' ? <TurnCountdown model={model} vm={vm} compact/> : interaction.statusText}
+    {interaction.canHostResume && <button type="button" id="inline-resume" className="primary" onClick={model.actions?.togglePause}>继续对局</button>}
+  </div>;
 }
 
 export const LastTrickPeek = memo(function LastTrickPeek({ model }: { model: RoomModel }) {
@@ -262,38 +297,32 @@ export const LastTrickPeek = memo(function LastTrickPeek({ model }: { model: Roo
     (before.events === after.events || JSON.stringify(events(before)) === JSON.stringify(events(after)));
 });
 
-export function TableScreen({ model }: { model: RoomModel }) {
-  const { state, me, spectating, practice, networkReady, domestic } = model;
-  const player = state.players.find(p => p.id === me), selfIndex = state.players.findIndex(p => p.id === me);
-  const myTurn = !spectating && state.players[state.turn]?.id === me;
+export function TableScreen({ model, vm = deriveTableViewModel(model), children }: { model: RoomModel; vm?: TableViewModel; children?: ReactNode }) {
+  const { state, me, domestic } = model;
+  const selfIndex = vm.seatStates.findIndex(seat => seat.isSelf), player = state.players[selfIndex];
   const done = ['trickEnd', 'roundEnd', 'finished'].includes(state.phase);
-  const lead = leadInfo(state);
   const currentWinner = state.trick.length ? winner(state.trick, state.trump, state.options.deckMode) : null;
-  const yourTurn = actionableTurn(state, me, {connected:practice || networkReady, spectating});
-  const bidding = state.phase === 'bid' ? bidSummary(state) : null;
-  const actor = shortSeatName(state.players[state.turn]?.name, state.turn, false, false);
-  const waiting = bidding && !state.canBid
-    ? ('predicted' in bidding && bidding.public ? `等${actor}叫墩 · 已叫 ${bidding.predicted}/${bidding.cardsPerRound}` : `等待预估 · 已交 ${bidding.submittedCount}/${bidding.totalPlayers}`)
-    : state.phase === 'trump' && !myTurn ? `等${actor}选主` : '';
   const links = useRef<SVGSVGElement>(null);
   const hasPlays = state.trick.length > 0;
   useLayoutEffect(() => { if (!hasPlays) links.current?.replaceChildren(); }, [hasPlays]);
   return <div className="game-layout"><main>
     <section className="table"><div id="scene-host" className="scene-host" aria-hidden="true" /><div className="table-props" aria-hidden="true"><i className="prop-candle candle-left" /><i className="prop-candle candle-right" /><i className="prop-book">✦</i><i className="prop-orb" /><i className="prop-deck" /><i className="prop-coins" /></div><div className="table-ring" />
-      <div className="north-badge">
+      <div className="north-badge" data-timer={vm.interactionState.countdown.visible || undefined}>
         <span className="roundbar" aria-label={`第 ${state.round} 轮，共 ${state.maxRounds} 轮；已完成 ${state.completedTricks} 墩，共 ${state.cardsPerRound} 墩；顺时针出牌`}>R{state.round}/{state.maxRounds}</span>
         <span aria-hidden="true">·</span><div className="trump-display" role="status" aria-live="polite" aria-atomic="true" />
+        {vm.interactionState.countdown.visible && <TurnCountdown model={model} vm={vm}/>}
       </div>
-      {waiting && <div className="bid-wait-pill" role="status">{waiting}</div>}
-      <div className="opponents" data-count={state.players.length} aria-label="围桌席位">{state.players.filter(p => p.id !== me).map(p => {
-        const index = state.players.findIndex(other => other.id === p.id), seat = relativeSeat(index, selfIndex, state.players.length);
-        const identity = `${p.name} · 实赢 ${p.won} · 预测 ${p.bid ?? (p.bidSubmitted ? '已锁定' : '未预测')}${index === state.dealer ? ' · 庄家' : ''}${!p.online ? ' · 离线' : ''}`;
-        const active = !done && !(state.phase === 'bid' && state.options.predictionMode !== 'public') && state.turn === index;
-        return <div key={p.id} className={`player ${lead?.seat === index ? 'lead-seat' : ''} ${!p.online ? 'offline' : ''} ${active ? 'active' : ''}`} role="group" aria-label={identity} data-target-state={visibleTargetState(state, p)} data-seat={seat} data-player={p.id} title={identity}>
-          <SeatDetails model={model} player={p} index={index} dealer={index === state.dealer} lead={lead?.seat === index ? lead : null}>
+      <div className="opponents" data-count={state.players.length} aria-label="围桌席位">{vm.seatStates.filter(seat => !seat.isSelf).map(seat => {
+        const { index, isDealer, isLead, isOffline, isActive, isReconnectTarget, targetState } = seat;
+        const p = state.players[index];
+        const identity = `${p.name} · 实赢 ${p.won} · 预测 ${p.bid ?? (p.bidSubmitted ? '已锁定' : '未预测')}${isDealer ? ' · 庄家' : ''}${isOffline ? ' · 离线' : ''}`;
+        return <div key={p.id} className={`player ${isLead ? 'lead-seat' : ''} ${isOffline ? 'offline' : ''} ${isActive ? 'active' : ''} ${isDealer ? 'dealer' : ''}`}
+          role="group" aria-label={identity} data-reconnect-target={isReconnectTarget || undefined} data-target-state={targetState}
+          data-seat={seat.relativeSeat} data-player={p.id} title={identity}>
+          <SeatDetails model={model} player={p} seat={seat}>
             <span className="seat-plate">
               <span className="seat-name" title={p.name}>{shortSeatName(p.name, index, false, false)}{domestic && (p.nicknameBadge ?? 0) > 1 && `#${p.nicknameBadge}`}</span>
-              <Prediction player={p} target={visibleTargetState(state, p)} />
+              <Prediction player={p} target={targetState} />
             </span>
           </SeatDetails>
         </div>;
@@ -306,12 +335,8 @@ export function TableScreen({ model }: { model: RoomModel }) {
         return <div key={play.card.id} className={`played ${winning ? 'winner' : ''} ${motion.enterMs < CARD_ENTER_MS ? 'card-enter' : ''} ${motion.collectMs !== null ? 'collect-winner' : ''}`} role="img" aria-label={`${owner.name}：${cardLabel(play.card)}${winning ? done ? '，赢墩' : '，当前领先' : ''}`} data-card-id={play.card.id} data-play-seat={seat} data-player={owner.id}><Card card={play.card} /><span className="card-contact-shadow" aria-hidden="true" /><small title={owner.name}><span className="played-name">{shortSeatName(owner.name, play.player, owner.id === me)}</span><span className="played-state" data-compact={status}>{status || '\u00a0'}</span></small></div>;
       })}</div>
     </section>
-    <OwnBadge model={model} player={player} />
-    {done ? <Settlement model={model} /> : (state.phase === 'bid' && state.canBid || state.phase === 'trump' && myTurn) &&
-      <section className={`action-panel bid-phase-${state.phase} your-action`} tabIndex={-1} data-your-turn={yourTurn || undefined}>
-        {state.phase === 'bid' ? <BidWorkbench key={`${model.roomEpoch}:${state.round}`} model={model} /> : <TrumpOptions model={model} />}
-      </section>}
-    {state.phase === 'play' && <span id="turn-countdown" className="sr-only" role="timer" />}
-    {!spectating && <Hand model={model} player={player} myTurn={myTurn} yourTurn={yourTurn} />}
-  </main><LastTrickPeek model={model} /><Scores model={model} /></div>;
+    {vm.showHand && <OwnBadge model={model} player={player} vm={vm}/>}
+    {vm.finishedShell ? children : <ActionDock model={model} vm={vm}/>}
+    {vm.showHand && <Hand model={model} player={player} vm={vm}/>}
+  </main>{!vm.finishedShell && <LastTrickPeek model={model} />}<Scores model={model} /></div>;
 }

@@ -18,19 +18,21 @@ export interface GameView {
   players: PlayerView[]; options: RuleOptions; round: number; maxRounds: number;
   cardsPerRound: number; completedTricks: number; dealer: number; turn: number; lastWinner: number;
   trump: Suit | null; reveal: CardView | null; legal: string[]; canBid: boolean; bids: number[];
-  foresightActive: boolean; spectatorCount?: number; turnDeadline?: number;
+  foresightActive: boolean; spectatorCount?: number; turnDeadline?: number | null;
   trick: {player: number; card: CardView}[];
   playedCards?: {player: number; card: CardView}[];
   events?: {type: string; round: number; trick?: number; completedTricks?: number}[];
   history: {round: number; cardsPerRound?: number; result: RoundResult[]}[];
-  log: string[];
+  log: string[]; publicEvents?: {seq: number; text: string}[];
   lifecycle?: {
     paused?: boolean; pauseReason?: string; hostOffline?: boolean; closeAfterRound?: boolean;
+    remainingMs?: number | null; reconnectPlayerId?: string | null; reconnectUntil?: number | null; reconnectRemainingMs?: number | null;
     reconnecting?: boolean; retentionDeadline?: number; resultsDeadline?: number | null; resultsConfirmed?: string[];
     reviewRemainingMs?: number | null; nextTrickAt?: number | null;
     continuationVote?: { accepted: string[]; voters: string[]; deadline: number };
   };
 }
+export type ScoreTab = 'ranking' | 'history' | 'log';
 export type HandSort = 'suit' | 'rank';
 export type LobbyPanel = 'players' | 'rules';
 export interface UIActions {
@@ -53,7 +55,7 @@ export interface UIActions {
   startGame(): void;
   changeBotDifficulty(value: string): void;
   addBot(fill: boolean): void;
-  removePlayer(id: string): void;
+  removePlayer(id: string, trigger: HTMLElement): void;
   invite(trigger: HTMLElement): void;
   copyRoomCode(trigger: HTMLElement): void;
   leave(trigger: HTMLElement): void;
@@ -73,6 +75,7 @@ export interface UIActions {
   changeSettings(open: boolean): void;
   toggleTableMenu(): void;
   closeTableMenu(): void;
+  selectScoreTab(tab: ScoreTab): void;
   toggleScores(): void;
   closeScores(): void;
   showPlayerDetails(id: string): void;
@@ -101,6 +104,7 @@ export interface UIModel {
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handPeekOpen: boolean;
   pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;
+  scoreTab: ScoreTab; disconnected?: boolean; serverClockOffset?: number;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
   confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;
   /** Legacy UI field for the independent table SFX switch. */

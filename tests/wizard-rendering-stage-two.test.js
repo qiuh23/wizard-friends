@@ -411,7 +411,7 @@ test('full stacks avoid reserved card slots in projection without rewriting unch
   const batch = table.assets.trickTokenPool.children[0], matrix = new THREE.Matrix4();
   const obstacles = [...table.tableProps.map(p => bounds(p.group)), ...table.assets.accents.map(p => bounds(p.wrapper))];
   let relocated = false;
-  for (const [width, height] of [[900, 541], [1024, 768], [1280, 720], [1440, 900], [1920, 1080]]) {
+  for (const [width, height] of [[900, 541], [900, 600], [900, 601], [1024, 768], [1280, 720], [1440, 900], [1920, 1080]]) {
     table.width = width;
     table.height = height;
     table.camera.aspect = width / height;
@@ -427,6 +427,10 @@ test('full stacks avoid reserved card slots in projection without rewriting unch
       assert.ok(layout);
       table.layoutSnapshot = { layout, canvasRect: { width, height, left: 0, top: 0 } };
       table.updateAssetLighting();
+      if (height <= 600) {
+        assert.equal(batch.count, 0, 'strip keeps token stacks off the compact felt');
+        continue;
+      }
       assert.equal(batch.count, n * 8, `${width}x${height}, ${n} players, peek=${handPeeking}`);
       const version = batch.instanceMatrix.version;
       table.layoutSnapshot = { layout, canvasRect: { ...table.layoutSnapshot.canvasRect } };

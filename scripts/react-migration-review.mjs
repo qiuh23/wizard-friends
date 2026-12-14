@@ -1,5 +1,7 @@
 import { chromium, expect } from '@playwright/test';
 import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
+import { reviewSizes as viewports, assertFinished, assertPlayClock, commitDraft } from './table-smoke-controls.mjs';
+import { BREAKPOINTS } from '../src/breakpoints.js';
 import fs from 'node:fs';
 import { createGame, addPlayer, act, viewFor, spectatorView } from '../src/game.js';
 import { createRandomStream } from '../src/random.js';
@@ -21,12 +23,11 @@ const selectedCase = process.env.MIGRATION_CASE || 'all';
 const webgl = process.env.MIGRATION_WEBGL !== '0';
 const errors = [], checks = [], screenshots = [];
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
-const viewports = [[1440, 900], [390, 844], [844, 390]];
 let activePage;
 
 function fixture({ count = 3, round = 20, phase = 'play', predictionMode = 'public', foresight = false, selfTurn = true } = {}) {
   const game = createGame(runtime.siteEdition);
-  game.randomState = createRandomStream(Array(11).fill(14));
+  game.randomState = createRandomStream(Array(11).fill(phase === 'trump' ? 4 : 14));
   for (let i = 0; i < count; i++) addPlayer(game, `p${i}`, ['青岚', '云舒', '风行', '清月', '星河', '林语'][i]);
   act(game, 'p0', { type: 'start', options: { ...DEFAULT_OPTIONS, predictionMode, foresight } });
   for (let step = 0; step < 30000; step++) {
@@ -46,7 +47,7 @@ function fixture({ count = 3, round = 20, phase = 'play', predictionMode = 'publ
 }
 
 async function contextPage(width, height, record, useWebGL = webgl) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 851, isMobile: width < 600, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width <= BREAKPOINTS.tabletMax, isMobile: width <= BREAKPOINTS.mobileMax, reducedMotion: 'reduce' });
   await context.addInitScript(({ record, sessionKey, suffix, useWebGL }) => {
     if (record) {
       const anchor = Date.now();
@@ -67,7 +68,7 @@ async function contextPage(width, height, record, useWebGL = webgl) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('dialog', dialog => { errors.push(`Unexpected browser ${dialog.type()} dialog`); void dialog.dismiss(); });
   await page.goto(base.href, { waitUntil: 'domcontentloaded' });
-  await page.locator(`${record ? '.own-status' : '#create'},#app > [role="alert"]`).first().waitFor();
+  await page.locator(`${record ? '.table' : '#create'},#app > [role="alert"]`).first().waitFor();
   const bootError = page.locator('#app > [role="alert"]');
   if (await bootError.count()) throw Error(`Production entry failed: ${await bootError.innerText()}`);
   if (record) await expect(page.locator('#notice')).toBeEmpty({ timeout: 6000 });
@@ -106,7 +107,7 @@ async function blank(page) {
     }
     throw Error('No visible blank table surface.');
   });
-  if (page.viewportSize().width < 851) await page.touchscreen.tap(point.x, point.y);
+  if (page.viewportSize().width <= BREAKPOINTS.tabletMax) await page.touchscreen.tap(point.x, point.y);
   else await page.mouse.click(point.x, point.y);
 }
 
@@ -123,7 +124,7 @@ async function selectCard(page, locator) {
     return null;
   });
   expect(point, `Card ${id} exposes a real touch/click surface`).not.toBeNull();
-  if (page.viewportSize().width < 851) await page.touchscreen.tap(point.x, point.y);
+  if (page.viewportSize().width <= BREAKPOINTS.tabletMax) await page.touchscreen.tap(point.x, point.y);
   else await page.mouse.click(point.x, point.y);
   try { await expect(page.locator(`.hand [data-card="${id}"]`)).toHaveClass(/selected/); }
   catch (error) {
@@ -154,7 +155,11 @@ async function assertDOMPrivacy(page, record) {
   if (!view.foresightActive) await expect(page.locator('.foresight-hands')).toHaveCount(0);
   if (view.options.predictionMode === 'secret' && ['bid', 'play', 'trickEnd'].includes(view.phase)) {
     for (const opponent of view.players.filter(player => player.id !== record.me && player.bidSubmitted)) {
-      await expect(page.locator(`[data-player="${opponent.id}"] .target-secret`)).toBeVisible();
+      const prediction = page.locator(`.opponents [data-player="${opponent.id}"] .prediction`);
+      await expect(prediction).toBeVisible();
+      await expect(prediction).toHaveAttribute('data-target-state', 'pending');
+      await expect(prediction).toHaveAttribute('aria-label', /预测 已锁定/);
+      await expect(prediction).toHaveText(`${opponent.won}/—`);
       expect(await page.locator(`[data-player="${opponent.id}"] .prediction`).innerText()).not.toMatch(/估\s*\d/);
     }
   }
@@ -168,11 +173,12 @@ async function fixtures() {
     const label = `${width}x${height}`;
     await expect(page.locator('.hand [data-card]')).toHaveCount(20);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await assertInViewport(page.locator('#confirm-play'), `${label}: confirm play`);
+    await assertPlayClock(page);
+    await expect(page.locator('#confirm-play')).toHaveCount(0);
     await assertDOMPrivacy(page, record);
     await screenshot(page, `table-${label}`);
     let nativeTouchScroll = null;
-    if (width < 851 && await page.locator('.hand').evaluate(node => node.scrollWidth > node.clientWidth + 10)) {
+    if (width <= BREAKPOINTS.tabletMax && await page.locator('.hand').evaluate(node => node.scrollWidth > node.clientWidth + 10)) {
       const cdp = await context.newCDPSession(page);
       const point = await page.locator('.hand').evaluate(node => {
         const r = node.getBoundingClientRect();
@@ -192,7 +198,9 @@ async function fixtures() {
     }
     const id = await selectCard(page, page.locator('.hand .playable').first());
     await expect(page.locator('#confirm-play')).toBeEnabled();
-    if (width >= 851) {
+    await assertInViewport(page.locator('#confirm-play'), `${label}: confirm play`);
+    await assertPlayClock(page);
+    if (width > BREAKPOINTS.tabletMax) {
       await page.mouse.move(10, 100);
       const fan = await page.locator('.hand').evaluate(node => ({ fan: node.classList.contains('desktop-fan'),
         poses: [...node.querySelectorAll('[data-card]')].map(card => ({ id: card.dataset.card,
@@ -219,11 +227,11 @@ async function fixtures() {
     }
     await blank(page);
     await expect(page.locator('.hand .selected')).toHaveCount(0);
-    await expect(page.locator('#confirm-play')).toBeDisabled();
+    await expect(page.locator('#confirm-play')).toHaveCount(0);
     await selectCard(page, page.locator('.hand .playable').first());
     await page.locator('#confirm-play').click();
     await expect(page.locator('.hand [data-card]')).toHaveCount(19);
-    checks.push({ case: '20-card-hand', viewport: label, selectionLiftAndNeighborSpace: width >= 851,
+    checks.push({ case: '20-card-hand', viewport: label, selectionLiftAndNeighborSpace: width > BREAKPOINTS.tabletMax,
       sortAndExpandPreserveSelection: true, blankDismissesFloatingLayers: true, confirmedExactlyOnce: true, domPrivacy: true, nativeTouchScroll });
     await context.close();
   }
@@ -234,7 +242,9 @@ async function fixtures() {
     await expect(page.locator('.opponents .player')).toHaveCount(5);
     await expect(page.locator('.hand [data-card]')).toHaveCount(10);
     await assertDOMPrivacy(page, record);
+    await selectCard(page, page.locator('.hand .playable').first());
     await assertInViewport(page.locator('#confirm-play'), 'Six-player confirm');
+    await assertPlayClock(page);
     await screenshot(page, `six-secret-${width}x${height}`);
     checks.push({ case: 'six-player-secret', viewport: `${width}x${height}`, concealedHandsAndBids: true });
     await context.close();
@@ -250,16 +260,29 @@ async function fixtures() {
     await assertDOMPrivacy(page, record);
     await assertInViewport(page.locator('[data-bid]').first(), 'Foresight prediction');
     await screenshot(page, `foresight-${width}x${height}`);
-    await page.locator('[data-bid]').first().click();
+    expect(await commitDraft(page)).toBe(true);
     await expect(page.locator('[data-bid]')).toHaveCount(0);
     checks.push({ case: 'foresight', viewport: `${width}x${height}`, ownCardsConcealed: true, otherCardsPermitted: true, prediction: true });
     await context.close();
+  }
+  if (selectedCase !== 'settlement') for (const phase of ['trump', 'bid']) {
+    const record = fixture({round: phase === 'trump' ? 13 : 10, phase});
+    for (const [width, height] of viewports) {
+      const {context, page} = await contextPage(width, height, record);
+      await assertDOMPrivacy(page, record);
+      if (phase === 'bid') await expect(page.locator('.bid-stepper output')).toBeVisible();
+      await assertInViewport(page.locator(phase === 'bid' ? '#confirm-bid' : '[data-trump="blue"]'), phase);
+      await screenshot(page, `${phase}-draft-${width}x${height}`);
+      expect(await commitDraft(page)).toBe(true);
+      await context.close();
+    }
   }
   for (const [width, height] of viewports) {
     console.log(`[migration] ${runtime.siteEdition} finished ${width}x${height}`);
     const record = fixture({ round: 20, phase: 'finished', selfTurn: false });
     const { context, page } = await contextPage(width, height, record);
     await expect(page.locator('.final-score-row')).toHaveCount(3);
+    await assertFinished(page, {host: true, peek: true});
     const totals = await page.locator('.final-total').evaluateAll(nodes => nodes.map(node => {
       const cell = node.getBoundingClientRect(), panel = node.closest('.final-results').getBoundingClientRect();
       return { left: cell.left, right: cell.right, visibleLeft: panel.left, visibleRight: panel.right };
@@ -279,10 +302,12 @@ async function fixtures() {
 
 const session = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) || 'null'), sessionKey);
 const state = async page => (await session(page))?.state;
-async function connected(page) { await page.locator('body[data-connection="connected"]').waitFor({ timeout: 30000 }); }
+async function connected(page) {
+  await page.locator('body[data-connection="connected"]').waitFor({ timeout: 30000 });
+  await expect.poll(async () => (await session(page))?.state?.players?.length ?? 0, { timeout: 10000 }).toBeGreaterThan(0);
+}
 async function actOnce(page, { allowPlay = true } = {}) {
-  if (await page.locator('[data-trump]').count()) { await page.locator('[data-trump]').first().click(); return true; }
-  if (await page.locator('[data-bid]').count()) { await page.locator('[data-bid]').first().click(); return true; }
+  if (await commitDraft(page)) return true;
   const saved = await session(page), view = saved?.state;
   if (allowPlay && view?.phase === 'play' && view.players[view.turn]?.id === saved.me && view.legal?.length) {
     await selectCard(page, page.locator(`.hand [data-card="${view.legal[0]}"]`));
@@ -347,6 +372,7 @@ async function reviewCompactRoomCode(page, code) {
   const original = page.viewportSize();
   try {
     await page.setViewportSize({width:320,height:568});
+    await page.locator('#table-menu').click();
     const chip = page.getByRole('button', {name:'复制房间码', exact:true});
     await expect(chip).toHaveText(code);
     const button = await chip.boundingBox();
@@ -359,6 +385,7 @@ async function reviewCompactRoomCode(page, code) {
         button.y >= box.y + box.height || box.y >= button.y + button.height).toBe(true);
     }
   } finally {
+    if (await page.locator('#table-menu-panel').isVisible()) await page.locator('#table-menu').click();
     await page.setViewportSize(original);
   }
   checks.push('320px in-game room code remains a 44px target and clears the round bar, return chip and toolbar controls');
@@ -384,6 +411,9 @@ async function network() {
     }
     const [host, guest, other] = pages;
     await host.locator('#create').click(); await connected(host);
+    await showLobbyPanel(host, 'players');
+    await expect(host.locator('#addbot')).toBeVisible();
+    await expect(host.locator('.lobby-start-dock #start')).toBeDisabled();
     const code = await host.locator('.room-code-chip').innerText();
     await reviewRoomChrome(host, code);
     for (const page of [guest, other]) {
@@ -392,6 +422,7 @@ async function network() {
     }
     for (const page of pages) await expect.poll(async () => (await state(page))?.players.length).toBe(3);
     for (const page of pages) await screenshot(page, `waiting-${page.viewportSize().width}x${page.viewportSize().height}`);
+    await showLobbyPanel(host, 'rules');
     await chooseLobbyRule(host, 'predictionMode', 'secret');
     await chooseLobbyRule(host, 'short', 'true');
     await chooseLobbyRule(host, 'foresight', 'false');
@@ -417,9 +448,12 @@ async function network() {
     contexts.push(spectator);
     const watch = await spectator.newPage(); watch.on('pageerror', error => errors.push(error.message));
     await watch.goto(`${base.href}?room=${code}&watch=1`); await connected(watch);
+    await expect.poll(async () => (await state(watch))?.players?.length).toBe(3);
     expect((await state(watch)).players.every(player => player.hand === undefined && player.bid == null)).toBe(true);
     await expect(watch.locator('.hand [data-card],[data-bid]')).toHaveCount(0);
-    await host.locator('#room-pause').click();
+    await assertPlayClock(host);
+    await control(host, '#room-pause');
+    await expect(host.locator('#turn-countdown')).toHaveAttribute('data-countdown-mode', 'paused');
     await expect.poll(async () => (await state(guest)).lifecycle?.paused).toBe(true);
     const stable = await state(host);
     const identity = { me: (await session(host)).me, players: stable.players, round: stable.round, phase: stable.phase };
@@ -441,7 +475,7 @@ async function network() {
       await expect(host.locator('#chat-messages')).toContainText('React 迁移实测');
       await guest.locator('#close-chat').click();
     } else for (const page of [...pages, watch]) await expect(page.locator('#chat-toggle,#room-chat,#rename-input')).toHaveCount(0);
-    await host.locator('#room-pause').click();
+    await host.locator('#inline-resume').click();
     await expect.poll(async () => (await state(guest)).lifecycle?.paused).toBe(false);
     for (let step = 0; step < 20 && !(await state(host)).history.length; step++) {
       for (const page of pages) await actOnce(page);
@@ -452,9 +486,29 @@ async function network() {
     for (const page of [...pages, watch]) await expect.poll(async () => (await state(page)).history).toEqual(results);
     await expect.poll(async () => (await state(host)).round, { timeout: 10000 }).toBe(2);
     await host.locator('#table-scores').click();
-    await expect(host.locator('.score-ledger tbody tr:not(.in-progress)')).toHaveCount(1);
+    await host.locator('#tab-history').click();
+    await expect(host.locator('.score-ledger tbody tr')).toHaveCount(2);
+    await expect(host.locator('.score-ledger tbody tr').first().locator('td b')).toHaveCount(3);
+    await expect(host.locator('.score-ledger tbody tr').first()).not.toContainText('…');
+    await expect(host.locator('.score-ledger tbody tr').last()).toContainText('…');
     await screenshot(host, 'network-scores');
+    await host.keyboard.press('Escape');
+    await expect(host.locator('#table-scores')).toBeFocused();
+    await host.locator('#table-scores').click();
+    await expect(host.locator('#tab-history')).toHaveAttribute('aria-selected', 'true');
+    await host.locator('#tab-log').click();
+    await expect(host.locator('#panel-log')).toBeVisible();
     await blank(host);
+    const seat = host.locator('.opponents .seat-details').first();
+    const playerId = await seat.getAttribute('data-player-details');
+    await seat.click();
+    await expect(host.locator('#tab-log')).toHaveAttribute('aria-selected', 'true');
+    await host.locator('#tab-ranking').click();
+    await expect(host.locator('.score-row-focus')).toHaveAttribute('data-player-row', playerId);
+    await host.locator('.score-context button').click();
+    await expect(host.locator('thead .ledger-focus')).toHaveAttribute('data-player-col', playerId);
+    await host.keyboard.press('Escape');
+    await expect(seat).toBeFocused();
     // A real departure confirmation can be cancelled, and returning to home via
     // local recovery preserves the same player's permission view on reconnect.
     const guestId = (await session(guest)).me;
@@ -484,6 +538,7 @@ async function network() {
     for (const page of [...pages, watch]) {
       await expect.poll(async () => (await state(page)).history).toEqual(finalHistory);
       await expect(page.locator('.final-score-row')).toHaveCount(3);
+      await assertFinished(page, {host: page === host});
     }
     for (const page of pages) await screenshot(page, `network-finished-${page.viewportSize().width}x${page.viewportSize().height}`);
     await host.locator('#rematch').click();

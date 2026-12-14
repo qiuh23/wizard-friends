@@ -1,5 +1,4 @@
 import { RULE_CHOICES } from './rules-options.js';
-import { icon } from './ui-icons.js';
 
 export const RULE_LABELS = {
   deckMode: { title: '牌库', values: { standard: '标准牌库', mono: '单色牌库' }, hint: '单色限 3–4 人，各自独立牌库，4 张起递增。' },
@@ -53,20 +52,4 @@ export function ruleChipReason(key, value, state) {
   if (key === 'deckMode' && value === 'mono' && state.players.length > 4) return '限 3–4 人';
   if (key === 'strict' && state.options.predictionMode !== 'public') return '需公开预估';
   return '';
-}
-
-export function ruleSetupHTML(state, isHost, connection) {
-  const marks = { deckMode: 'cards', predictionMode: 'target', strict: 'sort', foresight: 'eye', short: 'clock' };
-  const estimate = estimatedRoundsInfo(state.options, state.players.length);
-  const lockReason = ruleSetupLockReason(state, isHost, connection);
-  const lockNote = lockReason ? `<p class="rules-lock-note" role="note">${lockReason}</p>` : '';
-  const field = ([key, values]) => {
-    const labels = RULE_LABELS[key];
-    return `<fieldset data-rule="${key}"><legend>${icon(marks[key])}${labels.title}</legend><div class="rule-choices">${values.map(value => {
-      const checked = state.options[key] === value;
-      const reason = ruleChipReason(key, value, state);
-      return `<label class="rule-chip${checked ? ' is-selected' : ''}${reason ? ' is-unavailable' : ''}${lockReason ? ' is-readonly' : ''}"><input type="radio" name="${key}" value="${value}" ${checked ? 'checked' : ''} ${lockReason || reason ? 'disabled' : ''}><span>${labels.values[value]}</span>${reason ? `<small class="rule-chip-reason">${reason}</small>` : ''}</label>`;
-    }).join('')}</div><p class="rule-hint">${labels.hint}</p></fieldset>`;
-  };
-  return `<section class="rules-setup" aria-label="整局玩法${isHost ? '，房主选择' : '，由房主选择'}"><header class="salon-card-header rules-card-header"><h2 class="salon-card-title"><span class="ritual-star" aria-hidden="true">◆</span>整局玩法</h2><span class="salon-round-estimate"${estimate.invalid ? ' data-invalid="true"' : ''} role="status">${estimate.label}</span></header>${lockNote}<form id="rules-form"><div class="rule-groups">${field(['short', RULE_CHOICES.short])}<details class="advanced-variants"><summary>进阶变体 ▾ <small>${variantSummary(state.options)}</small></summary>${Object.entries(RULE_SETUP_CHOICES).filter(([key]) => key !== 'short').map(field).join('')}</details></div></form></section>`;
 }

@@ -1,5 +1,6 @@
 import { chromium, expect } from '@playwright/test';
-import { showLobbyPanel } from './lobby-smoke-controls.mjs';
+import { reviewSizes, assertFinished, assertPlayClock, commitDraft } from './table-smoke-controls.mjs';
+import { showLobbyPanel, chooseLobbyRule } from './lobby-smoke-controls.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from '../server/index.js';
@@ -10,7 +11,7 @@ mkdirSync('output/playwright',{recursive:true});
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',headless:true,args:['--disable-webgl']});
 const errors=[], results=[];
 const assertCN=async page=>{
-  await expect(page.locator('[data-safety-notice],#safety-notice,#chat-input,#chat-form,#chat-toggle,#room-chat,#rename-toggle,#rename-panel,.chat-notices,.chat-unread,[data-server-entry]')).toHaveCount(0);
+  await expect(page.locator('#room-social,[data-chat-host],[data-rename-host],[data-safety-notice],#safety-notice,#chat-input,#chat-form,#chat-toggle,#room-chat,#rename-toggle,#rename-panel,.chat-notices,.chat-unread,[data-server-entry]')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('旧自由昵称');
 };
 try {
@@ -40,9 +41,20 @@ try {
    const code=(await page.locator('.room-code-chip').textContent()).trim();
    if(edition==='cn') {await assertCN(page);await expect(page.locator('#random-nickname')).toHaveCount(0);}
    else {
-    await page.locator('#chat-toggle').click();await page.locator('#chat-input').fill('海外聊天恢复');await page.locator('#chat-form button').click();await expect(page.locator('#chat-messages')).toContainText('海外聊天恢复');
+    await page.locator('#chat-toggle').click();await page.locator('#chat-input').fill('海外聊天恢复');await page.locator('#chat-form button').click();
+    await expect(page.locator('#chat-messages [data-seq]')).toContainText('海外聊天恢复');
+    await expect(page.locator('[data-delivery]')).toHaveCount(0);
+    await page.locator('#close-chat').click();
    }
-   await page.locator('#addbot').click();await page.locator('#addbot').click();
+   await expect(page.locator('.lobby-start-dock #start')).toBeDisabled();
+   for (const count of [1, 2]) {
+    await page.locator('#addbot').click();
+    await expect(page.locator('.bot-seat')).toHaveCount(count);
+   }
+   await showLobbyPanel(page, 'rules');
+   await chooseLobbyRule(page, 'short', true);
+   await expect(page.locator('.rule-sync')).toHaveText('已同步');
+   await expect.poll(() => page.evaluate(edition=>JSON.parse(sessionStorage.getItem(edition==='cn'?'wizard-room-session:aliyun':'wizard-room-session')||'null')?.me ?? null,edition)).toBeTruthy();
    const identity=await page.evaluate(edition=>JSON.parse(sessionStorage.getItem(edition==='cn'?'wizard-room-session:aliyun':'wizard-room-session')).me,edition);
    await page.reload();await expect(page.locator('#start')).toBeEnabled();
    expect(await page.evaluate(edition=>JSON.parse(sessionStorage.getItem(edition==='cn'?'wizard-room-session:aliyun':'wizard-room-session')).me,edition)).toBe(identity);
@@ -51,17 +63,40 @@ try {
    await page.locator('#start').click();await expect(page.locator('.table')).toBeVisible();
    const watcher=await context.newPage();await watcher.goto(base+`?room=${code}&watch=1`);await expect(watcher.locator('.table')).toBeVisible();
    if(edition==='cn')await assertCN(watcher);
-   for(const viewport of [{width:1440,height:900},{width:844,height:390}]) {
+   await expect(watcher.locator('.hand, #confirm-bid, #confirm-trump, #addbot')).toHaveCount(0);
+   await expect.poll(async () => {
+    await commitDraft(page);
+    return page.locator('body[data-phase="play"] .hand-section[data-your-turn="true"]').count();
+   }, { timeout: 30000 }).toBe(1);
+   for(const [width,height] of reviewSizes) {
+    const viewport = {width,height};
     await page.setViewportSize(viewport);
+    await assertPlayClock(page);
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     if(edition==='cn') {
      await assertCN(page);
      await expect(page.locator('.own-name')).toContainText('北落师门');
      expect(await page.locator('.own-name').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
     }
-    await page.screenshot({path:`output/playwright/edition-${edition}-${viewport.width}.png`,fullPage:true});
+    await page.screenshot({path:`output/playwright/edition-${edition}-${width}x${height}.png`,fullPage:true});
     results.push({edition,viewport,online:true,spectator:true,identityRecovery:true});
    }
+   // The two bots act on the real authority. Only advance this browser's own turn.
+   for (let step = 0; step < 140; step++) {
+    await page.locator('.finished-shell, #confirm-bid, #confirm-trump, .hand-section[data-your-turn="true"] .playable').first().waitFor({timeout:30000});
+    if (await page.locator('.finished-shell').isVisible()) break;
+    if (await commitDraft(page)) continue;
+    const legal = page.locator('.hand-section[data-your-turn="true"] .playable').last();
+    const id = await legal.getAttribute('data-card');
+    if (!await page.locator('#confirm-play').isVisible()) await legal.click();
+    await page.locator('#confirm-play').click();
+    await expect(page.locator(`.hand [data-card="${id}"]`)).toHaveCount(0);
+   }
+   await assertFinished(page, {host:true, peek:true});
+   await assertFinished(watcher);
+   if (edition==='cn') { await assertCN(page); await assertCN(watcher); }
+   await page.locator('#rematch').click();
+   await expect(page.locator('.lobby-start-dock #start')).toBeEnabled();
    const foreign=await context.newPage();await foreign.goto(base+`?room=${edition==='cn'?'C':'A'}-ABCDEFGH&watch=1`);
    await expect(foreign.locator('[role=alert]')).toHaveText('此邀请不属于当前站点，请向房主确认原始邀请链接。');expect(new URL(foreign.url()).origin).toBe(new URL(base).origin);await foreign.close();
    expect(ws.every(url=>new URL(url).host===new URL(base).host)).toBe(true);

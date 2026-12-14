@@ -49,7 +49,8 @@ test('the score panel is retained and only computes history when the details tab
   assert.equal(reads, 0);
   assert.equal(find('#table-score-panel'), panel);
   assert.equal(find('.history-scroll'), undefined);
-  const open = { ...model, state: next, scoresOpen: true };
+  const open = { ...model, state: next, scoresOpen: true, scoreTab: 'ranking',
+    actions: {selectScoreTab: tab => { open.scoreTab = tab; }} };
   renderUI(open);
   assert.equal(reads, 0);
   assert.equal(find('#tab-ranking').getAttribute('aria-selected'), 'true');
@@ -57,7 +58,7 @@ test('the score panel is retained and only computes history when the details tab
   assert.equal(find('#panel-history').getAttribute('hidden'), '');
   assert.equal(find('.history-scroll'), undefined);
   dispatch('click', find('#tab-history'));
-  renderUI(open);
+  renderUI({...open});
   assert.ok(reads > 0);
   assert.equal(find('#tab-history').getAttribute('aria-selected'), 'true');
   assert.equal(find('#panel-history').getAttribute('hidden'), null);
@@ -67,8 +68,8 @@ test('the score panel is retained and only computes history when the details tab
   assert.equal(find('#table-score-panel'), panel);
   assert.equal(find('.history-scroll'), undefined);
   renderUI(open);
-  assert.equal(find('#tab-ranking').getAttribute('aria-selected'), 'true');
-  assert.equal(reads, readsAfterClosing);
+  assert.equal(find('#tab-history').getAttribute('aria-selected'), 'true');
+  assert.ok(reads > readsAfterClosing);
 });
 
 test('quick play defaults off and preserves only an explicitly enabled preference', () => {
@@ -139,9 +140,9 @@ test('rapid host edits survive earlier state snapshots and start uses the latest
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const sent = [];
   const context = {
-    state: { phase: 'lobby', options: DEFAULT_OPTIONS }, isHost: true,
+    state: { phase: 'lobby', options: DEFAULT_OPTIONS }, isHost: true, spectating:false,
     ruleDraft: null, pendingRuleSync: [], normalizeOptions, RULE_CHOICES,
-    updateUIDraft() {}, send(action) { sent.push(action); return true; },
+    notify() {}, updateUIDraft() {}, send(action) { sent.push(action); return true; },
   };
   runInNewContext(source.slice(source.indexOf('function sameRuleOptions('), source.indexOf('function removePlayer(')), context);
   context.configureRules('short', true);
@@ -231,10 +232,10 @@ test('React preserves page identity within a screen and replaces it at screen tr
     players: [...lobbyState.players, {id:'p1', name:'星河', online:true}],
     trick: [{player:1, card:{id:'r7', kind:'number', suit:'red', rank:7}}],
   };
-  const game = { ...lobby, state, scoresOpen: true, spectating: true };
+  const game = { ...lobby, state, scoresOpen: true, spectating: true, actions: {selectScoreTab: tab => { game.scoreTab = tab; }} };
   renderUI(game);
   dispatch('click', find('#tab-history'));
-  renderUI(game);
+  renderUI({...game});
   const tablePage = find('.page'), tableHost = find('#scene-host'), ledger = find('.history-scroll');
   const ledgerClose = find('.close-scores'), playedLinks = find('.played-links');
   assert.notEqual(tablePage, lobbyPage);
@@ -262,4 +263,84 @@ test('React preserves page identity within a screen and replaces it at screen tr
   renderUI({ ...game, state: { ...state, trick: [] } });
   assert.equal(find('.played-links'), playedLinks);
   assert.equal(playedLinks.children.length, 0);
+});
+
+test('clock subscribers tick independently of the table snapshot and stop when unsubscribed', () => {
+  const source = readFileSync('src/ui/store.ts','utf8');
+  const module = {exports:{}};
+  let subscribe;
+  runInNewContext(transformSync(source,{loader:'ts',format:'cjs'}).code, {
+    module, require:()=>({useSyncExternalStore(register,read) {subscribe = register; return read();}}),
+  });
+  const store = module.exports;
+  let renders = 0, ticks = 0;
+  store.publish(homeModel);
+  store.useUIModel();
+  subscribe(()=>renders++);
+  store.useClockNow();
+  const stop = subscribe(()=>ticks++);
+  store.tickClock(250);
+  store.tickClock(500);
+  assert.equal(store.useClockNow(),500);
+  stop();
+  store.tickClock(750);
+  assert.equal(ticks,2);
+  assert.equal(renders,0);
+  assert.equal(store.useUIModel(),homeModel);
+});
+
+test('inspection restores history scroll on reopen and the third tab shows the full permitted log', () => {
+  const {renderUI, find} = mountUI();
+  const state = {phase:'play', round:1, turn:0, trick:[], options:DEFAULT_OPTIONS, legal:[], history:[],
+    players:[{id:'a',name:'山',online:true},{id:'b',name:'海',online:true}],
+    log:Array.from({length:13},(_,i)=>'记录'+i), publicEvents:[{seq:45,text:'仅公开操作'}]};
+  const model = {...homeModel, me:'a', state, scoresOpen:true, scoreTab:'history', practice:true};
+  renderUI({...model,scoresOpen:false});
+  renderUI(model);
+  Object.assign(find('.history-scroll'),{scrollLeft:130,scrollTop:62});
+  renderUI({...model,scoresOpen:false});
+  renderUI({...model});
+  assert.equal(find('.history-scroll').scrollLeft,130);
+  assert.equal(find('.history-scroll').scrollTop,62);
+  renderUI({...model,scoreSource:'b'});
+  assert.equal(find('.ledger-focus').dataset.playerCol,'b');
+  assert.equal(find('#tab-history').getAttribute('aria-selected'),'true');
+  renderUI({...model,scoreTab:'log'});
+  assert.equal(find('#panel-log').find('.journal').children.length,13);
+  assert.equal(find('.history-scroll'),undefined);
+  renderUI({...model,scoreTab:'log',spectating:true,me:''});
+  assert.equal(find('#panel-log').find('.journal').children.length,1);
+  assert.equal(find('#panel-log').find('p').textContent,'仅公开操作');
+});
+
+test('lobby confirms removing a human, removes a bot immediately, and hides all add controls from visitors', () => {
+  const source = readFileSync('src/main.js','utf8');
+  const removed = [], notices = [];
+  const state = {phase:'lobby',options:DEFAULT_OPTIONS,players:[
+    {id:'host',name:'云',online:true},{id:'guest',name:'星',online:true},{id:'bot',name:'月',online:true,bot:true},
+  ]};
+  const ctx = {state,me:'host',isHost:true,spectating:false,networkReady:true,practice:false,
+    roomControl(type, data) {removed.push([type,data.id]);return true;},
+    notify:message=>notices.push(message), openRoomConfirmation(...args){ctx.confirmation=args;}};
+  runInNewContext(source.slice(source.indexOf('function removePlayer('),source.indexOf('function submitBid(')),ctx);
+  const {renderUI,find,dispatch} = mountUI();
+  const model = {...homeModel,...ctx,actions:{removePlayer:ctx.removePlayer}};
+  renderUI(model);
+  assert.ok(find('.lobby-table').find('#start'));
+  assert.ok(find('.bot-controls').find('#addbot'));
+  assert.ok(find('.readiness-checklist'));
+  const guest = find('[data-remove="guest"]');
+  dispatch('click',guest);
+  assert.deepEqual(ctx.confirmation.slice(0,2),['remove-player','移除玩家']);
+  assert.equal(ctx.confirmation[3],guest);
+  assert.deepEqual(removed,[]);
+  ctx.confirmation[4]();
+  dispatch('click',find('[data-remove="bot"]'));
+  assert.deepEqual(removed,[['remove','guest'],['remove','bot']]);
+  assert.match(notices[0],/已移除陪练 月/);
+  for (const patch of [{isHost:false},{spectating:true}]) {
+    renderUI({...model,...patch});
+    assert.equal(find('#addbot'),undefined);
+    assert.equal(find('[data-quick-add-bot=""]'),undefined);
+  }
 });

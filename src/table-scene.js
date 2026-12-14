@@ -1,3 +1,4 @@
+import { BREAKPOINTS, MEDIA_QUERIES } from './breakpoints.js';
 import * as THREE from 'three';
 import { cardImage, loadedCardImage } from './card-art.js';
 import { trumpStyle } from './trump-style.js';
@@ -567,7 +568,7 @@ export class TableScene {
     // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
     // Only the props move inward; the original oblique hero camera is retained.
     this.homePortrait = this.mode === 'hero'
-      && matchMedia('(max-width:640px) and (orientation:portrait)').matches;
+      && matchMedia(`${MEDIA_QUERIES.mobile} and (orientation:portrait)`).matches;
     const layoutKey = [width,height,compact,this.mode,this.foresight,this.low,this.homePortrait].join(':');
     const changed = layoutKey !== this.layoutKey;
     this.layoutKey = layoutKey;
@@ -584,7 +585,7 @@ export class TableScene {
     this.tableInlay.scale.set(1,1,1);
 
     if (this.mode === 'game') {
-      const mobile = width <= 600;
+      const mobile = width <= BREAKPOINTS.mobileMax;
       if (this.frameGameTable) this.frameGameTable(width, height);
       else frameTableCamera(this.camera, width, height, { compact });
       for (const surface of this.tableSurface) surface.scale.set(1,1,1);
@@ -601,7 +602,7 @@ export class TableScene {
       this.camera.fov = 43;
       for (const surface of this.tableSurface) surface.scale.set(1,1,1);
       this.camera.position.set(0,7.3,10.2);
-      if (this.mode === 'lobby' && width < 700) this.camera.position.multiplyScalar(1.4);
+      if (this.mode === 'lobby' && width <= BREAKPOINTS.mobileMax) this.camera.position.multiplyScalar(1.4);
       this.trump.scale.setScalar(1.5);
       this.trump.position.set(0, 1.9, 0);
     }
@@ -610,7 +611,7 @@ export class TableScene {
     this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
     }
     // Seats and reserved play slots may change without resizing the canvas.
-    if (changed || (supplied && (compact || width <= 850))) this.layoutDecorations(width, height);
+    if (changed || (supplied && (compact || width <= BREAKPOINTS.tabletMax))) this.layoutDecorations(width, height);
     this.updateAssetLighting();
     if (this.mode === 'game') { this.alignCardSeats(); this.alignTrump(); }
     this.cardsDirty = true;
@@ -624,7 +625,7 @@ export class TableScene {
   requestResize() { this.resizePending = true; this.requestDraw(); }
   canParallax() {
     return this.mode === 'hero' && !this.homePortrait && !this.low && !motionMedia.matches
-      && !this.homeOverlayOpen && !this.paused && this.width > 850;
+      && !this.homeOverlayOpen && !this.paused && this.width > BREAKPOINTS.tabletMax;
   }
   resetHeroParallax() {
     this.heroPointer?.set(0, 0);
@@ -765,12 +766,12 @@ export class TableScene {
     // A single circular inlay follows the table plane; the camera supplies its
     // ellipse. Do not squash it again for short landscape or stretch portrait.
     this.trumpRingMaterial.opacity = compact ? .28 : .34;
-    if (width > 850 && !compact) {
+    if (width > BREAKPOINTS.tabletMax && !compact) {
       for (const { group } of this.tableProps) group.scale.multiplyScalar(this.candles.includes(group) ? .55 : .68);
       return;
     }
     if (compact) {
-      for (const group of [this.book, this.deck, this.coins]) group.visible = !this.low && width >= 640;
+      for (const group of [this.book, this.deck, this.coins]) group.visible = !this.low && width >= BREAKPOINTS.mobileMax;
       this.orbStand.visible = !this.low;
     }
     for (const accent of this.assets?.accents ?? []) {
@@ -986,7 +987,7 @@ export class TableScene {
     this.dust.rotation.y=t*.014;
     this.dust.position.y=Math.sin(t*.25)*.12;
     if (this.outerDust) {
-      this.outerDust.visible = !this.low && this.mode === 'game' && this.width > 850 &&
+      this.outerDust.visible = !this.low && this.mode === 'game' && this.width > BREAKPOINTS.tabletMax &&
         this.width > this.height && this.host.closest('.table')?.dataset.layoutMode !== 'strip';
       this.outerDust.rotation.y = this.dust.rotation.y;
       this.outerDust.position.y = Math.sin(t*.25)*.05;

@@ -1,3 +1,4 @@
+import { isShortLandscape, MEDIA_QUERIES } from './breakpoints.js';
 import { desktopFan, shouldUseDesktopFan } from './hand-model.js';
 import { tableLayoutProfile } from './table-layout.js';
 
@@ -87,8 +88,8 @@ export class HandMotion {
   layout() {
     if(!this.hand)return;
     const hand = this.hand;
-    const desktop = matchMedia('(min-width:851px) and (min-height:541px)').matches;
-    this.landscape = document.body.dataset.tableLayout === 'strip';
+    this.landscape = isShortLandscape(window.innerWidth, window.innerHeight);
+    const desktop = !this.landscape && matchMedia(MEDIA_QUERIES.desktop).matches;
     const fanLandscape = tableLayoutProfile(window.innerWidth, window.innerHeight).landscape;
     const finePointer = matchMedia('(pointer:fine)').matches;
     this.canHover = finePointer && matchMedia('(hover:hover)').matches && (desktop || this.landscape);

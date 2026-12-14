@@ -14,3 +14,18 @@ export function patchDraft(patch: Partial<UIModel>) {
 export function useUIModel() {
   return useSyncExternalStore(subscribe, getSnapshot);
 }
+
+// Server-adjusted wall time has its own subscription. Never publish the table
+// snapshot just to advance a timer.
+let clockNow = Date.now();
+const timers = new Set<() => void>();
+const subscribeClock = (listener: () => void) => { timers.add(listener); return () => timers.delete(listener); };
+const readClock = () => clockNow;
+export function tickClock(now: number) {
+  if (clockNow === now) return;
+  clockNow = now;
+  timers.forEach(listener => listener());
+}
+export function useClockNow() {
+  return useSyncExternalStore(subscribeClock, readClock, readClock);
+}

@@ -207,3 +207,12 @@ Vite 生成的 `dist/_headers` 会覆盖从 `public/` 复制的同名文件。�
 ## 公开快照中的音效触发点
 
 - 隐藏预测模式下用 bidSubmitted 区分刚刚提交与已提交数值揭晓。末张牌可让 play 直接转到 roundEnd 或 finished，此时 trick 仍含末张牌，completedTricks 已递增，lastWinner 是座位下标。清桌后可对比同轮 playedCards，个人结算按 history 中的玩家 id 读取。见[第五阶段验证](HISTORY.md#audio-step-5)。
+
+## 练习模式的同步回执
+
+- 本地练习可在 `send()` 返回前经 `broadcast()` 同步触发界面更新。聊天行与改名草稿均应先登记请求再发送。对连续同文消息，用服务端序号限制一条快照消息只能确认一次。见 `tests/room-social.test.js`。
+
+## 响应式样式验收
+
+- 视口高度声明在同一规则内先写等值的 `vh` 再写 `dvh`，包括含 `min()` 和 `calc()` 的表达式。`tests/ui-stage4.test.js` 按声明逐项核对。
+- `tests/table-layout.test.js` 使用模拟尺寸验证布局计算。实际字宽、视口裁切、手牌命中及榜单滚动需另用 `scripts/table-smoke-controls.mjs` 的六组视口在两套浏览器脚本中验证。

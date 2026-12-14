@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { HomeScreen, JoinRoomModal, RoomHeading, LobbyScreen, LobbyStart } from './entry';
+import { HomeScreen, JoinRoomModal, RoomHeading, LobbyScreen } from './entry';
+import { deriveTableViewModel } from './view-model';
+import { FinishedShell } from './settlement';
 import { TableScreen, HandTools } from './table';
 import { RulesModal } from './rules-modal';
 import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, GameMenu, Lifecycle, LobbyNavigation, RoomConfirmation, ContinuationModal, ContinuationResume } from './chrome';
@@ -9,11 +11,12 @@ import type { UIModel, RoomModel } from './types';
 
 function Interface() {
   const model = useUIModel(), room = model as RoomModel;
-  const lobby = model.state?.phase === 'lobby';
+  const vm = deriveTableViewModel(model);
+  const lobby = vm.phaseShell === 'lobby';
   const screen = !model.state ? 'home' : lobby ? 'lobby' : 'game';
   return <>
     <LobbyNavigation model={model}/>
-    <div className="page" key={screen} data-screen-node={screen}>
+    <div className="page" key={screen} data-screen-node={screen} data-phase-shell={vm.phaseShell}>
       {(!model.state || lobby) && <header className={`topbar ${!model.state ? 'home-tools' : ''}`}>
         {!model.state && <div className="home-brand"><h1>巫师牌</h1><small>{model.domestic ? '国内站' : '海外站'}</small></div>}
         {lobby && <a className="brand" href={location.pathname}><span className="brand-icon">✦</span><span>巫师牌<small>WIZARD / FRIENDS TABLE</small></span></a>}
@@ -21,13 +24,16 @@ function Interface() {
           {model.state && !model.domestic && <button type="button" className="text-button" data-safety-notice="" onClick={event => model.actions?.showSafetyNotice(event.currentTarget)}>隐私 / 举报</button>}
           {!model.state && <RulesButton actions={model.actions}/>}<QuickSettings model={model}/>
         </div>
-        {lobby && <><LobbyStart model={room}/><span className="control-host" data-chat-host=""/></>}
+        {lobby && !model.domestic && <span className="control-host" data-chat-host=""/>}
       </header>}
       {!model.state ? <HomeScreen model={model}/> : null}
       {model.state && (lobby ? <>
-        <RoomHeading model={room}><LobbyOperations model={room}/><Lifecycle model={room}/><ContinuationResume model={room}/></RoomHeading><LobbyScreen model={room}/>
+        <RoomHeading model={room}><LobbyOperations model={room}/><Lifecycle model={room} vm={vm}/><ContinuationResume model={room}/></RoomHeading><LobbyScreen model={room}/>
       </> : <>
-        <TableScreen model={room}/><GameToolbar model={room}/><HandTools model={room}/><GameMenu model={room}/><Lifecycle model={room}/>
+        <TableScreen model={room} vm={vm}>
+          {vm.finishedShell && <FinishedShell model={room} vm={vm}/>}
+        </TableScreen>
+        <GameToolbar model={room}/>{vm.showHand && <HandTools model={room}/>}<GameMenu model={room}/><Lifecycle model={room} vm={vm}/>
       </>)}
       {model.spectating && <div className="spectator-banner">观战中 · 仅公开信息 · {model.state?.spectatorCount || 0} 人观战</div>}
     </div>

@@ -891,3 +891,23 @@
 - 基于 b66150d 实现[手机画质与默认音频](DECISIONS.md#mobile-quality-audio)。初测发现 320×568 六人牌槽与烛台相交，加入落位后投影复检。真实 GLB 在十种对局尺寸、3 至 6 人牌槽及高低档往返通过，七种竖屏首页尺寸通过三张展示牌避让检查。模拟音频和 React 开关验证首次手势前零上下文、零请求，以及直接静音和偏好恢复。
 - 语法、类型、两版构建及站点检查、Worker dry-run 和差异检查通过。dist 保留 global，Vite 仍提示牌桌分包超过 500 kB。全量测试 605/629 通过，23 项监听本地端口报 EPERM，1 项子服务器启动超时。无需监听的 605 项独立复跑全部通过。
 - 按要求未启动浏览器、提交或推送。更新了 music-smoke，实际音频解码与播放、移动端截图、帧率及完整联网测试留给 Neon 验收。
+
+<a id="wave-1-table-ui"></a>
+## 2026-12-14 · UI Wave 1
+
+- 落实[结构与交互决策](DECISIONS.md#wave-1-table-ui)。新增 `src/breakpoints.js`、`src/ui/view-model.ts`、`src/ui/timers.tsx`。调整 `src/` 下的 `main.js`、`table-layout.js`、`table-layout-dom.js`、`hand-motion.js`、`table-scene.js`、`room-social.js`、`chat-notices.js`、`rule-ui.js`、`table-summary.js`，删除旧模板 `src/settlement.js`。
+- 更新 `src/ui/` 下的 `chrome.tsx`、`entry.tsx`、`root.tsx`、`scores.tsx`、`settlement.tsx`、`table.tsx`、`store.ts`、`types.ts`，以及 `src/styles/` 下的 `entry-lobby.css`、`table-stage.css`、`hand-actions.css`、`overlays.css`。
+- 新增 `tests/` 下的 `breakpoints.test.js`、`view-model.test.js`、`room-social.test.js`、`social-dom.js`、`ui-static.js`。调整同目录的 `bid-controls.test.js`、`hand-model.test.js`、`home-redesign.test.js`、`home-table-center.test.js`、`seat-target.test.js`、`settlement.test.js`、`stage3-overhaul.test.js`、`table-layout.test.js`、`table-stage2-interaction.test.js`、`table-summary.test.js`、`ui-root.test.js`、`wizard-rendering-stage-two.test.js`。同步更新本记录及 DECISIONS、KNOWLEDGE。
+- 在排除未跟踪重名副本的临时源码目录运行 `npm run check` 通过。global、cn 两版 Vite 构建通过，仍有牌桌分包超 500 kB 提示。`npm test` 通过 619/643，23 项监听 127.0.0.1 报 EPERM，1 项子服务器启动超时。按名称核对后其余 619 项独立复跑全过。
+- 未启动浏览器，未提交或推送。下一波需核验六档视口的倒计时、行动区、手牌与终局榜单，统一 CSS 媒体查询与设计令牌，并在可监听端口的环境复跑集成测试。
+
+## 2026-12-14 · UI Wave 2
+
+- 按 [Wave 2 CSS 决策](DECISIONS.md#wave-2-css) 调整六份样式、设计文档、Impeccable 配置和国内版个人铭牌。同步 Playwright 两套验收脚本及辅助函数、样式与布局测试、Stage 5 美术变更清单。
+- 设计审计 84 个文件，0 错误、0 警告。类型检查通过。十份重点测试 117/117，含 844×541 与 844×600 六人桌模拟几何检查。全量 620/644，23 项监听本机端口报 EPERM，1 项等待子服务器监听超时。独立复跑其余 620 项全部通过，并比对测试名称一致。
+- 国内版与海外版构建通过，运行配置分别只包含阿里云、Cloudflare，仍有牌桌分包超过 500 kB 的提示。四份脚本通过语法检查，两个版本的六种练习快照均能用规则引擎生成。沙箱内未运行 Playwright。后续在允许浏览器和监听端口的环境核验视口、交互及完整测试。未提交或推送。
+
+## 2026-12-14 · UI Full Refactor Verification & Final Polish
+
+- 实机浏览器验收修复：空白点击关闭浮层时不再误清当前选中手牌（`src/main.js`）；`HandMotion.layout()` 直接读取 `isShortLandscape()` 消除缩屏切换后单卡偏移残留；宽屏对手铭牌放宽宽度上限避免 2–4 字昵称过早截断（`src/table-layout-dom.js`）；移动端 `#notice` 改为按 `--zone-header-bottom` 避让北侧局势栏（`src/styles/base.css`）；海外聊天发送失败追加重试/填回按钮后自动滚动到底部可见（`src/room-social.js`）。
+- 最终门禁全绿：`node ../game-design-skill/src/cli.ts --repo .` **0 error / 0 warning**、`npm run typecheck` 通过、`npm test` **644/644 通过**、国内/海外双站构建通过、`scripts/react-migration-review.mjs`（24 组多视口夹具 + 3 客户端 5 轮联机）通过、`scripts/site-edition-review.mjs`（`cn`/`global` × 6 档视口）通过、专项实机场景（6 人长昵称大轮次叫墩、整局暂停与一线恢复、单人断线保护倒计时、上一墩与键盘焦点、海外聊天限流失败与填回草稿）全部通过且截图核验无误。

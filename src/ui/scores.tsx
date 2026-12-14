@@ -1,5 +1,5 @@
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { RoomModel } from './types';
+import { memo, useLayoutEffect, useRef, type RefObject } from 'react';
+import type { RoomModel, ScoreTab } from './types';
 import { IconButton, Prediction } from './primitives';
 import { rankPlayers, scoreHistoryRows, scrollScorePanelToPlayer } from '../table-summary.js';
 import { shortSeatName } from '../table-layout.js';
@@ -31,23 +31,46 @@ function ScoreHistory({ model }: { model: RoomModel }) {
 
 function ScoreTabs({ model, panel }: { model: RoomModel; panel: RefObject<HTMLElement | null> }) {
   const { state, me, scoreSource } = model;
-  const [tab, setTab] = useState('ranking');
+  const tab = model.scoreTab ?? 'ranking';
+  const tabs: ScoreTab[] = ['ranking', 'history', 'log'];
+  const focused = state.players.find(p => p.id === scoreSource);
+  const positions = useRef({ranking: 0, history: 0, log: 0, column: 0, row: 0});
   useLayoutEffect(() => {
-    if (tab === 'history' && scoreSource) scrollScorePanelToPlayer(panel.current, scoreSource);
-  }, [tab, scoreSource]);
+    const node = panel.current;
+    if (!node || !model.scoresOpen) return;
+    const history = node.querySelector<HTMLElement>('.history-scroll');
+    const saved = positions.current;
+    node.scrollTop = saved[tab];
+    if (history) {
+      history.scrollLeft = saved.column;
+      history.scrollTop = saved.row;
+      if (scoreSource) scrollScorePanelToPlayer(node, scoreSource);
+    } else if (tab === 'ranking' && scoreSource) {
+      node.querySelector('.score-row-focus')?.scrollIntoView?.({block: 'nearest'});
+    }
+    return () => {
+      saved[tab] = node.scrollTop;
+      if (history) { saved.column = history.scrollLeft; saved.row = history.scrollTop; }
+    };
+  }, [panel, model.scoresOpen, tab, scoreSource]);
+  if (!model.scoresOpen) return null;
   const finalRound = ['roundEnd', 'finished'].includes(state.phase) && state.history.find(h => h.round === state.round);
   return <div>
     <div className="score-tabs" role="tablist" aria-label="记分簿">
-      {['ranking', 'history'].map(id => <button type="button" key={id} id={`tab-${id}`} role="tab" aria-controls={`panel-${id}`}
-        aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
+      {tabs.map((id, index) => <button type="button" key={id} id={`tab-${id}`} role="tab" aria-controls={`panel-${id}`}
+        aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => model.actions?.selectScoreTab(id)}
         onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
-          const next = event.key === 'Home' ? 'ranking' : event.key === 'End' || id === 'ranking' ? 'history' : 'ranking';
-          setTab(next);
+          const next = event.key === 'Home' ? 'ranking' : event.key === 'End' ? 'log'
+            : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+          model.actions?.selectScoreTab(next);
           panel.current?.querySelector<HTMLButtonElement>(`#tab-${next}`)?.focus();
-        }}>{id === 'ranking' ? '总分榜' : '逐轮明细'}</button>)}
+        }}>{id === 'ranking' ? '总分榜' : id === 'history' ? '逐轮明细' : model.spectating ? '公开操作' : '对局记录'}</button>)}
     </div>
+    {focused && <div className="score-context"><strong>{focused.name}</strong>
+      <button type="button" onClick={() => model.actions?.selectScoreTab('history')}>查看逐轮明细</button>
+    </div>}
     <div id="panel-ranking" role="tabpanel" aria-labelledby="tab-ranking" hidden={tab !== 'ranking'}>
       <section className="panel scoreboard" aria-label="总分排名">
         <div className="score-columns" aria-hidden="true"><span>名次</span><span>玩家</span><span>赢/估</span><span>总分</span></div>
@@ -62,12 +85,14 @@ function ScoreTabs({ model, panel }: { model: RoomModel; panel: RefObject<HTMLEl
           </div>;
         })}
       </section>
-      <details className="journal-details"><summary>对局记录</summary><section className="panel journal">
-        {state.log.slice(-7).map((line, i) => <p key={i}>{line}</p>)}
-      </section></details>
     </div>
     <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden={tab !== 'history'}>
       {tab === 'history' && <ScoreHistory model={model}/>}
+    </div>
+    <div id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden={tab !== 'log'}>
+      {tab === 'log' && <section className="panel journal">{model.spectating && state.publicEvents?.length
+        ? state.publicEvents.map(event => <p key={event.seq}>{event.text}</p>)
+        : state.log.map((line, i) => <p key={i}>{line}</p>)}</section>}
     </div>
   </div>;
 }
@@ -76,6 +101,6 @@ export const Scores = memo(function Scores({ model }: { model: RoomModel }) {
   const panel = useRef<HTMLElement>(null);
   return <aside ref={panel} id="table-score-panel" aria-label="记分簿" hidden={!model.scoresOpen}>
     <IconButton className="close-scores" name="close" label="关闭记分簿" onClick={model.actions?.closeScores}/>
-    {model.scoresOpen && <ScoreTabs key={model.scoreSource ?? 'all'} model={model} panel={panel}/>}
+    <ScoreTabs model={model} panel={panel}/>
   </aside>;
 });

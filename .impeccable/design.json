@@ -11,6 +11,7 @@
       "--felt-1": "#254d49",
       "--felt-2": "#183933",
       "--night": "#111c25",
+      "--ui-paper": "#0e1412",
       "--ui-surface": "rgba(14, 20, 18, .90)",
       "--ui-control": "rgba(23, 34, 30, .88)",
       "--ui-control-hover": "#22332d",
@@ -28,6 +29,7 @@
       "--radius-sm": "8px",
       "--radius-md": "12px",
       "--radius-lg": "14px",
+      "--radius-circle": "50%",
       "--radius-pill": "999px",
       "--shadow-1": "0 2px 8px rgba(0, 0, 0, .18)",
       "--shadow-2": "0 8px 24px rgba(0, 0, 0, .28)",
@@ -103,11 +105,6 @@
       "--effect-bid-medallion-pressed": "0 1px 0 var(--gold-edge), inset 0 1px 2px rgba(0, 0, 0, .30)",
       "--effect-confirm-play": "0 3px 0 var(--gold-edge), 0 8px 18px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .55)",
       "--effect-confirm-play-pressed": "0 1px 0 var(--gold-edge), 0 3px 8px rgba(0, 0, 0, .32)",
-      "--effect-home-primary-foil": "0 3px 0 var(--gold-edge), 0 8px 20px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .52)",
-      "--effect-home-primary-foil-hover": "0 3px 0 var(--gold-edge), 0 10px 26px rgba(0, 0, 0, .44), 0 0 18px color-mix(in srgb, var(--gold) 28%, transparent), inset 0 1px 0 rgba(255, 250, 232, .68)",
-      "--effect-rule-chip-selected": "inset 0 0 0 1px color-mix(in srgb, var(--gold) 52%, transparent), 0 2px 10px rgba(0, 0, 0, .28)",
-      "--effect-salon-card": "0 12px 32px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 240, 203, .10)",
-      "--effect-chat-turn-banner": "0 4px 14px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 250, 232, .35)",
       "--effect-hand-card-legal": "0 -2px 10px color-mix(in srgb, var(--gold) 38%, transparent), 0 0 0 1px var(--gold), 0 4px 12px rgba(0, 0, 0, .32)",
       "--effect-home-title": "0 4px 24px #0006",
       "--ui-positive-surface": "color-mix(in srgb, var(--score-plus) 12%, var(--ui-surface))",
@@ -171,7 +168,74 @@
       "--effect-table-ui-desktop-fan-card-selected-57": "0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)",
       "--effect-table-ui-hover-preview-card-58": "0 0 0 1px var(--table-parchment),0 8px 30px #0008",
       "--effect-trump-display-trump-reveal-trump-card-face-trump-reveal-back-59": "0 6px 20px #00130d66",
-      "--ui-text-shadow-color": "#000"
+      "--art-night-fall": "#121014",
+      "--art-return-surface": "rgba(12, 20, 17, .88)",
+      "--art-family-sage": "#9acbaf",
+      "--art-family-jade": "#4e8a7c",
+      "--art-brand-halo": "#e1a74888",
+      "--art-brand-etch": "#b6a37a80",
+      "--art-lobby-wall": "#101715",
+      "--art-lobby-wood": "#493a29",
+      "--art-lobby-inlay": "#b7a27655",
+      "--art-lobby-seat": "#23392e",
+      "--art-lobby-seat-ink": "#dfd4b7",
+      "--art-lobby-bot-ink": "#d0be8d",
+      "--art-lobby-bot": "#26352b",
+      "--art-lobby-etch": "#94866b",
+      "--art-lobby-desk": "#141c1b",
+      "--art-study-wall": "#101516",
+      "--art-card-hover-back": "#262922",
+      "--art-card-hover-paper": "#eee3c4",
+      "--art-hand-preview-edge": "#fff1c466",
+      "--art-chip-blue": "#78c5fa",
+      "--art-chip-red": "#f68d85",
+      "--art-chip-green": "#82d7a0",
+      "--art-chip-yellow": "#f2d071",
+      "--art-card-trim": "#d7d0b5",
+      "--art-own-plate": "rgba(10, 17, 15, .58)",
+      "--art-seat-plate": "rgba(10, 17, 15, .56)",
+      "--art-seat-line": "rgba(216, 186, 128, .22)",
+      "--art-rank-silver": "#c6d3d1",
+      "--art-rank-bronze": "#d29670",
+      "--art-table-depth": "#071d18",
+      "--art-table-rail": "#73958955",
+      "--art-table-etch": "#9cba8740",
+      "--art-table-etch-ink": "#638083",
+      "--art-card-base": "#ede7d7",
+      "--art-card-edge": "#dcd4bc",
+      "--art-card-ink": "#3b6c86",
+      "--art-card-rule": "#a18b565e",
+      "--art-card-foil": "#e1c58c",
+      "--art-card-keyline": "#957a453a",
+      "--art-card-lit": "#fff8df",
+      "--art-table-gilt": "#e0c992",
+      "--art-candle-flame": "#ffdda1",
+      "--art-book-binding": "#7f573e",
+      "--art-book-spine": "#402127",
+      "--art-book-lettering": "#c4a66e",
+      "--art-orb-rim": "#b49c62",
+      "--art-coin-rim": "#d3b96a",
+      "--art-coin-face": "#987437",
+      "--art-table-ink": "#0b1518",
+      "--art-seal-rim": "#c7b27c",
+      "--art-seal-ink": "#e3cc92",
+      "--art-seal-shade": "#00150e",
+      "--art-table-shadow": "#0b1518f5",
+      "--art-seat-matched": "rgba(124, 203, 160, .52)",
+      "--art-seat-over": "rgba(224, 130, 114, .56)",
+      "--effect-return-edge": "var(--shadow-1), inset 0 1px 0 rgba(255, 240, 203, .12)",
+      "--effect-turn-ring": "inset 0 0 0 1px var(--gold)",
+      "--effect-turn-arrival": "inset 0 0 0 1px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 24%, transparent)",
+      "--effect-active-seat": "0 0 7px rgba(230, 196, 134, .4)",
+      "--effect-reconnect-seat": "0 0 0 2px color-mix(in srgb, var(--suit-yellow) 25%, transparent)",
+      "--effect-choice-inset": "inset 0 0 0 1px var(--gold), inset 0 1px 8px color-mix(in srgb, var(--gold) 16%, transparent)",
+      "--effect-podium": "var(--shadow-3), inset 0 0 0 3px var(--ui-paper), inset 0 0 0 4px var(--ui-border)",
+      "--ui-text-shadow-color": "#000",
+      "--effect-home-primary-foil": "0 3px 0 var(--gold-edge), 0 8px 20px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 250, 232, .52)",
+      "--effect-home-primary-foil-hover": "0 3px 0 var(--gold-edge), 0 10px 26px rgba(0, 0, 0, .44), 0 0 18px color-mix(in srgb, var(--gold) 28%, transparent), inset 0 1px 0 rgba(255, 250, 232, .68)",
+      "--effect-rule-chip-selected": "inset 0 0 0 1px color-mix(in srgb, var(--gold) 52%, transparent), 0 2px 10px rgba(0, 0, 0, .28)",
+      "--effect-salon-card": "0 12px 32px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 240, 203, .10)",
+      "--effect-chat-turn-banner": "0 4px 14px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 250, 232, .35)"
     },
     "reducedMotion": {
       "query": "(prefers-reduced-motion: reduce)",
@@ -211,7 +275,9 @@
     ],
     "focus": {
       "outline": "3px solid var(--ui-focus)",
-      "outlineOffset": "3px"
+      "outlineOffset": "3px",
+      "width": "3px",
+      "offset": "3px"
     },
     "source": {
       "path": "src/styles/tokens.css"
@@ -222,7 +288,8 @@
       "colors": {
         "text": "#f5efe2",
         "muted": "#a8b2aa",
-        "paper": "rgba(14, 20, 18, .90)",
+        "paper": "#0e1412",
+        "surface": "rgba(14, 20, 18, .90)",
         "control": "rgba(23, 34, 30, .88)",
         "controlHover": "#22332d",
         "controlActive": "#2b4038",
@@ -250,24 +317,37 @@
       },
       "typography": {
         "body": {
-          "fontFamily": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", system-ui, sans-serif"
+          "fontFamily": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", system-ui, sans-serif",
+          "fontSize": "14px",
+          "lineHeight": 1.5
         },
         "title": {
-          "fontFamily": "\"Noto Serif SC\", \"Songti SC\", serif"
+          "fontFamily": "\"Noto Serif SC\", \"Songti SC\", serif",
+          "fontSize": "24px",
+          "fontWeight": 700
         },
         "card": {
           "fontFamily": "Georgia, \"Noto Serif SC\", serif"
         },
-        "weights": [400, 500, 600, 700, 800]
+        "weights": [
+          400,
+          500,
+          600,
+          700,
+          800
+        ]
       },
       "rounded": {
         "control": "12px",
         "panel": "14px",
-        "pill": "999px"
+        "pill": "999px",
+        "circle": "50%"
       },
       "focus": {
         "outline": "3px solid var(--ui-focus)",
-        "outlineOffset": "3px"
+        "outlineOffset": "3px",
+        "width": "3px",
+        "offset": "3px"
       },
       "spacing": {
         "sm": "8px",
@@ -278,7 +358,8 @@
         "button-primary": {
           "backgroundColor": "#e6c486",
           "textColor": "#221b10",
-          "rounded": "12px"
+          "rounded": "12px",
+          "padding": "10px 18px"
         }
       }
     }
@@ -288,7 +369,8 @@
       "name": "button-primary",
       "backgroundColor": "#e6c486",
       "textColor": "#221b10",
-      "rounded": "12px"
+      "rounded": "12px",
+      "padding": "10px 18px"
     },
     {
       "name": "dialog",

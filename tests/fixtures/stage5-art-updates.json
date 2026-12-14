@@ -246,5 +246,115 @@
     "stage5Value": "radial-gradient(ellipse at center, var(--felt-1), var(--felt-2) 80%)",
     "stage5Reason": "Stage 5 explicitly unifies the gameplay felt gradient.",
     "stage5Context": "body[data-screen=\"game\"] .table"
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "@media (max-width:580px) | .hero .scene-host",
+    "property": "mask-image",
+    "nth": 0,
+    "value": "linear-gradient(transparent,#000 15%,#000 80%,transparent)",
+    "reason": "gradient/image",
+    "stage5Context": "@media (max-width: 640px) | .hero .scene-host",
+    "stage5Value": "linear-gradient(transparent,#000 15%,#000 80%,transparent)",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/entry-lobby.css",
+    "context": "@media (max-width:640px) and (orientation:portrait) | .home-screen .home-scene:after",
+    "property": "background",
+    "nth": 0,
+    "value": "linear-gradient(90deg, #101516 0%, #101516e8 45%, #10151622 80%), linear-gradient(0deg, #101516, transparent 45%)",
+    "reason": "gradient/image",
+    "stage5Context": "@media (max-width: 640px) and (orientation: portrait) | .home-screen .home-scene:after",
+    "stage5Value": "linear-gradient(90deg, #101516 0%, #101516e8 45%, #10151622 80%), linear-gradient(0deg, #101516, transparent 45%)",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": "@media (max-width:850px) | body[data-screen=\"game\"] .table .scene-host:after",
+    "property": "background",
+    "nth": 0,
+    "value": "none",
+    "reason": "card/prop/scene/game-color",
+    "stage5Context": "@media (max-width: 1024px) | body[data-screen=\"game\"] .table .scene-host:after",
+    "stage5Value": "none",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.hovered",
+    "property": "box-shadow",
+    "nth": 0,
+    "value": "0 0 0 2px #f0e6ca,0 8px 20px #0008",
+    "reason": "card/prop/scene/game-color",
+    "stage5Context": "@media (min-width: 1025px) and (min-height: 601px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.hovered",
+    "stage5Value": "0 0 0 2px #f0e6ca,0 8px 20px #0008",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "@media (min-width:851px) and (min-height:541px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.selected",
+    "property": "box-shadow",
+    "nth": 0,
+    "value": "0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)",
+    "reason": "card/prop/scene/game-color",
+    "stage5Context": "@media (min-width: 1025px) and (min-height: 601px) and (hover:hover) and (pointer:fine) | body[data-screen=\"game\"] .hand.desktop-fan .card.selected",
+    "stage5Value": "0 0 0 3px var(--table-selection), 0 0 18px color-mix(in srgb, var(--table-selection) 35%, transparent)",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/entry-lobby.css",
+    "context": "@media (max-width:640px) and (orientation:portrait) | .home-screen .home-scene:after",
+    "property": "background",
+    "nth": 1,
+    "value": "linear-gradient(90deg,#101516 0%,#101516cc 27%,transparent 80%),linear-gradient(0deg,#101516,transparent 40%)",
+    "reason": "gradient/image",
+    "stage5Context": "@media (max-width: 640px) and (orientation: portrait) | .home-screen .home-scene:after",
+    "stage5Value": "linear-gradient(90deg,#101516 0%,#101516cc 27%,transparent 80%),linear-gradient(0deg,#101516,transparent 40%)",
+    "stage5Reason": "Wave 2 aligns the media query with the shared layout tiers."
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "property": "border",
+    "nth": 0,
+    "value": "1px solid rgba(216, 186, 128, .3)",
+    "reason": "compact table HUD",
+    "stage5Context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "stage5Value": "1px solid var(--ui-control-border)",
+    "stage5Reason": "Wave 2 raises HUD opacity and uses the common brass control edge."
+  },
+  {
+    "file": "src/styles/hand-actions.css",
+    "context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .88)",
+    "reason": "compact table HUD",
+    "stage5Context": "body[data-game-theme=\"wizard\"][data-screen=\"game\"][data-table-layout] .action-panel.your-action",
+    "stage5Value": "var(--ui-surface)",
+    "stage5Reason": "Wave 2 raises HUD opacity and uses the common brass control edge."
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".north-badge",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .62)",
+    "reason": "compact table HUD",
+    "stage5Context": ".north-badge",
+    "stage5Value": "var(--ui-hud-surface)",
+    "stage5Reason": "Wave 2 raises HUD opacity and uses the common brass control edge."
+  },
+  {
+    "file": "src/styles/table-stage.css",
+    "context": ".bid-wait-pill",
+    "property": "background",
+    "nth": 0,
+    "value": "rgba(10, 17, 15, .62)",
+    "reason": "compact table HUD",
+    "stage5Context": ".bid-wait-pill",
+    "stage5Value": "var(--ui-hud-surface)",
+    "stage5Reason": "Wave 2 raises HUD opacity and uses the common brass control edge."
   }
 ]

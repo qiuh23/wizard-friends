@@ -1,3 +1,4 @@
+import { BREAKPOINTS } from './breakpoints.js';
 import { relativeSeat, seatPosition } from './hand-model.js';
 import { LEADING_CARD_SCALE, COMPACT_LEADING_CARD_SCALE } from './table-motion.js';
 import {
@@ -45,7 +46,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const visualViewport = viewport && { width: viewport.width, height: viewport.height, offsetTop: viewport.offsetTop, offsetLeft: viewport.offsetLeft };
   const body = document.body;
   const handExpanded = body.classList.contains('hand-expanded');
-  const foresightActive = !!state.foresightActive;
+  const foresightActive = !spectating && !!state.foresightActive;
   const profile = tableLayoutProfile(rect.width, rect.height);
   const host = table.querySelector('.scene-host');
   const canvas = host?.querySelector('canvas');
@@ -58,7 +59,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
 
   const badge = read('.north-badge'), toolbar = read('.game-toolbar');
   const headerBottom = Math.max(rect.top, ...[badge, toolbar, read('[data-lobby-navigation]')].filter(Boolean).map(box => box.bottom));
-  const actionPanel = read('.action-panel'), settlement = $('.settlement-panel');
+  const actionPanel = read('.action-panel') ?? read('.turn-status-dock'), settlement = $('.settlement-panel');
   const settlementRect = measure(settlement);
   const confirmNode = $('.play-confirm'), confirmBox = measure(confirmNode), result = read('.table-result');
   const handNode = $('.hand-section');
@@ -81,8 +82,8 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const lifecycleBanner = read('.lifecycle-banner');
   const foresightPanel = table.querySelector('.foresight-hands');
   const docks = [ownStatusRect, ...actionBoxes, handExpanded ? null : handRect];
-  const waitPill = read('.bid-wait-pill'), notice = read('#notice');
-  const obstacles = [badge, waitPill, notice, measure(foresightPanel), lifecycleBanner, read('.hand-tools')];
+  const notice = read('#notice');
+  const obstacles = [badge, notice, measure(foresightPanel), lifecycleBanner, read('.hand-tools')];
   const chat = $('#room-chat'), chatRect = measure(chat);
   const overlayDocks = [ownStatusRect, handRect, confirm, read('.action-panel:not(.settlement-panel)'), read('.settlement-actions')].filter(Boolean);
   const seats = new Map(all('.opponents [data-player]').map(node => {
@@ -109,7 +110,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const nodes = [canvas, played, links, ...[...seats.values()].flatMap(({ node, avatar }) => [node, avatar]),
     ownAvatar, chat, settlement, handNode, confirmNode, ...cards.flatMap(({ node, name, face }) => [node, name, face])];
   return { key, nodes, rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, felt,
-    host, canvas, canvasRect, waitPill, notice, headerBottom, actionRect, actionPanel, handNode, handRect,
+    host, canvas, canvasRect, notice, headerBottom, actionRect, actionPanel, handNode, handRect,
     ownStatusRect, ownAvatar, ownAvatarRect, spectatorBannerRect, spectatorActivityRect, lifecycleBanner, foresightPanel,
     docks, obstacles, chat, chatRect, overlayDocks, settlement, settlementRect, seats, played, links, cards, mode,
     fanHeight, handCount, confirm, confirmNode, result };
@@ -122,17 +123,17 @@ function sameInputs(a, b) {
 function computeSeats(input, zones, ordered, me) {
   const { rect, safeArea, handExpanded, foresightActive } = input;
   const { stageRect, landscape, tallPortrait } = zones;
-  const narrow = rect.width < 600;
-  const row = narrow || foresightActive || (rect.width <= 850 && rect.height > rect.width && handExpanded);
+  const narrow = rect.width <= BREAKPOINTS.mobileMax;
+  const row = narrow || foresightActive || (rect.width <= BREAKPOINTS.tabletMax && rect.height > rect.width && handExpanded);
   const seatCount = ordered.length - Number(ordered.some(player => player.id === me));
   const hasOwnSeat = seatCount !== ordered.length;
   const compactCount = lerp(Math.max(1, seatCount), ordered.length, landscape);
   const left = row ? rect.left + Math.max(10, safeArea.left) : Math.max(stageRect.left, rect.left + 10);
   const right = row ? rect.right - Math.max(10, safeArea.right) : Math.max(left, Math.min(stageRect.right, rect.right - 10));
   const width = right - left;
-  const seatWidth = Math.max(0, Math.min(width / Math.max(1, compactCount) - 4,
-    ordered.length >= 5 ? 64 : 80));
-  const top = Math.max(input.headerBottom + 26, (input.waitPill?.bottom ?? 0) + 21, (input.notice?.bottom ?? 0) + 21);
+  const seatCap = narrow ? (ordered.length >= 5 ? 72 : 96) : (ordered.length >= 5 ? 108 : 132);
+  const seatWidth = Math.max(0, Math.min(width / Math.max(1, compactCount) - 4, seatCap));
+  const top = Math.max(input.headerBottom + 26, (input.notice?.bottom ?? 0) + 21);
   const bottom = rect.bottom - (narrow ? lerp(250, 290, tallPortrait) : 300);
   const rowY = top;
   const avatars = new Map();
@@ -156,7 +157,7 @@ function computeSeats(input, zones, ordered, me) {
     const targetX = lerp(row ? left + width * rowIndex / Math.max(1, seatCount) : ringX, stripX, landscape);
     const x = Math.max(insetX, Math.min(right - seatWidth / 2, targetX));
     const halfHeight = height / 2;
-    const minY = (row || landscape >= .5 ? input.headerBottom : stageRect.top) + halfHeight + 6;
+    const minY = (row ? input.headerBottom : lerp(stageRect.top, input.headerBottom, landscape)) + halfHeight + 6;
     const maxY = stageRect.bottom - halfHeight;
     const blocked = seatObstacles.filter(box => box.left < x + seatWidth / 2 && box.right > x - seatWidth / 2);
     const preferredY = lerp(row ? top : ringY, rowY, landscape);
@@ -216,7 +217,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
     const reusable = previous?.scope === scope && previous.geometry === geometry && tableLayoutFits(previous.layout, area, obstacles);
     const preferredWidth = 112;
     // Keep compact landscape packing through the strip-to-ring transition.
-    const adaptive = rect.width < 600 || landscape >= .5;
+    const adaptive = rect.width <= BREAKPOINTS.mobileMax || landscape >= .4;
     layout = reusable ? previous.layout : (mode === 'ring' && !adaptive
       ? tablePlaySlots(area, ordered, preferredWidth, false, obstacles) : null) ??
       adaptiveTablePlaySlots(area, ordered, obstacles, preferredWidth) ??
@@ -313,14 +314,14 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
 function writeHandDock(input, zones) {
   const { rect, safeArea, handNode, handRect, handExpanded, foresightActive, fanHeight, handCount, confirm, result } = input;
   const { landscape, tallPortrait, lowLandscape, maxOverlayHeight, keyboardInset } = zones;
-  const portrait = rect.width < 600 && rect.height > rect.width;
+  const portrait = rect.width <= BREAKPOINTS.mobileMax && rect.height > rect.width;
   const regular = handNode && handRect && !handExpanded && !foresightActive;
   let height = '', bottom = '', gap = '', left = '', width = '';
   if (regular && portrait) {
     height = `${result ? 116 : lerp(84, 116, tallPortrait)}px`;
     bottom = 'max(52px, calc(env(safe-area-inset-bottom) + 46px))';
     gap = `${confirm ? lerp(50, 60, tallPortrait) : 6}px`;
-  } else if (regular && rect.width >= 851 && rect.width > rect.height && landscape > 0) {
+  } else if (regular && rect.width > BREAKPOINTS.tabletMax && rect.width > rect.height && landscape > 0) {
     height = `${lerp(fanHeight, lerp(72, 84, lowLandscape), landscape)}px`;
     bottom = `max(${lerp(12, 8, landscape)}px, env(safe-area-inset-bottom))`;
     const compactLeft = 164 + safeArea.left;
