@@ -4,6 +4,9 @@ import { loadCardFace, preloadCardFaces } from '../src/card-face.js';
 import * as THREE from 'three';
 import { SpecialFigurines } from '../src/rendering/special-figurines.mjs';
 import { createTableSparkles } from '../src/rendering/wizard-effects.mjs';
+import { FrameScheduler } from '../src/frame-scheduler.js';
+import { TRICK_REVIEW_MS } from '../src/game.js';
+import { CARD_COLLECT_MS, CARD_ENTER_MS, CARD_LABEL_FADE_MS, TableMotion } from '../src/table-motion.js';
 
 test('a missing card anchor hides its separate shadow until the anchor returns', async t => {
   const previousMedia = globalThis.matchMedia;
@@ -445,4 +448,101 @@ test('special arrivals shimmer once, ordinary cards stay quiet and the last cove
   assert.equal(table.sparkles.hasActive, false);
   table.dispose();
   assert.equal(points.parent, null);
+});
+
+test('WebGL sleeps through trick review and wakes to animate collection', async t => {
+  const media = { matches: false };
+  for (const [name, value] of Object.entries({ matchMedia: () => media, document: { hidden: false } })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    globalThis[name] = value;
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+  }
+  const { TableScene, TABLE_CARD_Y } = await import('../src/table-scene.js?collect-review');
+
+  for (const phase of ['trickEnd', 'roundEnd']) await t.test(phase, () => {
+    const start = 1000;
+    let now = start, frame, timer;
+    const scheduler = new FrameScheduler({
+      now: () => now,
+      requestFrame(callback) { frame = callback; return callback; },
+      cancelFrame() { frame = undefined; },
+      setTimer(callback, delay) { timer = { callback, at: now + delay }; return callback; },
+      clearTimer() { timer = undefined; },
+    });
+    const drawAt = time => {
+      now = time;
+      const callback = frame;
+      assert.ok(callback, 'a display frame was scheduled');
+      frame = undefined;
+      callback(now);
+    };
+    const end = start + TRICK_REVIEW_MS;
+    const collectAt = end - CARD_COLLECT_MS;
+    const wakeAt = collectAt - CARD_LABEL_FADE_MS;
+    const card = { id: 'red-1', kind: 'number', suit: 'red', rank: 1 };
+    const motion = new TableMotion(() => now);
+    motion.sync({
+      phase, round: 1, completedTricks: 1, trick: [{ card, player: 0 }],
+      lifecycle: phase === 'trickEnd' ? { nextTrickAt: end } : {},
+      events: [{ type: 'play', round: 1, card, time: start },
+        { type: 'trickEnd', round: 1, completedTricks: 1, time: start }],
+    }, { serverNow: now });
+    const group = new THREE.Group();
+    const target = new THREE.Vector3(0, TABLE_CARD_Y, 0);
+    const collectTo = new THREE.Vector3(2, TABLE_CARD_Y, 3);
+    group.userData = {
+      card, from: new THREE.Vector3(-2, TABLE_CARD_Y, 0), target, collectTo,
+      rotation: 0, baseScale: new THREE.Vector3(1, 1, 1), liftPerPixel: .01,
+      face: { material: {} }, edge: { material: {} }, rim: { material: {} }, rimBack: { material: {} },
+    };
+    const render = t.mock.fn();
+    const scene = Object.assign(Object.create(TableScene.prototype), {
+      mode: 'game', gameOverlayOpen: phase === 'roundEnd', assets: { hasActiveTransition: false },
+      host: { isConnected: true }, motion, cards: new Map([[card.id, group]]), renderer: { render },
+      dust: new THREE.Group(), orb: new THREE.Group(), trump: { visible: false }, assetLighting: {},
+      updateAssetLighting() {},
+    });
+    let delay;
+    scheduler.add(time => (delay = scene.animate(time))).request();
+    drawAt(start);
+    assert.equal(group.position.x, group.userData.from.x);
+    drawAt(start + CARD_ENTER_MS);
+    assert.ok(group.position.equals(target));
+    assert.equal(group.userData.face.material.opacity, 1);
+    assert.equal(delay, wakeAt - now);
+    assert.equal(frame, undefined);
+    assert.equal(timer?.at, wakeAt - 16);
+
+    if (scene.gameOverlayOpen) {
+      const draws = render.mock.callCount();
+      assert.equal(scene.animate(now), wakeAt - now);
+      assert.equal(render.mock.callCount(), draws);
+    }
+    scene.paused = true;
+    assert.equal(scene.animate(now), null);
+    scene.paused = false;
+    media.matches = true;
+    assert.equal(scene.animate(now), null);
+    media.matches = false;
+
+    now = timer.at;
+    const wake = timer.callback;
+    timer = undefined;
+    wake();
+    drawAt(wakeAt);
+    assert.ok(group.position.equals(target), 'cards hold still while labels begin to fade');
+    drawAt(collectAt + CARD_COLLECT_MS / 2);
+    assert.equal(group.position.x, 1);
+    assert.equal(group.position.z, 1.5);
+    drawAt(collectAt + CARD_COLLECT_MS * .8);
+    assert.ok(group.position.x > 1 && group.position.x < collectTo.x);
+    assert.ok(group.userData.face.material.opacity > 0 && group.userData.face.material.opacity < 1);
+    drawAt(end);
+    assert.ok(group.position.equals(collectTo));
+    assert.equal(group.userData.face.material.opacity, 0);
+    assert.equal(group.visible, false);
+    assert.equal(delay, null);
+    assert.equal(frame, undefined);
+    assert.equal(timer, undefined);
+  });
 });

@@ -967,9 +967,10 @@ export class TableScene {
     if(this.lost||document.hidden||!this.host?.isConnected)return null;
     const paused = this.paused || this.homeOverlayOpen;
     const sample = this.motion?.snapshot(time);
+    const nextMotionDelay = !paused && !motionMedia.matches && Number.isFinite(sample?.nextDelay) ? sample.nextDelay : null;
     const covered = this.mode === 'game' && this.gameOverlayOpen;
     if (covered && !this.assets?.hasActiveTransition && this.renderedScene && !sample?.animating && !this.cardsDirty && !this.cardsAnimating &&
-      !this.overlayDrawRequested && !activeEffects(this)) return null;
+      !this.overlayDrawRequested && !activeEffects(this)) return nextMotionDelay;
     this.overlayDrawRequested = false;
     let interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
     const elapsed = Math.max(0, Math.min(100, time - (this.frame || time)));
@@ -1042,11 +1043,11 @@ export class TableScene {
     this.renderer.render(this.scene,this.camera);
     this.renderedScene = true;
     if (this.assets?.hasActiveTransition && !paused && !motionMedia.matches && !this.low) return 0;
-    if (covered && !sample?.animating && !activeEffects(this)) return null;
+    if (covered && !sample?.animating && !activeEffects(this)) return nextMotionDelay;
     // Incoming models request their own draw. Sleep even during a slow fetch.
     // Do not truncate the final card ripple or an active figurine landing.
     if (!firstFrame && this.mode !== 'hero' && this.assets?.hasActiveTransition === false && !sample?.animating &&
-        !activeEffects(this)) return null;
+        !activeEffects(this)) return nextMotionDelay;
     if (!paused && !motionMedia.matches) return interval;
     if (firstFrame && this.environment && !paused && !this.low) return 0;
     return null;

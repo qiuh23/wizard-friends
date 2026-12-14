@@ -911,3 +911,8 @@
 
 - 实机浏览器验收修复：空白点击关闭浮层时不再误清当前选中手牌（`src/main.js`）；`HandMotion.layout()` 直接读取 `isShortLandscape()` 消除缩屏切换后单卡偏移残留；宽屏对手铭牌放宽宽度上限避免 2–4 字昵称过早截断（`src/table-layout-dom.js`）；移动端 `#notice` 改为按 `--zone-header-bottom` 避让北侧局势栏（`src/styles/base.css`）；海外聊天发送失败追加重试/填回按钮后自动滚动到底部可见（`src/room-social.js`）。
 - 最终门禁全绿：`node ../game-design-skill/src/cli.ts --repo .` **0 error / 0 warning**、`npm run typecheck` 通过、`npm test` **644/644 通过**、国内/海外双站构建通过、`scripts/react-migration-review.mjs`（24 组多视口夹具 + 3 客户端 5 轮联机）通过、`scripts/site-edition-review.mjs`（`cn`/`global` × 6 档视口）通过、专项实机场景（6 人长昵称大轮次叫墩、整局暂停与一线恢复、单人断线保护倒计时、上一墩与键盘焦点、海外聊天限流失败与填回草稿）全部通过且截图核验无误。
+
+## 2026-12-14 · 看牌休眠与末墩收牌终点
+
+- WebGL 在看牌期保留 `TableMotion` 的下次唤醒时间（`src/table-scene.js`）。轮末及终局的自己席位以可见牌桌底部中央作为收牌终点，继续省略个人铭牌（`src/table-layout-dom.js`）。
+- 回归测试与门禁全绿：`npm run check`（语法与 `tsc --noEmit`）通过，`npm test` **648/648 通过**，国内站（`SITE_EDITION=cn`）与海外站（`SITE_EDITION=global`）生产构建通过；实机 Chrome（1280×800 WebGL 模式）逐帧核验 `roundEnd` 与 `trickEnd`（含对手赢墩与自己赢墩）收牌飞向对应席位动画流畅且零运行时报错。
