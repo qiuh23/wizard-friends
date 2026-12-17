@@ -216,3 +216,8 @@ Vite 生成的 `dist/_headers` 会覆盖从 `public/` 复制的同名文件。�
 
 - 视口高度声明在同一规则内先写等值的 `vh` 再写 `dvh`，包括含 `min()` 和 `calc()` 的表达式。`tests/ui-stage4.test.js` 按声明逐项核对。
 - `tests/table-layout.test.js` 使用模拟尺寸验证布局计算。实际字宽、视口裁切、手牌命中及榜单滚动需另用 `scripts/table-smoke-controls.mjs` 的六组视口在两套浏览器脚本中验证。
+
+## 2026-12-17 · 房间名额与公开目录
+
+- 公开列表隐藏房主离线的候场房，且展示记录有 90 秒时效。统计名额须独立于列表。已确认名额随权威关房释放，未提交的预留可回滚或过期。Node 重启通过 SQLite 存档恢复房间并重建名额。
+- 受限环境可在 ws 握手边界注入内存连接，直接调用 Node 升级处理器并保留 SQLite 提交、回滚与目录队列。见 [standards-sync.test.js](../../tests/standards-sync.test.js)。真实监听、网络帧和跨进程恢复需另行验证。

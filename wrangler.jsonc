@@ -17,7 +17,7 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomRelay", "RoomDirectory"] }, { "tag": "v2-security", "new_sqlite_classes": ["SecurityLedger"] }],
-  "vars": { "SITE_EDITION": "global", "ALLOWED_ORIGINS": "https://xsk23.github.io,https://jack15678.github.io" },
+  "vars": { "MAX_ACTIVE_ROOMS": "20", "SITE_EDITION": "global", "ALLOWED_ORIGINS": "https://xsk23.github.io,https://jack15678.github.io" },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

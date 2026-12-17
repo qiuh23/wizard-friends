@@ -80,7 +80,7 @@ test('current player disconnect freezes remaining budget for reconnect grace wit
   assert.equal(s.room.game.trick.length, 0);
 });
 
-test('repeated disconnects share a 20-second freeze pool and a 10-second operation-floor pool per opportunity', () => {
+test('repeated disconnects share a 20-second freeze pool and one 10-second operation floor per opportunity', () => {
   const s = setup(); s.start(); s.advance(44450);
   const actor = [s.host, s.a, s.b].find(p => p.id === s.room.game.players[s.room.game.turn].id);
   const hash = actor.id === s.host.id ? 'host-hash' : actor.id === s.a.id ? 'a-hash' : 'b-hash';
@@ -96,16 +96,16 @@ test('repeated disconnects share a 20-second freeze pool and a 10-second operati
   s.advance(5000); reconnect();
   assert.equal(s.room.game.turnDeadline - s.now(), 10000);
   assert.equal(s.room.record.turnProtection.freezeRemainingMs, 15000);
-  assert.equal(s.room.record.turnProtection.reconnectCreditMs, 1000);
+  assert.equal(s.room.record.turnProtection.reconnectCreditMs, 0);
   s.advance(9000); s.room.disconnect(actor.id, s.now());
   s.advance(1000); reconnect();
-  assert.equal(s.room.game.turnDeadline - s.now(), 2000, 'only the final second of operation-floor credit remains');
+  assert.equal(s.room.game.turnDeadline - s.now(), 1000, 'the first top-up consumed this opportunity’s reconnect floor');
   assert.equal(s.room.record.turnProtection.reconnectCreditMs, 0);
   s.room.disconnect(actor.id, s.now()); s.advance(14000);
   assert.equal(s.room.record.turnProtection.freezeRemainingMs, 0);
   assert.equal(s.room.view(s.host, 0, s.now()).lifecycle.reconnecting, false);
-  s.advance(1000); reconnect();
-  assert.equal(s.room.game.turnDeadline, originalDeadline + 30000, 'all protection extensions are bounded to 30 seconds');
+  reconnect();
+  assert.equal(s.room.game.turnDeadline, originalDeadline + 29000, 'all protection extensions are bounded to 30 seconds');
   assert.equal(s.room.game.turnDeadline - s.now(), 1000);
   s.room.disconnect(actor.id, s.now());
   assert.equal(s.room.view(s.host, 0, s.now()).lifecycle.reconnecting, false, 'empty pools cannot restart protection');
@@ -131,7 +131,7 @@ test('room pause suspends reconnect protection and persistence preserves the rem
   restored.join(current.id === s.a.id ? 'a-hash' : current.id === s.b.id ? 'b-hash' : 'host-hash', { host: current.id === s.host.id }, s.now() + 2000);
   assert.equal(restored.game.turnDeadline, s.now() + 12000);
   assert.equal(restored.record.turnProtection.freezeRemainingMs, 13000);
-  assert.equal(restored.record.turnProtection.reconnectCreditMs, 1000);
+  assert.equal(restored.record.turnProtection.reconnectCreditMs, 0);
 });
 
 test('delayed grace alarms thaw at the actual boundary and cannot rescue an expired opportunity on reconnect', () => {
@@ -156,7 +156,7 @@ test('reconnect after grace expiration can still spend operation-floor credit be
   s.room.join(actor.id === s.a.id ? 'a-hash' : actor.id === s.b.id ? 'b-hash' : 'host-hash', { host: actor.id === s.host.id }, s.now());
   assert.equal(s.room.game.turnDeadline - s.now(), 10000);
   assert.equal(s.room.record.turnProtection.freezeRemainingMs, 0);
-  assert.equal(s.room.record.turnProtection.reconnectCreditMs, 500);
+  assert.equal(s.room.record.turnProtection.reconnectCreditMs, 0);
 });
 
 test('legacy missing turn clocks migrate once while finite deadlines, zero budgets and old frozen holds keep their timing', () => {

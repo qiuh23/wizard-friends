@@ -1,6 +1,17 @@
+import { RULE_CHOICES } from '../rules-options.js';
 import { useClockNow } from './store';
 import { projectCountdown, type TableViewModel } from './view-model';
 import type { RoomModel } from './types';
+
+export function TimerSetting({value, disabled, practice, onChange}: {
+  value: number; disabled?: boolean; practice?: boolean; onChange: (seconds: number) => void;
+}) {
+  return <label className="timer-setting">{practice ? '单人练习时限' : '预估与出牌时限'}
+    <select name="turnSeconds" value={value} disabled={disabled} onChange={event => onChange(Number(event.currentTarget.value))}>
+      {RULE_CHOICES.turnSeconds.map(seconds => <option key={seconds} value={seconds}>{seconds ? `${seconds} 秒` : '不限时'}</option>)}
+    </select>
+  </label>;
+}
 
 export function TurnCountdown({model, vm, compact = false}: {model: RoomModel; vm: TableViewModel; compact?: boolean}) {
   const now = useClockNow();

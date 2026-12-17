@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync, statfsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { SECURITY_SCHEMA, cleanEvent, numericSetting, validHold, ConnectionGuard, RELEASE_HOLD_REASONS } from '../worker/security.js';
+import { SECURITY_SCHEMA, cleanEvent, numericSetting, validHold, ConnectionGuard, RATE_LIMITED, RELEASE_HOLD_REASONS } from '../worker/security.js';
 export class SecurityStore {
   constructor(path,env={}) {
     this.path=path; this.env=env;this.connections=new ConnectionGuard();
@@ -19,7 +19,7 @@ export class SecurityStore {
     if(free<min || used>=cap) { console.error('SECURITY_DISK_CAPACITY_EXHAUSTED'); throw Error('Security storage capacity unavailable'); }
     if((free<min*2 || used>=cap*0.8) && Date.now()-(this.lastWarning || 0)>60000) {this.lastWarning=Date.now();console.warn('SECURITY_DISK_CAPACITY_WARNING');}
   }
-  append(input) { this.checkCapacity();const admitted=input.kind!=='network.connect' || this.connections.allow(input.ip);const event=cleanEvent(admitted?input:{...input,kind:'security.connection-limited',outcome:'deny'});this.db.prepare('INSERT INTO security_events(at,expires_at,event) VALUES(?,?,?)').run(event.at,event.expires_at,event.event);if(!admitted){const error=Error('Connection rate limited');error.status=429;throw error;}return{ok:true}; }
+  append(input) { this.checkCapacity();const admitted=this.connections.admit(input);const event=cleanEvent(admitted?input:{...input,kind:'security.connection-limited',outcome:'deny'});this.db.prepare('INSERT INTO security_events(at,expires_at,event) VALUES(?,?,?)').run(event.at,event.expires_at,event.event);if(!admitted){const error=Error(RATE_LIMITED);error.status=429;throw error;}return{ok:true}; }
   moderation(room) { const row=this.db.prepare('SELECT state FROM security_moderation WHERE room=?').get(room);return row?JSON.parse(row.state):{}; }
   moderate(input) {
     this.checkCapacity(); const event=cleanEvent(input.event); this.db.exec('BEGIN IMMEDIATE');
@@ -50,7 +50,7 @@ export class SecurityStore {
       else if(action==='health'){this.checkCapacity();if(this.db.prepare('UPDATE security_usage SET bytes=bytes WHERE id=1').run().changes!==1)throw Error('Security usage row missing');value={ok:true};}
       else return Response.json({error:'Unknown operation'},{status:400});
       return Response.json(value);
-    }catch(error){if(error.status===429)return Response.json({error:'Connection rate limited'},{status:429});console.error('SECURITY_STORAGE_FAILURE');return Response.json({error:'Security storage unavailable'},{status:503});}
+    }catch(error){if(error.status===429)return Response.json({error:RATE_LIMITED},{status:429});console.error('SECURITY_STORAGE_FAILURE');return Response.json({error:'Security storage unavailable'},{status:503});}
   }
   close(){this.db.close();}
 }

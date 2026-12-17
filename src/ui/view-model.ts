@@ -9,7 +9,7 @@ type FreezeReason = 'disconnected' | 'reconnecting' | 'continuation-vote' | 'pau
   'actor-offline' | 'pending-ack' | 'spectating' | 'waiting-others' | null;
 type DockMode = 'trump' | 'bid' | 'play' | 'trickEnd' | 'roundEnd' | 'finished' | 'freeze' | 'wait' | 'spectating';
 type Countdown = {
-  visible: boolean; mode: 'turn' | 'reconnect' | 'paused' | 'syncing' | 'reconnecting-local' | 'hidden';
+  visible: boolean; mode: 'turn' | 'reconnect' | 'paused' | 'syncing' | 'reconnecting-local' | 'unlimited' | 'hidden';
   text: string; label: string; urgent: boolean; remainingSeconds: number | null;
 };
 const hidden: Countdown = { visible: false, mode: 'hidden', text: '', label: '', urgent: false, remainingSeconds: null };
@@ -31,24 +31,35 @@ function freeze(model: RoomModel): FreezeReason {
 /** Only this time-dependent part of the projection needs to run on clock ticks. */
 export function projectCountdown({ state }: RoomModel, reason: FreezeReason, actorName: string, now: number): Countdown {
   const life = state.lifecycle;
-  if (!['trump', 'bid', 'play', 'trickEnd'].includes(state.phase) || reason === 'continuation-vote') return hidden;
+  if (!['trump', 'bid', 'play', 'trickEnd', 'roundEnd'].includes(state.phase) || reason === 'continuation-vote') return hidden;
   const capsule = (mode: Countdown['mode'], text: string, remainingSeconds: number | null = null, label = text, urgent = false) =>
     ({ visible: true, mode, text, label, urgent, remainingSeconds });
   if (reason === 'disconnected' || reason === 'reconnecting') return capsule('reconnecting-local', reason === 'disconnected' ? '网络已断开' : '重连中');
   if (reason === 'paused') {
-    const ms = state.phase === 'trickEnd' ? life?.reviewRemainingMs : life?.remainingMs;
+    const ms = state.phase === 'trickEnd' ? life?.reviewRemainingMs :
+      state.phase === 'roundEnd' && state.players.every(p => p.online) ? life?.collectionRemainingMs : life?.remainingMs;
     const left = ms == null ? null : seconds(ms);
-    return capsule('paused', left == null ? '已暂停' : `已暂停 · 剩余 ${left}s`, left);
+    const grace = life?.reconnectRemainingMs ? ` · 断线保护 ${seconds(life.reconnectRemainingMs)}s` : '';
+    return capsule('paused', (left == null ? '已暂停' : `已暂停 · 剩余 ${left}s`) + grace, left);
   }
   const status = turnStatus(state, { now });
   if (reason === 'actor-offline') {
     const left = seconds(Number.isFinite(life?.reconnectUntil) ? life!.reconnectUntil! - now : life?.reconnectRemainingMs ?? 0);
     return capsule('reconnect', `${actorName} 断线保护 ${left}s`, left, status.label);
   }
-  if (state.phase !== 'play') return hidden;
+  if (state.phase === 'trickEnd') return hidden;
+  if (state.phase === 'roundEnd' && !Number.isFinite(state.turnDeadline)) {
+    const deadline = life?.resultsDeadline ?? life?.collectionAt;
+    if (deadline != null && (life?.resultsDeadline || state.players.every(p => p.online || p.bot))) {
+      const left = seconds(deadline - now);
+      return capsule('turn', `${left}s · ${life?.resultsDeadline ? '关房' : '发牌'}`, left);
+    }
+    if (!life?.disconnectIntervention) return hidden;
+  }
+  if (state.options?.turnSeconds === 0) return capsule('unlimited', life?.disconnectIntervention ? '等待房主处理' : '不限时');
   if (!Number.isFinite(state.turnDeadline)) return capsule('syncing', '同步中');
   const left = seconds(state.turnDeadline! - now);
-  return capsule('turn', `${left}s`, left, status.label, status.urgent);
+  return capsule('turn', state.phase === 'roundEnd' ? `${left}s · 发牌` : `${left}s`, left, status.label, status.urgent);
 }
 
 function waitText(state: RoomModel['state'], reason: FreezeReason, name: string, countdown: Countdown) {

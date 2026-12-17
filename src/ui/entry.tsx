@@ -3,6 +3,7 @@ import { avatarCharacter } from '../graphemes.js';
 import { normalizeJoinCode } from '../backend-entry.js';
 import { estimatedRoundsInfo, RULE_LABELS, RULE_SETUP_CHOICES, ruleChipReason, ruleSetupLockReason, variantSummary, ruleSummary } from '../rule-ui.js';
 import type { UIModel, RoomModel, LobbyPanel, RuleOptions } from './types';
+import { TimerSetting } from './timers';
 import { Card, Icon, RoomCodeChip } from './primitives';
 import { closeModal, ModalFrame } from './modal';
 
@@ -29,7 +30,7 @@ export function HomeScreen({ model }: { model: UIModel }) {
       <nav className="menu-options" aria-label="开始游戏">
         <button id="create" onClick={actions?.createRoom} className="menu-tile menu-primary" disabled={busy}><Icon name="cards" /><span>创建房间</span></button>
         <button id="join-menu" onClick={actions?.openJoin} className="menu-tile" aria-haspopup="dialog" aria-expanded={joinOpen} aria-controls={joinOpen ? 'join-title' : undefined} disabled={busy}><Icon name="enter" /><span>加入房间</span></button>
-        <button id="practice" onClick={actions?.startPractice} className="menu-tile" disabled={busy}><Icon name="target" /><span>单人练习</span></button>
+        <button id="practice" onClick={() => actions?.startPractice()} className="menu-tile" disabled={busy}><Icon name="target" /><span>单人练习</span></button>
       </nav>
       {busy && !joinOpen && <button id="cancel-connect" onClick={actions?.cancelConnect} className="text-button">取消连接</button>}
       {(returnRooms.length > 0 || practiceSaved) && <nav className="home-recovery" aria-label="恢复牌局">
@@ -137,6 +138,7 @@ export function RuleSetup({ model }: { model: RoomModel }) {
     {lockReason && <p className="rules-lock-note" role="note">{lockReason}</p>}
     <form id="rules-form" onSubmit={event => { event.preventDefault(); if (!lockReason) actions?.startGame(); }}><div className="rule-groups">
       {field('short')}
+      <TimerSetting value={options.turnSeconds} disabled={!!lockReason} onChange={value => actions?.configureRules('turnSeconds', value)}/>
       <details className="advanced-variants"><summary>进阶变体 ▾ <small>{variantSummary(options)}</small></summary>
         {(Object.keys(RULE_SETUP_CHOICES) as RuleKey[]).filter(key => key !== 'short').map(field)}
       </details>

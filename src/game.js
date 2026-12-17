@@ -126,9 +126,28 @@ export function canBid(g, id) {
 function foresightActive(g) {
   return !!g.options.foresight && ['trump', 'bid'].includes(g.phase);
 }
-export const TURN_MS = 45000;
+export const TURN_MS = DEFAULT_OPTIONS.turnSeconds * 1000;
 export const TURN_ENTRY_MS = 450;
 export const TRICK_REVIEW_MS = 3000;
+export const ROUND_END_OFFLINE_WAIT_MS = 15_000;
+
+export function phaseDuration(g) {
+  const seconds = g.options?.turnSeconds ?? DEFAULT_OPTIONS.turnSeconds;
+  if (!seconds) return null;
+  if (g.phase === 'trump') return Math.min(30, seconds) * 1000;
+  if (g.phase === 'bid') return seconds * 1000;
+  if (g.phase === 'play') return seconds * 1000 + TURN_ENTRY_MS;
+  if (g.phase === 'roundEnd' && g.players?.some(p => !p.bot && !p.online)) return ROUND_END_OFFLINE_WAIT_MS;
+  return null;
+}
+
+// A simultaneous bid has one shared deadline. Submissions never renew it.
+export function requiredPlayers(g) {
+  if (g.phase === 'roundEnd') return g.players.filter(p => !p.bot);
+  if (g.phase === 'bid' && g.options.predictionMode !== 'public') return g.players.filter(p => p.bid === null);
+  return ['trump', 'bid', 'play'].includes(g.phase) ? g.players.slice(g.turn, g.turn + 1) : [];
+}
+
 export function act(g, actor, action, random, now = Date.now()) {
   enforceRequest(g.siteEdition, action);
   const phase = g.phase, turn = g.turn;
@@ -139,13 +158,12 @@ export function act(g, actor, action, random, now = Date.now()) {
     g.randomState ??= createRandomStream();
     return g.randomState;
   };
-  if (action?.type === 'play' && phase === 'play' && Number.isFinite(g.turnDeadline) && now >= g.turnDeadline) throw new Error('出牌时间已到，正在自动出牌。');
+  if (action?.type === phase && Number.isFinite(g.turnDeadline) && now >= g.turnDeadline) throw new Error('操作时间已到，正在执行默认动作。');
   applyAction(g, actor, action, source, false, now);
   if (!['chat', 'rename'].includes(action.type)) {
-    if (g.phase === 'play' && g.paused !== true) {
-      // Practice and both server adapters use the same budget, including card entry.
-      if (phase !== 'play' || turn !== g.turn || !Number.isFinite(g.turnDeadline)) g.turnDeadline = now + TURN_MS + TURN_ENTRY_MS;
-    } else if (g.phase !== 'play' && g.turnDeadline != null) g.turnDeadline = null;
+    const duration = phaseDuration(g);
+    if (duration == null) g.turnDeadline = null;
+    else if (phase !== g.phase || turn !== g.turn || !Number.isFinite(g.turnDeadline)) g.turnDeadline = now + duration;
   }
   recordEvents(g, before, action, now);
 }
@@ -169,17 +187,26 @@ function applyAction(g, actor, action, randomSource, timedOut = false, now = Dat
     return;
   }
   const host = g.players[0];
-  if (['configure', 'start', 'rematch', 'next', 'timeout'].includes(action.type) &&
+  if (['configure', 'start', 'rematch', 'next', 'timeout', 'resolveDisconnected'].includes(action.type) &&
       (actor !== host?.id || !host.online)) throw new Error('等待房主操作。');
-  if (action.type === 'timeout') {
-    if (g.phase !== 'play' || !Number.isFinite(g.turnDeadline) || now < g.turnDeadline) throw new Error('尚未到出牌超时时间。');
-    const player = g.players[g.turn];
-    const cards = legalCards(player.hand, g.trick, g.options.deckMode).slice().sort((a, b) =>
-      (a.kind === 'wizard' ? 100 : a.kind === 'jester' ? 0 : a.rank) -
-      (b.kind === 'wizard' ? 100 : b.kind === 'jester' ? 0 : b.rank));
-    // Only an authorized timeout may play for a disconnected seat.
+  if (action.type === 'timeout' || action.type === 'resolveDisconnected') {
+    const intervention = action.type === 'resolveDisconnected';
+    const targets = requiredPlayers(g).filter(p => !intervention || (!p.online && !p.bot));
+    if (!targets.length || (intervention ? g.options.turnSeconds !== 0 :
+        g.options.turnSeconds === 0 || !Number.isFinite(g.turnDeadline) || now < g.turnDeadline)) {
+      throw new Error('当前不能执行默认动作。');
+    }
+    if (g.phase === 'roundEnd') return applyAction(g, actor, { type: 'next' }, randomSource, true, now);
+    if (g.phase === 'trump') return applyAction(g, targets[0].id, { type: 'trump', suit: SUITS[0] }, randomSource, true, now);
+    if (g.phase === 'bid') {
+      for (const p of targets) applyAction(g, p.id, { type: 'bid', value: allowedBids(g)[0] }, randomSource, true, now);
+      return;
+    }
+    const player = targets[0];
+    const order = card => card.kind === 'wizard' ? 100 : card.kind === 'jester' ? 0 : card.rank;
+    const cards = legalCards(player.hand, g.trick, g.options.deckMode).slice().sort((a, b) => order(a) - order(b));
     applyAction(g, player.id, { type: 'play', card: cards[0].id }, randomSource, true, now);
-    g.log.push(`${player.name} 超时，已自动出牌。`);
+    g.log.push(`${player.name} ${intervention ? '离线，由房主代为出牌' : '超时，已自动出牌'}。`);
     return;
   }
   if (action.type === 'configure') {
@@ -211,7 +238,7 @@ function applyAction(g, actor, action, randomSource, timedOut = false, now = Dat
   if (action.type === 'next') {
     if (!['trickEnd', 'roundEnd'].includes(g.phase)) throw new Error('等待房主继续。');
     if (g.phase === 'roundEnd') {
-      if (g.players.some(p => !p.online)) throw new Error('等待所有玩家重连后开始下一轮。');
+      if (!timedOut && g.players.some(p => !p.online)) throw new Error('等待所有玩家重连后开始下一轮。');
       g.dealer = (g.dealer + 1) % g.players.length;
       deal(g, randomSource());
     }
@@ -219,7 +246,7 @@ function applyAction(g, actor, action, randomSource, timedOut = false, now = Dat
     return;
   }
   if (action.type === 'bid' && g.phase === 'bid') {
-    if (!canBid(g, actor)) throw new Error('还没有轮到你预估，或你已提交。');
+    if (!timedOut && !canBid(g, actor)) throw new Error('还没有轮到你预估，或你已提交。');
     if (!allowedBids(g).includes(action.value)) throw new Error('这个预言数不符合当前规则。');
     const p = g.players.find(x => x.id === actor);
     p.bid = action.value;
@@ -288,7 +315,7 @@ function appendEvent(g, type, payload, now) {
   g.events = [...(g.events ?? []), { seq, type, time: now, round: g.round, ...payload }].slice(-100);
 }
 function recordEvents(g, before, action, now) {
-  if (['play', 'timeout'].includes(action.type) && g.trick.length) {
+  if (before.phase === 'play' && g.trick.length && ['play', 'timeout', 'resolveDisconnected'].includes(action.type)) {
     const { player, card } = g.trick.at(-1);
     appendEvent(g, 'play', { player, card: safeCard(card), trick: before.completedTricks + 1 }, now);
   }

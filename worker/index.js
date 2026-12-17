@@ -1,10 +1,25 @@
 import { assignNickname, enforceRequest, migrateCNGame, normalizeEdition, serverEdition, CN_NICKNAMES } from '../src/site-policy.js';
-import { adminAuthorized, recordSecurity, securityCall, applyModeration, DEFAULT_CONTACT, ConnectionGuard } from './security.js';
-export { SecurityLedger } from './security.js';
+import { adminAuthorized, recordSecurity, securityCall, applyModeration, DEFAULT_CONTACT, ConnectionGuard, DEFAULT_MAX_ACTIVE_ROOMS, numericSetting, ROOM_FULL, RATE_LIMITED } from './security.js';
+export { SecurityLedger, DEFAULT_MAX_ACTIVE_ROOMS, CREATE_ROOM_RATE_LIMIT, API_RATE_LIMIT } from './security.js';
 import { publicRoom, publicRooms } from '../src/public-room.js';
 import { RoomAuthority, RECONNECT_GRACE_MS } from './room-authority.js';
 
-const cnConnections = new ConnectionGuard();
+async function directoryRequest(env, path, body) {
+  const result = await env.DIRECTORY.getByName('public').fetch(`https://directory/${path}`, {
+    method: 'POST', body: JSON.stringify(body),
+  });
+  if (!result.ok) throw Object.assign(Error((await result.json()).error || '房间服务暂不可用。'), { status: result.status });
+}
+
+// Only explicit create upgrades can be rejected over HTTP. For ordinary
+// browser sockets the first authenticated host hello carries the intent.
+export async function admitCreation(env, { room, ip, id, createChecked }, reserve) {
+  if (!createChecked) await recordSecurity(env, { kind: 'network.create', room, ip, connection: id, outcome: 'attempt' });
+  await directoryRequest(env, reserve ? 'reserve' : 'check', {
+    room, ...(env.SITE_EDITION === 'cn' && !createChecked ? { ip: ip || '' } : {}),
+  });
+}
+
 const artifactChecks = new WeakMap();
 async function checkedArtifact(env, edition, url) {
   if (!artifactChecks.has(env)) artifactChecks.set(env, (async () => {
@@ -63,7 +78,18 @@ export default {
     if (origin && !allowed.has(origin)) { try{await recordSecurity(env,{kind:'security.origin-rejected',route:'api',outcome:'deny',ip:request.headers.get('CF-Connecting-IP') || ''});}catch{} return json({ error: 'Origin not allowed' }, 403); }
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'WebSocket required' }, 426);
     const match = /^\/api\/rooms\/([A-Z2-9]{8})\/ws$/.exec(url.pathname);
-    if (match || url.pathname==='/api/presence') { if(edition === 'cn' && !cnConnections.allow(request.headers.get('CF-Connecting-IP') || '')) return json({error:'Too Many Requests'},429); const connection=crypto.randomUUID();try{await recordSecurity(env,{kind:'network.connect',room:match?.[1] || '',connection,route:match?'room-ws':'presence-ws',ip:request.headers.get('CF-Connecting-IP') || '',outcome:'accept'});}catch(error){return json({error:'Security unavailable'},error.status || 503);}const forwarded=new Request(request);forwarded.headers.set('X-Security-Connection',connection);return match?env.ROOMS.getByName(match[1]).fetch(forwarded):env.DIRECTORY.getByName('public').fetch(forwarded); }
+    if (match || url.pathname === '/api/presence') {
+      const connection = crypto.randomUUID(), ip = request.headers.get('CF-Connecting-IP') || '';
+      try {
+        if (edition === 'cn') await directoryRequest(env, 'connect', { ip });
+        else await recordSecurity(env, { kind: 'network.connect', room: match?.[1] || '', connection,
+          route: match ? 'room-ws' : 'presence-ws', ip, outcome: 'accept' });
+      } catch (error) { return json({ error: error.message }, error.status || 503); }
+      const forwarded = new Request(request);
+      forwarded.headers.set('X-Security-Connection', connection);
+      forwarded.headers.set('X-Client-IP', ip);
+      return match ? env.ROOMS.getByName(match[1]).fetch(forwarded) : env.DIRECTORY.getByName('public').fetch(forwarded);
+    }
     return json({ error: 'Not found' }, 404);
   },
 };
@@ -112,12 +138,16 @@ export class RoomRelay {
     if(pathname.startsWith('/internal/stationmaster/')) return this.stationmaster(request,pathname.split('/').at(-1));
     if (this.ctx.getWebSockets().filter(ws => !attachment(ws).removed).length >= 64) return json({ error: 'Room full' }, 429);
     const room = pathname.split('/')[3];
-    return accept(this.ctx, { room, id: request.headers.get('X-Security-Connection') || crypto.randomUUID() });
+    const info = { room, id: request.headers.get('X-Security-Connection') || crypto.randomUUID(),
+      ip: request.headers.get('X-Client-IP') || '' };
+    if (!this.authority && new URL(request.url).searchParams.get('create') === '1') {
+      try { await admitCreation(this.env, info, false); info.createChecked = true; }
+      catch (error) { return json({ error: error.message }, error.status || 503); }
+    }
+    return accept(this.ctx, info);
   }
   async advertise(room, descriptor) {
-    return this.env.DIRECTORY.getByName('public').fetch('https://directory/update', {
-      method: 'POST', body: JSON.stringify({ room, descriptor }),
-    });
+    return directoryRequest(this.env, 'update', { room, descriptor, active: !this.authority.closed });
   }
   remove(ws, code = 1000) {
     ws.serializeAttachment({ ...attachment(ws), removed: true }); close(ws, code);
@@ -148,7 +178,7 @@ export class RoomRelay {
   }
   async deny(ws,kind,code=1008) {const info=attachment(ws);try{await recordSecurity(this.env,{kind,room:info.room,connection:info.id,outcome:'deny'});}catch{}finally{close(ws,code);}}
   async authorize(ws, message) {
-    const previous=this.authority?structuredClone(this.authority.record):null;let committed=false;
+    const previous=this.authority?structuredClone(this.authority.record):null;let committed=false, reserved=false;
     const info = attachment(ws);
     if (message?.type !== 'hello' || typeof message.host !== 'boolean' || !uuid(message.token)) return this.deny(ws,'security.auth-rejected');
     if (message.version !== 2) {
@@ -191,7 +221,7 @@ export class RoomRelay {
           }
           this.authority.record.identities[hash] = source.players[0].id;
           const recoveryNow = Date.now();
-          if (this.authority.game.phase === 'play' && (!Number.isFinite(this.authority.game.turnDeadline) || this.authority.game.turnDeadline <= recoveryNow)) this.authority.game.turnDeadline = recoveryNow + RECONNECT_GRACE_MS;
+          if (this.authority.game.options.turnSeconds && ['play', 'trump', 'bid'].includes(this.authority.game.phase) && (!Number.isFinite(this.authority.game.turnDeadline) || this.authority.game.turnDeadline <= recoveryNow)) this.authority.game.turnDeadline = recoveryNow + RECONNECT_GRACE_MS;
           this.authority.game.players.forEach(p => {
             p.online = !!p.bot;
             if (!p.bot) this.authority.record.reconnectUntil[p.id] = recoveryNow + RECONNECT_GRACE_MS;
@@ -213,10 +243,22 @@ export class RoomRelay {
       if((moderation?.restricted || []).includes(identity.id)) {this.authority.disconnect(identity.id);throw Error('该成员已被站长限制。');}
       applyModeration(this.authority,moderation);
       await recordSecurity(this.env,{kind:'publish.identity',room:info.room,actor:identity.spectator?'spectator':identity.id,connection:info.id,outcome:'accept'});
+      if (!previous && message.host) {
+        await admitCreation(this.env, info, true);
+        reserved = true;
+      }
       if (message.host) this.pendingOwner = hash;
       ws.serializeAttachment({ ...info, authenticated: true, playerId: identity.id, host: identity.host, spectator: identity.spectator, lastSeen: Date.now() });
       await this.persistAndPublish(info.room, () => {committed=true;send(ws, { type: 'ready', authority: true });});
-    } catch (error) { if(!committed){this.authority=previous?new RoomAuthority(previous, Date.now(), this.edition):null;this.pendingOwner=null;}send(ws, { type: 'fatal', message: error.message }); await this.deny(ws,'security.auth-rejected'); }
+    } catch (error) {
+      if (!committed) {
+        this.authority = previous ? new RoomAuthority(previous, Date.now(), this.edition) : null;
+        this.pendingOwner = null;
+        if (reserved) await directoryRequest(this.env, 'release', { room: info.room }).catch(() => {});
+      }
+      send(ws, { type: 'fatal', message: error.message, status: error.status });
+      await this.deny(ws, 'security.auth-rejected');
+    }
   }
   async preparePublication(room) {
     applyModeration(this.authority,await securityCall(this.env,'moderation',{room}));
@@ -410,20 +452,51 @@ export class RoomDirectory {
   constructor(ctx, env = {}) {
     this.edition = serverEdition(env);
     this.ctx = ctx;
+    this.maxRooms = numericSetting(env.MAX_ACTIVE_ROOMS, DEFAULT_MAX_ACTIVE_ROOMS);
+    this.connections = new ConnectionGuard();
+    this.queue = Promise.resolve();
     if (typeof WebSocketRequestResponsePair !== 'undefined') ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   async fetch(request) {
-    if (new URL(request.url).pathname === '/update' && request.method === 'POST') {
-      const { room, descriptor } = await request.json();
-      if (typeof room !== 'string' || !/^[A-Z2-9]{8}$/.test(room)) return json({}, 400);
-      const value = publicRoom(descriptor);
-      if (value?.room === room) {
-        await this.ctx.storage.put(`room:${room}`, { value, expires: Date.now() + DIRECTORY_TTL });
-      } else await this.ctx.storage.delete(`room:${room}`);
-      await this.publish(); return json({ ok: true });
+    const path = new URL(request.url).pathname;
+    if (request.method !== 'POST') {
+      if (this.ctx.getWebSockets().length >= 1000) return json({}, 429);
+      return accept(this.ctx, {});
     }
-    if (this.ctx.getWebSockets().length >= 1000) return json({}, 429);
-    return accept(this.ctx, {});
+    const input = await request.json();
+    if (path === '/connect') return this.connections.allow(input.ip) ? json({ ok: true }) : json({ error: RATE_LIMITED }, 429);
+    if (!/^[A-Z2-9]{8}$/.test(input.room)) return json({}, 400);
+    // One queue per singleton directory. Include the storage writes in the
+    // critical section so simultaneous host handshakes cannot take the last slot.
+    const result = this.queue.then(() => this.change(path, input));
+    this.queue = result.catch(() => {});
+    return result;
+  }
+  async change(path, { room, descriptor, active, ip }) {
+    const store = this.ctx.storage, slot = `slot:${room}`;
+    if (path === '/check' || path === '/reserve') {
+      if (this.edition === 'cn' && ip !== undefined && !this.connections.allowCreate(ip)) return json({ error: RATE_LIMITED }, 429);
+      const slots = await store.list({ prefix: 'slot:' });
+      const now = Date.now();
+      for (const [key, value] of slots) {
+        if (value.pendingUntil && value.pendingUntil <= now) { slots.delete(key); await store.delete(key); }
+      }
+      if (!slots.has(slot) && slots.size >= this.maxRooms) return json({ error: ROOM_FULL }, 503);
+      // Pending reservations expire if a relay dies before persisting its room.
+      if (path === '/reserve' && !slots.has(slot)) await store.put(slot, { pendingUntil: now + DIRECTORY_TTL });
+    } else if (path === '/release') {
+      if ((await store.get(slot))?.pendingUntil) await store.delete(slot);
+    } else if (path === '/update') {
+      const value = publicRoom(descriptor);
+      // A hidden lobby still owns its capacity until the authority closes it.
+      if (active ?? !!value) {
+        if (!(await store.get(slot))?.confirmed) await store.put(slot, { confirmed: true });
+      } else await store.delete(slot);
+      if (value?.room === room) await store.put(`room:${room}`, { value, expires: Date.now() + DIRECTORY_TTL });
+      else await store.delete(`room:${room}`);
+      await this.publish();
+    } else return json({}, 404);
+    return json({ ok: true });
   }
   async publish() {
     const sockets = this.ctx.getWebSockets().filter(ws => attachment(ws).authenticated && !attachment(ws).removed);

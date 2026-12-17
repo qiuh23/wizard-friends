@@ -1,6 +1,6 @@
 import { isDomestic } from './backend-entry.js';
 import { migrateCNGame } from './site-policy.js';
-import { TRICK_REVIEW_MS, TURN_MS, TURN_ENTRY_MS } from './game.js';
+import { TRICK_REVIEW_MS, phaseDuration } from './game.js';
 
 export const PRACTICE_SAVE_KEY = 'wizard-practice-save';
 export const PRACTICE_KEEP_MS = 10 * 60 * 1000;
@@ -38,10 +38,11 @@ export function practiceCollectionLifecycle(phase, collection, paused, now) {
 }
 
 export function restorePracticeClock(saved, now = Date.now()) {
-  if (saved.game.phase !== 'play') return null;
+  const duration = phaseDuration(saved.game);
+  if (duration == null) { saved.game.turnDeadline = null; return null; }
   // Preserve old 30s saves and zero remainders; only missing clocks get the new default.
   const remaining = Number.isFinite(saved.remainingMs) ? Math.max(0, saved.remainingMs)
-    : Number.isFinite(saved.game.turnDeadline) ? Math.max(0, saved.game.turnDeadline - now) : TURN_MS + TURN_ENTRY_MS;
+    : Number.isFinite(saved.game.turnDeadline) ? Math.max(0, saved.game.turnDeadline - now) : duration;
   saved.game.turnDeadline = saved.paused ? null : now + remaining;
   return remaining;
 }

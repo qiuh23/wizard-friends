@@ -1,7 +1,8 @@
 import { assignNickname, enforceRequest, migrateCNGame, nicknameFromId } from '../src/site-policy.js';
-import { createGame, normalizeGame, addPlayer, act, botAction, viewFor, spectatorView, SUIT_NAMES, TURN_MS, TURN_ENTRY_MS, TRICK_REVIEW_MS } from '../src/game.js';
+import { createGame, normalizeGame, addPlayer, act, botAction, viewFor, spectatorView, SUIT_NAMES, phaseDuration, requiredPlayers, TRICK_REVIEW_MS } from '../src/game.js';
 import { appendPublicEvent } from '../src/spectator-events.js';
 
+export { ROUND_END_OFFLINE_WAIT_MS } from '../src/game.js';
 export const NORMAL_RETENTION_MS = 30 * 60 * 1000;
 export const PAUSED_RETENTION_MS = 4 * 60 * 60 * 1000;
 export const PRACTICE_RETENTION_MS = 10 * 60 * 1000;
@@ -29,10 +30,6 @@ export class RoomAuthority {
     this.enforcePolicy();
     this.record.reconnectUntil ||= {};
     this.record.lifecycle.resultsConfirmed ||= [];
-    if (!this.closed && this.game.phase === 'play') {
-      if (this.record.frozen && !Number.isFinite(this.record.frozen.remaining)) this.record.frozen.remaining = TURN_MS + TURN_ENTRY_MS;
-      else if (!this.record.frozen && !Number.isFinite(this.game.turnDeadline)) this.game.turnDeadline = now + TURN_MS + TURN_ENTRY_MS;
-    }
     this.syncClock(now);
   }
   enforcePolicy() {
@@ -95,58 +92,74 @@ export class RoomAuthority {
     }
     this.syncClock(now); this.schedule(now);
   }
+  protections() {
+    return this.record.turnProtection ? [this.record.turnProtection, ...(this.record.otherProtections || [])] : [];
+  }
   held(now) {
-    const current = this.game.players[this.game.turn];
-    return this.life.paused || !!this.life.continuationVote ||
-      (this.game.phase === 'play' && current && !current.online && (this.record.turnProtection?.holdUntil || 0) > now);
+    return this.life.paused || !!this.life.continuationVote || this.protections().some(p => p.holdUntil > now);
   }
   syncProtection(now) {
-    const current = this.game.players[this.game.turn];
-    if (this.closed || this.game.phase !== 'play' || !current) {
-      this.record.turnProtection = null;
-      return now;
-    }
-    const scope = `${this.game.round}:${this.game.completedTricks}:${this.game.trick.length}:${this.game.turn}`;
+    const g = this.game;
     const paused = this.life.paused || !!this.life.continuationVote;
-    if (this.record.turnProtection?.scope !== scope) {
-      const legacyUntil = !this.record.turnProtection && this.record.frozen && !paused && !current.online
-        ? this.record.reconnectUntil[current.id] : null;
-      this.record.turnProtection = { scope, freezeRemainingMs: Number.isFinite(legacyUntil) ? 8000 : RECONNECT_GRACE_MS, reconnectCreditMs: RECONNECT_MIN_MS,
-        holdStartedAt: Number.isFinite(legacyUntil) ? legacyUntil - 8000 : null,
-        holdUntil: Number.isFinite(legacyUntil) ? legacyUntil : null };
-    }
-    const protection = this.record.turnProtection;
-    let thawAt = now;
-    if (Number.isFinite(protection.holdUntil)) {
-      const end = Math.min(now, protection.holdUntil);
-      protection.freezeRemainingMs = Math.max(0, protection.freezeRemainingMs - Math.max(0, end - protection.holdStartedAt));
-      protection.holdStartedAt = end;
-      if (paused || current.online || now >= protection.holdUntil) {
-        thawAt = end;
-        protection.holdUntil = protection.holdStartedAt = null;
-        // A pause that starts after the grace boundary must capture only the
-        // actual remaining clock, rather than also freezing the delayed alarm.
-        if (paused && this.record.frozen && end < now) {
-          if (this.record.frozen.remaining != null) this.record.frozen.remaining = Math.max(0, this.record.frozen.remaining - (now - end));
-          if (this.record.frozen.taskRemaining != null) this.record.frozen.taskRemaining = Math.max(0, this.record.frozen.taskRemaining - (now - end));
+    const protectedPhase = !this.closed && (g.phase !== 'roundEnd' || (!g.options.turnSeconds && !this.life.closeAfterRound));
+    const actors = protectedPhase ? requiredPlayers(g).filter(p => !p.bot) : [];
+    const previous = this.protections();
+    let thawAt = null;
+    // Parallel bids share the phase clock. Each outstanding seat spends its
+    // own grace in parallel, including when a different seat reconnects.
+    const next = actors.map(player => {
+      const scope = g.phase === 'play' ? `${g.round}:${g.completedTricks}:${g.trick.length}:${g.turn}`
+        : `${g.phase}:${g.round}:${player.id}`;
+      let protection = previous.find(p => p.scope === scope);
+      if (!protection) {
+        const legacy = g.phase === 'play' && !previous.length && this.record.frozen && !paused && !player.online
+          ? this.record.reconnectUntil[player.id] : null;
+        protection = { scope, freezeRemainingMs: Number.isFinite(legacy) ? 8000 : RECONNECT_GRACE_MS,
+          reconnectCreditMs: RECONNECT_MIN_MS, holdStartedAt: Number.isFinite(legacy) ? legacy - 8000 : null,
+          holdUntil: Number.isFinite(legacy) ? legacy : null };
+      }
+      protection.playerId = player.id;
+      if (Number.isFinite(protection.holdUntil)) {
+        const end = Math.min(now, protection.holdUntil);
+        protection.freezeRemainingMs = Math.max(0, protection.freezeRemainingMs - Math.max(0, end - protection.holdStartedAt));
+        protection.holdStartedAt = end;
+        if (paused || player.online || now >= protection.holdUntil) {
+          thawAt = Math.max(thawAt ?? end, end);
+          protection.holdUntil = protection.holdStartedAt = null;
         }
       }
+      if (!paused && !player.online && protection.freezeRemainingMs > 0 && protection.holdUntil == null) {
+        protection.holdStartedAt = now;
+        protection.holdUntil = now + protection.freezeRemainingMs;
+      }
+      return protection;
+    });
+    this.record.turnProtection = next[0] ?? null;
+    this.record.otherProtections = next.slice(1);
+    if (paused && this.record.frozen && thawAt != null && thawAt < now) {
+      for (const key of ['remaining', 'taskRemaining']) {
+        if (this.record.frozen[key] != null) this.record.frozen[key] = Math.max(0, this.record.frozen[key] - (now - thawAt));
+      }
     }
-    if (!paused && !current.online && !current.bot && protection.freezeRemainingMs > 0 && !Number.isFinite(protection.holdUntil)) {
-      protection.holdStartedAt = now;
-      protection.holdUntil = now + protection.freezeRemainingMs;
-    }
-    return thawAt;
+    return thawAt ?? now;
+  }
+  disconnectIntervention(now) {
+    if (this.closed || this.game.options.turnSeconds || this.life.closeAfterRound || this.held(now)) return null;
+    const offline = requiredPlayers(this.game).filter(p => !p.bot && !p.online);
+    if (!offline.length || !offline.every(player => this.protections().some(p => p.playerId === player.id && p.freezeRemainingMs === 0))) return null;
+    return { phase: this.game.phase, playerIds: offline.map(p => p.id) };
   }
   grantReconnectTime(id, now) {
-    const protection = this.record.turnProtection;
-    if (this.game.phase !== 'play' || this.game.players[this.game.turn]?.id !== id || !protection) return;
+    const protection = this.protections().find(p => p.playerId === id);
+    if (!protection || !this.game.options.turnSeconds || this.game.phase === 'roundEnd') return;
     const remaining = this.record.frozen?.remaining ?? (Number.isFinite(this.game.turnDeadline) ? Math.max(0, this.game.turnDeadline - now) : null);
     if (remaining == null) return;
-    // The operation floor is funded by one 10-second pool for this opportunity.
-    // Repeat connections can spend its remainder, but can never replenish it.
+    // A return with ample time needs no credit. Once topped up, the same
+    // opportunity cannot be extended by disconnecting again.
+    if (protection.reconnectCreditMs !== RECONNECT_MIN_MS) return;
     const extra = Math.min(protection.reconnectCreditMs, Math.max(0, RECONNECT_MIN_MS - remaining));
-    protection.reconnectCreditMs -= extra;
+    if (!extra) return;
+    protection.reconnectCreditMs = 0;
     if (this.record.frozen) this.record.frozen.remaining = remaining + extra;
     else this.game.turnDeadline = now + remaining + extra;
   }
@@ -171,17 +184,24 @@ export class RoomAuthority {
   }
   syncClock(now) {
     this.syncCollection(now);
+    const duration = this.closed || (this.life.closeAfterRound && this.game.phase === 'roundEnd') ? null : phaseDuration(this.game);
+    if (duration == null) {
+      this.game.turnDeadline = null;
+      if (this.record.frozen) this.record.frozen.remaining = null;
+    } else if (this.record.frozen) {
+      this.record.frozen.remaining ??= duration;
+    } else if (!Number.isFinite(this.game.turnDeadline)) this.game.turnDeadline = now + duration;
     const thawAt = this.syncProtection(now);
     const held = this.held(now);
     if (held && !this.record.frozen) {
       this.record.frozen = {
-        remaining: this.game.phase === 'play' && Number.isFinite(this.game.turnDeadline) ? Math.max(0, this.game.turnDeadline - now) : null,
+        remaining: Number.isFinite(this.game.turnDeadline) ? Math.max(0, this.game.turnDeadline - now) : null,
         taskRemaining: this.record.task ? Math.max(0, this.record.task.at - now) : null,
         collectionRemaining: this.record.collection ? Math.max(0, this.record.collection.at - now) : null,
       };
       this.game.turnDeadline = null;
     } else if (!held && this.record.frozen) {
-      if (this.game.phase === 'play') this.game.turnDeadline = thawAt + (this.record.frozen.remaining ?? TURN_MS + TURN_ENTRY_MS);
+      if (duration != null) this.game.turnDeadline = thawAt + this.record.frozen.remaining;
       if (this.record.task && this.record.frozen.taskRemaining != null) this.record.task.at = thawAt + this.record.frozen.taskRemaining;
       if (this.record.collection && this.record.frozen.collectionRemaining != null) this.record.collection.at = thawAt + this.record.frozen.collectionRemaining;
       this.record.frozen = null;
@@ -189,7 +209,7 @@ export class RoomAuthority {
   }
   execute(actor, action, now, system = false) {
     enforceRequest(this.edition, action);
-    if (!system && ['timeout'].includes(action?.type)) throw new Error('自动出牌仅由房间服务执行。');
+    if (!system && ['timeout', 'resolveDisconnected'].includes(action?.type)) throw new Error('自动出牌仅由房间服务执行。');
     if (this.life.closeAfterRound && ['configure', 'start', 'rematch'].includes(action?.type)) throw new Error('续赛仅完成当前轮，结果确认后关闭。');
     if (this.life.closeAfterRound && action?.type === 'next' && this.game.phase !== 'trickEnd') throw new Error('当前轮结束后关闭房间。');
     if (!system && action?.type === 'next' && ['trickEnd', 'roundEnd'].includes(this.game.phase) && now < (this.record.collection?.at ?? this.record.task?.at ?? now)) throw new Error('请先看完本墩结算，稍后会自动继续。');
@@ -218,9 +238,13 @@ export class RoomAuthority {
     const member = after.players.find(p => p.id === actor), name = member?.name || '玩家';
     const append = text => {appendPublicEvent(this.game,text,now);this.game.publicEvents.at(-1).source={actor,type:action.type,...(action.type==='rename'?{previousName:before.players.find(p=>p.id===actor)?.name,name}: {})};};
     const cardLabel = card => card.kind === 'wizard' ? '巫师 W' : card.kind === 'jester' ? '小丑 J' : `${SUIT_NAMES[card.suit]?.split(' · ')[0]} ${card.rank}`;
-    if (['play', 'timeout'].includes(action.type)) {
+    if (['timeout', 'resolveDisconnected'].includes(action.type) && before.phase === 'trump') {
+      append(`自动选择主牌：${SUIT_NAMES[after.trump]?.split(' · ')[0]}`);
+    } else if (['timeout', 'resolveDisconnected'].includes(action.type) && before.phase === 'bid') {
+      for (const p of after.players) if (p.bidSubmitted && !before.players.find(x => x.id === p.id)?.bidSubmitted) append(`${p.name} 已按默认规则预估`);
+    } else if (before.phase === 'play' && ['play', 'timeout', 'resolveDisconnected'].includes(action.type)) {
       const play = after.trick.at(-1);
-      if (play) append(`${after.players[play.player]?.name} ${action.type === 'timeout' ? '超时自动出牌' : '出牌'}：${cardLabel(play.card)}`);
+      if (play) append(`${after.players[play.player]?.name} ${action.type === 'timeout' ? '超时自动出牌' : action.type === 'resolveDisconnected' ? '离线代出' : '出牌'}：${cardLabel(play.card)}`);
     } else if (action.type === 'bid') append(member?.bid == null ? `${name} 已提交预估` : `${name} 预估 ${member.bid} 墩`);
     else if (action.type === 'trump') append(`${name} 选择主牌：${SUIT_NAMES[after.trump]?.split(' · ')[0]}`);
     else if (action.type === 'rename') append(`${before.players.find(p => p.id === actor)?.name || '玩家'} 改名为 ${name}`);
@@ -238,8 +262,9 @@ export class RoomAuthority {
     const player = this.game.players.find(p => p.id === identity.id);
     if (identity.spectator || !player?.online) throw new Error('观众不能执行玩家操作。');
     const host = identity.id === this.record.hostId;
+    const resolving = message.type === 'resolveDisconnected' || (message.type === 'action' && message.action?.type === 'resolveDisconnected');
     const controls = ['pause', 'resume', 'dissolve', 'addbot', 'remove'];
-    if (controls.includes(message.type) && !host) throw new Error('只有房主可以执行此操作。');
+    if ((resolving || controls.includes(message.type)) && !host) throw new Error('只有房主可以执行此操作。');
     if (message.type === 'dissolve') { this.close('房主已解散房间。'); return; }
     if (message.type === 'leave') { this.disconnect(identity.id, now); return; }
     if (message.type === 'continuationVote') {
@@ -281,7 +306,12 @@ export class RoomAuthority {
     const social = message.type === 'action' && ['chat', 'rename'].includes(message.action?.type);
     if (this.life.continuationVote && !social) throw new Error('请先完成续赛投票。');
     if (this.life.paused && !social) throw new Error('房间已暂停，牌局和剩余时间已保留。');
-    if (message.type === 'addbot') {
+    if (!social && !resolving && this.held(now)) throw new Error('断线保护中，请等待重连。');
+    if (resolving) {
+      this.syncClock(now);
+      if (!this.disconnectIntervention(now)) throw new Error('当前没有可代为操作的离线玩家。');
+      this.execute(identity.id, { type: 'resolveDisconnected' }, now, true);
+    } else if (message.type === 'addbot') {
       const count = message.fill === true ? Math.max(0, 3 - this.game.players.length) : 1;
       for (let i = 0; i < count; i++) {
         addPlayer(this.game, crypto.randomUUID(), '', true, true);
@@ -300,7 +330,7 @@ export class RoomAuthority {
   close(reason) {
     this.life.closed = true; this.life.closeReason = reason;
     this.life.paused = false; this.life.continuationVote = null;
-    this.game.turnDeadline = null; this.record.task = null; this.record.frozen = null; this.record.collection = null; this.record.turnProtection = null;
+    this.game.turnDeadline = null; this.record.task = null; this.record.frozen = null; this.record.collection = null; this.record.turnProtection = null; this.record.otherProtections = [];
   }
   expire(now) {
     if (this.closed) return;
@@ -349,7 +379,7 @@ export class RoomAuthority {
     if (this.closed) return;
     this.syncClock(now);
     if (this.held(now)) return;
-    if (this.game.phase === 'play' && Number.isFinite(this.game.turnDeadline) && now >= this.game.turnDeadline) {
+    if (Number.isFinite(this.game.turnDeadline) && now >= this.game.turnDeadline) {
       this.execute(this.record.hostId, { type: 'timeout' }, now, true);
     } else if (this.record.task && now >= this.record.task.at) {
       const next = this.automaticAction(now); this.record.task = null;
@@ -369,15 +399,18 @@ export class RoomAuthority {
     if (this.life.resultsDeadline) values.push(this.life.resultsDeadline);
     if (this.life.closeAfterRound) for (const until of Object.values(this.record.reconnectUntil)) if (until > now) values.push(until);
     if (!this.held(now)) {
-      if (this.game.phase === 'play' && Number.isFinite(this.game.turnDeadline)) values.push(this.game.turnDeadline);
+      if (Number.isFinite(this.game.turnDeadline)) values.push(this.game.turnDeadline);
       if (this.record.task) values.push(this.record.task.at);
-    } else if (this.record.turnProtection?.holdUntil > now) values.push(this.record.turnProtection.holdUntil);
+    } else for (const p of this.protections()) if (p.holdUntil > now) values.push(p.holdUntil);
     return values.length ? Math.max(now + 1, Math.min(...values)) : null;
   }
   view(identity, spectators = 0, now = Date.now()) {
     this.enforcePolicy();
     const result = identity.spectator ? spectatorView(this.game) : viewFor(this.game, identity.id);
     result.spectatorCount = spectators;
+    const pending = this.protections().filter(p => p.holdUntil > now ||
+      (this.life.paused && p.freezeRemainingMs > 0 && this.game.players.some(x => x.id === p.playerId && !x.online)));
+    const waiting = pending.sort((a, b) => (b.holdUntil ?? b.freezeRemainingMs) - (a.holdUntil ?? a.freezeRemainingMs))[0];
     result.lifecycle = {
       paused: this.life.paused, pauseReason: this.life.pauseReason,
       hostOffline: !this.hostOnline(), hostOfflineSince: this.life.hostOfflineSince,
@@ -391,10 +424,11 @@ export class RoomAuthority {
       reviewRemainingMs: this.game.phase === 'trickEnd' ? this.record.frozen?.taskRemaining ?? Math.max(0, (this.record.task?.at ?? now) - now) : null,
       collectionAt: this.record.frozen ? null : this.record.collection?.at ?? null,
       collectionRemainingMs: this.record.frozen?.collectionRemaining ?? (this.record.collection ? Math.max(0, this.record.collection.at - now) : null),
-      reconnecting: this.held(now) && !this.life.paused && !this.life.continuationVote,
-      reconnectUntil: this.held(now) && !this.life.paused && !this.life.continuationVote ? this.record.turnProtection?.holdUntil ?? null : null,
-      reconnectPlayerId: this.held(now) && !this.life.paused && !this.life.continuationVote ? this.game.players[this.game.turn]?.id ?? null : null,
-      reconnectRemainingMs: this.held(now) && !this.life.paused && !this.life.continuationVote ? Math.max(0, (this.record.turnProtection?.holdUntil ?? now) - now) : 0,
+      reconnecting: !!waiting && !this.life.paused && !this.life.continuationVote,
+      reconnectUntil: waiting?.holdUntil ?? null,
+      reconnectPlayerId: waiting?.playerId ?? null,
+      reconnectRemainingMs: waiting?.holdUntil != null ? Math.max(0, waiting.holdUntil - now) : waiting?.freezeRemainingMs ?? 0,
+      disconnectIntervention: this.disconnectIntervention(now),
       closed: this.closed,
     };
     if (this.held(now)) { result.legal = []; result.canBid = false; result.bids = []; }
