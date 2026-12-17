@@ -1,4 +1,4 @@
-import { Deadline } from './timers';
+import { Deadline, TimerSetting } from './timers';
 import type { TableViewModel } from './view-model';
 import { closeModal, ModalFrame } from './modal';
 import { parseLastTrick } from '../last-trick.js';
@@ -12,7 +12,7 @@ function RoomOperations({model}: {model: RoomModel}) {
   return <nav className="room-operations" aria-label="房间操作">
     {state.phase === 'lobby' && isHost && !spectating && <button type="button" id="room-pause" onClick={actions?.togglePause} className="visual-icon-button" aria-label={pauseLabel} title={pauseLabel}><Icon name={pauseIcon}/></button>}
     {state.phase !== 'lobby' && !model.practice && <button type="button" id="invite" onClick={event => actions?.invite(event.currentTarget)} aria-label="邀请朋友" title="邀请朋友"><Icon name="invite"/>邀请朋友</button>}
-    <button type="button" id="leave" onClick={event => actions?.leave(event.currentTarget)} className="text-button" aria-label="退出房间" title="退出房间"><Icon name="exit"/>退出房间</button>
+    {state.phase !== 'finished' && <button type="button" id="leave" onClick={event => actions?.leave(event.currentTarget)} className="text-button" aria-label="退出房间" title="退出房间"><Icon name="exit"/>退出房间</button>}
     {isHost && !spectating && <button id="room-dissolve" onClick={event => actions?.dissolve(event.currentTarget)} className="danger">解散房间</button>}
   </nav>;
 }
@@ -20,6 +20,7 @@ export function LobbyOperations({model}: {model: RoomModel}) { return <RoomOpera
 function SettingsContents({model}: {model: UIModel}) {
   return <>
     {!model.state && !model.domestic && <button type="button" className="text-button" data-safety-notice="" onClick={event => model.actions?.showSafetyNotice(event.currentTarget)}>隐私 / 举报</button>}
+    {!model.state && <TimerSetting practice value={model.practiceSeconds} onChange={seconds => model.actions?.changePracticeSeconds(seconds)}/>}
     <button id="graphics" onClick={model.actions?.toggleGraphics} className="text-button graphics-toggle">◇ 3D 质感</button>
     <span className="control-host" data-music-host=""/>
     <button id="trump-motion" onClick={model.actions?.toggleTrumpMotion} className="text-button">主牌动画</button>
@@ -46,13 +47,18 @@ export function QuickSettings({model}: {model: UIModel}) {
 }
 export function GameToolbar({model}: {model: RoomModel}) {
   return <nav className="game-toolbar" aria-label="对局工具">
-    {model.state.phase !== 'finished' && parseLastTrick(model.state, model.me) && <IconButton id="last-trick-toggle" onClick={model.actions?.toggleLastTrick}
+    {parseLastTrick(model.state, model.me) && <IconButton id="last-trick-toggle" onClick={model.actions?.toggleLastTrick}
       name="history" label="回看上一墩" aria-expanded={model.lastTrickOpen} aria-controls="last-trick-panel" />}
+    <TableControls model={model}/>
+    <ContinuationResume model={model}/>
+  </nav>;
+}
+export function TableControls({model}: {model: RoomModel}) {
+  return <>
     <IconButton id="table-scores" onClick={model.actions?.toggleScores} name="scores" label="记分簿" aria-controls="table-score-panel" aria-expanded={model.scoresOpen}/>
     {!model.domestic && <span className="control-host" data-chat-host=""/>}
     <IconButton id="table-menu" onClick={model.actions?.toggleTableMenu} name="menu" label="菜单与设置" aria-controls="table-menu-panel" aria-expanded={model.menuOpen}/>
-    <ContinuationResume model={model}/>
-  </nav>;
+  </>;
 }
 export function GameMenu({model}: {model: RoomModel}) {
   return <section id="table-menu-panel" className="table-menu-panel" aria-label="菜单与设置" hidden={!model.menuOpen}>
@@ -74,10 +80,18 @@ export function Lifecycle({model, vm}: {model: RoomModel; vm: TableViewModel}) {
   const { freezeReason, canHostResume } = vm.interactionState;
   const connection = freezeReason === 'disconnected' ? '网络已断开' : freezeReason === 'reconnecting' ? '正在恢复连接，同步牌局与计时…' : '';
   const life = model.state.lifecycle || {}, vote = life.continuationVote;
+  const intervention = life.disconnectIntervention;
+  const absent = model.state.players.filter(p => intervention?.playerIds.includes(p.id)).map(p => p.name).join('、');
   const deadline = life.retentionDeadline ? new Date(life.retentionDeadline).toLocaleString('zh-CN', {hour12:false}) : null;
   return <>
-    {(connection || life.paused || life.hostOffline || life.closeAfterRound) && <div className="lifecycle-banner" role="status">
+    {(connection || intervention || life.paused || life.hostOffline || life.closeAfterRound) && <div className="lifecycle-banner" role="status">
       {connection && <span>{connection}</span>}
+      {intervention && !life.paused && <><span>{absent} 离线 · 等待重连或房主处理</span>
+        {model.isHost && !model.spectating && model.networkReady && <>
+          <button type="button" id="resolve-disconnected" className="primary" onClick={model.actions?.resolveDisconnected}>代为执行默认动作</button>
+          <button type="button" id="pause-wait" onClick={model.actions?.togglePause}>暂停等待</button>
+        </>}
+      </>}
       {canHostResume && <button type="button" id="banner-resume" className="primary" onClick={model.actions?.togglePause}>继续对局</button>}
       {life.paused && <span>已暂停 · {life.pauseReason || (life.hostOffline ? '房主离线' : '房主主动暂停')}</span>}
       {life.hostOffline && !life.paused && <span>房主离线 · 牌局进度已保留</span>}

@@ -916,3 +916,9 @@
 
 - WebGL 在看牌期保留 `TableMotion` 的下次唤醒时间（`src/table-scene.js`）。轮末及终局的自己席位以可见牌桌底部中央作为收牌终点，继续省略个人铭牌（`src/table-layout-dom.js`）。
 - 回归测试与门禁全绿：`npm run check`（语法与 `tsc --noEmit`）通过，`npm test` **648/648 通过**，国内站（`SITE_EDITION=cn`）与海外站（`SITE_EDITION=global`）生产构建通过；实机 Chrome（1280×800 WebGL 模式）逐帧核验 `roundEnd` 与 `trickEnd`（含对手赢墩与自己赢墩）收牌飞向对应席位动画流畅且零运行时报错。
+
+## 2026-12-17 · Wave 3 工作室规范同步
+
+- 在 fix/studio-standards-sync 实现 [房间与计时约定](DECISIONS.md#wave3-standards)，补充产品文档、玩法说明和离开提示，整合终局入口，调整窄屏横幅和菜单层级。保留首页 3D 场景。按用户要求未提交、未推送。
+- 初测发现手动发牌丢失离线席位检查和横幅缺少 vh 回退，修复后相关测试通过。设计 CLI 检查 84 份文件，0 错误、0 警告。npm run check 通过。新增 29 项测试均通过。74 份已跟踪测试加新增文件共 677 项，653 通过，24 失败。23 项因本机监听 127.0.0.1 遭 EPERM，另 1 项子进程启动超时，单独启动复现 EPERM。
+- CN 与 Global 构建及站点校验通过，聊天界面标记分别为 0/4 与 4/4。两个构建均提示 934.15 kB 的场景分块超过 500 kB。当前沙箱未做浏览器渲染、390×844 像素测量、真实 WebSocket 或 Miniflare 验收。

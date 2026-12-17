@@ -4,10 +4,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { RoomRelay, RoomDirectory } from '../worker/index.js';
+import { RoomRelay, RoomDirectory, admitCreation } from '../worker/index.js';
 import { RoomAuthority } from '../worker/room-authority.js';
 import { SecurityStore } from './security-store.js';
-import { adminAuthorized, recordSecurity, securityCall, DEFAULT_CONTACT, ConnectionGuard } from '../worker/security.js';
+import { adminAuthorized, recordSecurity, securityCall, DEFAULT_CONTACT, ConnectionGuard, RATE_LIMITED } from '../worker/security.js';
 import { RoomStore } from './storage.js';
 import { exactAllowedOrigins, normalizeRuntimeConfig } from '../src/backend-entry.js';
 import { immutableAssetSet, staticCacheHeaders, matchesETag } from './static-cache.js';
@@ -54,6 +54,7 @@ class Context {
         await callback();
         if (this.store && (this.staged.authority || this.staged.owner || this.staged.closed)) this.store.save(this.id, this.staged);
         this.record = this.staged;
+        this.rollbackReservation = null;
         const effects = this.effects, followups = this.followups;
         this.staged = this.effects = this.followups = null;
         this.schedule();
@@ -61,6 +62,10 @@ class Context {
         for (const effect of followups) await effect();
       } catch (error) {
         this.staged = this.effects = this.followups = null;
+        if (this.rollbackReservation) {
+          await this.rollbackReservation();
+          this.rollbackReservation = null;
+        }
         for (const [ws, data] of attachments) ws.data = data;
         if (this.controller instanceof RoomRelay) {
           this.controller.authority = this.record.authority ? new RoomAuthority(clone(this.record.authority), Date.now(), this.controller.edition) : null;
@@ -122,12 +127,24 @@ export async function createServer(options = {}) {
   const connectionGuard = new ConnectionGuard();
   const contexts = new Map();
   const directoryContext = new Context('directory', null, {}, options.onError);
-  const directory = new RoomDirectory(directoryContext, { SITE_EDITION: edition }); directoryContext.controller = directory;
+  const directory = new RoomDirectory(directoryContext, { SITE_EDITION: edition, MAX_ACTIVE_ROOMS: env.MAX_ACTIVE_ROOMS }); directoryContext.controller = directory;
   const relayEnv = { SITE_EDITION:edition, SECURITY_ADMIN_TOKEN:env.SECURITY_ADMIN_TOKEN, SECURITY: {getByName:()=>securityStore}, DIRECTORY: { getByName: () => ({ fetch: async (url, init) => {
-    const value = JSON.parse(init.body);
-    const context = contexts.get(value.room);
-    context.afterCommit(() => directoryContext.execute(() => directory.fetch(new Request(url, init))));
-    return Response.json({ ok: true });
+    const { room } = JSON.parse(init.body);
+    const context = contexts.get(room);
+    const apply = async (target = url) => {
+      let result;
+      await directoryContext.execute(async () => { result = await directory.fetch(new Request(target, init)); });
+      return result;
+    };
+    // Check/reserve before the SQLite commit. Confirm/release with the
+    // publication after commit, and undo an uncommitted reservation on failure.
+    if (url.endsWith('/update')) {
+      context.afterCommit(() => apply());
+      return Response.json({ ok: true });
+    }
+    const result = await apply();
+    if (url.endsWith('/reserve') && result.ok) context.rollbackReservation = () => apply('https://directory/release');
+    return result;
   } }) } };
   function roomContext(id, record) {
     if (contexts.has(id)) return contexts.get(id);
@@ -190,7 +207,10 @@ export async function createServer(options = {}) {
   const securityTimer=setInterval(()=>{try{securityStore?.purge();}catch{console.error('SECURITY_CLEANUP_FAILURE');}},60000); securityTimer.unref();
   securityStore?.purge();
   server.on('upgrade', async (request, socket, head) => {
-    const reject = (status, message) => { socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\n\r\n`); };
+    const reject = (status, message) => {
+      const body = JSON.stringify({ error: status === 429 ? RATE_LIMITED : message });
+      socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    };
     let url;
     try { url = new URL(request.url, publicOrigin); } catch { return reject(400, 'Bad Request'); }
     const remote=request.socket.remoteAddress || '';
@@ -207,10 +227,15 @@ export async function createServer(options = {}) {
     try{await recordSecurity(relayEnv,{kind:'network.connect',room:match?.[1] || '',connection,route:match?'room-ws':'presence-ws',ip,outcome:'accept'});}catch(error){return reject(error.status || 503,'Service Unavailable');}
     for(const [id,pending] of contexts) if(!pending.record.authority && !pending.sockets.size)contexts.delete(id);
     if(match && !contexts.has(match[1]) && [...contexts.values()].filter(context=>!context.record.authority).length>=128)return reject(429,'Too Many Requests');
+    const info = match ? { room: match[1], id: connection, ip } : {};
+    if (match && !contexts.get(match[1])?.record.authority && url.searchParams.get('create') === '1') {
+      try { await admitCreation(relayEnv, info, false); info.createChecked = true; }
+      catch (error) { return reject(error.status || 503, error.message); }
+    }
     const context = match ? roomContext(match[1]) : directoryContext;
     if ([...context.sockets].filter(ws => !ws.data.removed).length >= (context === directoryContext ? 1000 : 64)) return reject(429, 'Too Many Requests');
     websocket.handleUpgrade(request, socket, head, raw => {
-      const ws = new Socket(raw, context, match ? { room: match[1], id: connection } : {});
+      const ws = new Socket(raw, context, info);
       context.sockets.add(ws);
       const authTimer = setTimeout(() => { if (!ws.data.authenticated) raw.close(1008, 'Authentication timeout'); }, 10000); authTimer.unref();
       raw.on('message', (data, binary) => {

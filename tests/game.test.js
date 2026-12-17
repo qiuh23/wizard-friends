@@ -54,7 +54,7 @@ test('timeout respects mono scoring and secret bids, including a disconnected ac
   t.mock.method(Date, 'now', () => now);
   const g = setup();
   start(g, { deckMode: 'mono', predictionMode: 'secret', foresight: true });
-  assert.equal(g.turnDeadline, undefined);
+  assert.equal(g.turnDeadline, now + TURN_MS, 'secret predictions share a timed window');
   assert.throws(() => act(g, 'p0', { type: 'timeout' }));
   for (const p of g.players) act(g, p.id, { type: 'bid', value: 3 });
   assert.equal(g.turnDeadline, now + TURN_MS + TURN_ENTRY_MS);

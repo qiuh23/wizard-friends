@@ -5,7 +5,7 @@ import { deriveTableViewModel } from './view-model';
 import { FinishedShell } from './settlement';
 import { TableScreen, HandTools } from './table';
 import { RulesModal } from './rules-modal';
-import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, GameMenu, Lifecycle, LobbyNavigation, RoomConfirmation, ContinuationModal, ContinuationResume } from './chrome';
+import { QuickSettings, RulesButton, LobbyOperations, GameToolbar, TableControls, GameMenu, Lifecycle, LobbyNavigation, RoomConfirmation, ContinuationModal, ContinuationResume } from './chrome';
 import { useUIModel, publish, patchDraft } from './store';
 import type { UIModel, RoomModel } from './types';
 
@@ -15,7 +15,7 @@ function Interface() {
   const lobby = vm.phaseShell === 'lobby';
   const screen = !model.state ? 'home' : lobby ? 'lobby' : 'game';
   return <>
-    <LobbyNavigation model={model}/>
+    {!vm.finishedShell && <LobbyNavigation model={model}/>}
     <div className="page" key={screen} data-screen-node={screen} data-phase-shell={vm.phaseShell}>
       {(!model.state || lobby) && <header className={`topbar ${!model.state ? 'home-tools' : ''}`}>
         {!model.state && <div className="home-brand"><h1>巫师牌</h1><small>{model.domestic ? '国内站' : '海外站'}</small></div>}
@@ -33,7 +33,11 @@ function Interface() {
         <TableScreen model={room} vm={vm}>
           {vm.finishedShell && <FinishedShell model={room} vm={vm}/>}
         </TableScreen>
-        <GameToolbar model={room}/>{vm.showHand && <HandTools model={room}/>}<GameMenu model={room}/><Lifecycle model={room} vm={vm}/>
+        {vm.finishedShell
+          ? <nav className="settlement-tools" aria-label="终局工具"><TableControls model={room}/></nav>
+          : <GameToolbar model={room}/>}
+        {vm.showHand && <HandTools model={room}/>}
+        <GameMenu model={room}/><Lifecycle model={room} vm={vm}/>
       </>)}
       {model.spectating && <div className="spectator-banner">观战中 · 仅公开信息 · {model.state?.spectatorCount || 0} 人观战</div>}
     </div>

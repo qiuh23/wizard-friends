@@ -213,7 +213,7 @@ body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .score-row
 .table-menu-panel[hidden] { display: none; }
 .table-menu-panel {
   position: fixed;
-  z-index: 13;
+  z-index: var(--z-menu);
   width: 220px;
   padding: 20px;
   display: flex;
@@ -786,7 +786,7 @@ body[data-screen="home"] .settings-content button {
     position: fixed;
     left: max(10px, env(safe-area-inset-left));
     right: auto;
-    top: max(56px, calc(env(safe-area-inset-top) + 52px));
+    top: max(56px, calc(env(safe-area-inset-top) + 52px), calc(var(--zone-header-bottom, 44px) + 8px));
     bottom: auto;
     width: min(380px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
     height: min(290px, calc(45vh - 12px));
@@ -795,11 +795,11 @@ body[data-screen="home"] .settings-content button {
     max-height: max(180px, calc(100dvh - var(--ui-overlay-bottom, 220px) - 68px));
     max-block-size: min(
       max(180px, calc(100vh - var(--ui-overlay-bottom, 220px) - 68px)),
-      max(0px, calc(100vh - var(--ui-overlay-bottom, 220px) - max(56px, env(safe-area-inset-top) + 52px)))
+      max(0px, calc(100vh - var(--ui-overlay-bottom, 220px) - max(56px, env(safe-area-inset-top) + 52px, var(--zone-header-bottom, 44px) + 8px)))
     );
     max-block-size: min(
       max(180px, calc(100dvh - var(--ui-overlay-bottom, 220px) - 68px)),
-      max(0px, calc(100dvh - var(--ui-overlay-bottom, 220px) - max(56px, env(safe-area-inset-top) + 52px)))
+      max(0px, calc(100dvh - var(--ui-overlay-bottom, 220px) - max(56px, env(safe-area-inset-top) + 52px, var(--zone-header-bottom, 44px) + 8px)))
     );
   }
 }
@@ -1229,7 +1229,7 @@ body[data-screen="game"] .foresight-cards .card {
   left: 50%;
   transform: translateX(-50%);
   top: 72px;
-  z-index: 14;
+  z-index: var(--z-banner);
   max-width: 70vw;
   padding: 9px 14px;
   color: var(--ui-text);
@@ -1372,7 +1372,7 @@ body[data-screen="game"] .lifecycle-banner .ui-icon {
 
 .chat-dock {
   position: fixed;
-  z-index: 16;
+  z-index: var(--z-menu);
   left: 24px;
   bottom: max(12px,env(safe-area-inset-bottom));
 }
@@ -1743,7 +1743,7 @@ body[data-game-theme="wizard"][data-screen="game"] #table-score-panel {
 }
 #table-score-panel .close-scores { position: absolute; right: 8px; top: 8px; width: 44px; padding: 0; }
 #table-score-panel > div, #table-score-panel [role="tabpanel"] { width: 100%; }
-.score-tabs { display: flex; gap: 4px; padding-right: 50px; margin-bottom: 8px; }
+.score-tabs { display: flex; gap: 4px; padding-right: 54px; margin-bottom: 8px; }
 .score-tabs [aria-selected="true"] { border-color: var(--gold); color: var(--gold); }
 body[data-game-theme="wizard"][data-screen="game"] #table-score-panel .scoreboard { width: 100%; max-width: none; padding: 6px 12px; }
 #table-score-panel :is(.score-columns, .score-row) {
@@ -1925,7 +1925,12 @@ body[data-game-theme="wizard"][data-screen="game"] #table-score-panel > .close-s
   box-shadow: var(--ui-shadow);
 }
 body[data-screen="game"] .lifecycle-banner {
-  top: calc(var(--zone-header-bottom, 52px) + 4px);
+  top: calc(var(--zone-header-bottom, 52px) + 8px);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  max-height: 32vh;
+  max-height: 32dvh;
+  overflow-y: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1934,3 +1939,47 @@ body[data-screen="game"] .lifecycle-banner {
   border: 1px solid var(--ui-control-border);
 }
 body[data-screen="game"] .lifecycle-banner small { margin: 0; }
+
+.timer-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+}
+.timer-setting select { min-height: var(--ui-touch-size); width: auto; max-width: 100%; }
+.settlement-tools {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  z-index: var(--z-dock);
+}
+.settlement-tools .table-icon-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: var(--ui-touch-size);
+  height: var(--ui-touch-size);
+}
+.settlement-tools .ui-icon { width: 18px; height: 18px; }
+body[data-screen="game"]:has(.settlement-tools [data-chat-host]) { --toolbar-width: 140px; }
+body[data-screen="game"]:has(#table-menu-panel:not([hidden]), #room-chat:not([hidden])) .lifecycle-banner {
+  visibility: hidden;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  body[data-screen="game"] .lifecycle-banner {
+    top: max(calc(env(safe-area-inset-top) + 94px), calc(var(--zone-header-bottom, 86px) + 8px));
+    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    transform: none;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+  .lifecycle-banner > *, .table-menu-panel > *, .menu-preferences > * { min-width: 0; max-width: 100%; }
+  .lifecycle-banner button { min-height: var(--ui-touch-size); white-space: normal; }
+}

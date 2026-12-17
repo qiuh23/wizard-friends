@@ -11,7 +11,7 @@ const wizard = { id: 'wizard-0', kind: 'wizard' }, jester = { id: 'jester-0', ki
 const plays = cards => cards.map((card, player) => ({ player, card }));
 const optionsFor = deckMode => ['public', 'hidden', 'secret'].flatMap(predictionMode =>
   (predictionMode === 'public' ? [false, true] : [false]).flatMap(strict =>
-    [false, true].flatMap(foresight => [false, true].map(short => ({ deckMode, predictionMode, strict, foresight, short })))));
+    [false, true].flatMap(foresight => [false, true].map(short => ({ deckMode, predictionMode, strict, foresight, short, turnSeconds: 45 })))));
 
 // Independent rule assertions: do not choose cards or winners with the engine
 // functions being audited. Earlier equal-strength cards retain the trick.

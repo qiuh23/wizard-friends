@@ -10,7 +10,7 @@ export interface PlayerView {
 }
 export interface RuleOptions {
   deckMode: 'standard' | 'mono'; predictionMode: 'public' | 'hidden' | 'secret';
-  strict: boolean; foresight: boolean; short: boolean;
+  strict: boolean; foresight: boolean; short: boolean; turnSeconds: number;
 }
 export interface RoundResult { id: string; bid: number | null; won: number; delta: number; total: number; bidSubmitted?: boolean }
 export interface GameView {
@@ -27,8 +27,9 @@ export interface GameView {
   lifecycle?: {
     paused?: boolean; pauseReason?: string; hostOffline?: boolean; closeAfterRound?: boolean;
     remainingMs?: number | null; reconnectPlayerId?: string | null; reconnectUntil?: number | null; reconnectRemainingMs?: number | null;
+    disconnectIntervention?: {phase: string; playerIds: string[]} | null;
     reconnecting?: boolean; retentionDeadline?: number; resultsDeadline?: number | null; resultsConfirmed?: string[];
-    reviewRemainingMs?: number | null; nextTrickAt?: number | null;
+    collectionAt?: number | null; collectionRemainingMs?: number | null; reviewRemainingMs?: number | null; nextTrickAt?: number | null;
     continuationVote?: { accepted: string[]; voters: string[]; deadline: number };
   };
 }
@@ -46,6 +47,8 @@ export interface UIActions {
   invalidNickname(): void;
   cancelConnect(): void;
   startPractice(): void;
+  changePracticeSeconds(value: number): void;
+  resolveDisconnected(): void;
   resumePractice(): void;
   returnToRoom(index: number): void;
   returnToLobby(trigger: HTMLElement): void;
@@ -100,7 +103,7 @@ export interface UIModel {
   isHost: boolean; networkReady: boolean; room: string; publicCode: string; invitation: string; lobbyURL: string;
   nickname: string; busy: boolean; joinOpen: boolean; joinNeedsNickname: boolean; joinDraft: string | null; roomInput: string;
   returnRooms: {room: string; role: string}[]; practiceSaved: boolean;
-  lobbyPanel: LobbyPanel; preferredBotDifficulty: string; status: string;
+  lobbyPanel: LobbyPanel; preferredBotDifficulty: string; practiceSeconds: number; status: string;
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handPeekOpen: boolean;
   pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;

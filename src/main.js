@@ -152,7 +152,7 @@ const app = $('#app');
 let transport, game, state, isHost = false, practice = false, room = '', me = '', identities = {};
 let spectating = false;
 let botTimer, status = '', busy = false, rulesOpen = false, networkReady = false;
-let preferredBotDifficulty = 'smart';
+let preferredBotDifficulty = 'smart', practiceSeconds = 0;
 let lobbyPanelRoom = '', lobbyPanel = 'players', ruleDraft = null;
 const pendingRuleSync = [];
 let roomEpoch = 0;
@@ -273,7 +273,12 @@ const actions = {
   submitJoin,
   invalidNickname: () => notify('请先填写昵称。'),
   cancelConnect: () => leaveRoom(),
-  startPractice,
+  startPractice: () => startPractice(practiceSeconds),
+  changePracticeSeconds(value) {
+    if (!RULE_CHOICES.turnSeconds.includes(value)) return;
+    practiceSeconds = value;
+    updateUIDraft({practiceSeconds});
+  },
   resumePractice: () => restoreRoom(readPractice(localStore)),
   returnToRoom(index) {
     const recovery = returnRooms[index];
@@ -302,6 +307,7 @@ const actions = {
   },
   leave: requestLeave,
   dissolve: requestDissolve,
+  resolveDisconnected: () => roomControl('resolveDisconnected', {requestId:uuidV4()}),
   togglePause: () => roomControl(state.lifecycle?.paused ? 'resume' : 'pause'),
   closeConfirmation: () => closeRoomConfirmation(),
   confirmRoomAction: () => closeRoomConfirmation(true),
@@ -353,7 +359,7 @@ function uiModel() {
     lobbyURL: gameLobbyURL(), nickname, busy, joinOpen, joinNeedsNickname, joinDraft,
     roomInput: roomFromURL || storedRoom,
     returnRooms: returnRooms.map(({room, role}) => ({room, role})), practiceSaved: !!practiceSaved,
-    lobbyPanel, preferredBotDifficulty, status, selectedCard, hoveredCard, selectionAuto,
+    lobbyPanel, preferredBotDifficulty, practiceSeconds, status, selectedCard, hoveredCard, selectionAuto,
     handExpanded, handPeekOpen, handSort, foresightSort, pendingPlay: !!pendingPlay,
     pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
     pendingSettlement: !!pendingSettlement, settlementBoardPeek, scoresOpen, menuOpen, scoreSource, scoreTab, settingsOpen, rulesOpen,
@@ -782,8 +788,8 @@ function updateCountdown() {
     (life?.hostOffline && !life.closeAfterRound && !life.continuationVote && future(life.retentionDeadline)) ||
     (!life?.paused && !life?.continuationVote && (practice || networkReady) && (
       life?.reconnecting ? future(life.reconnectUntil) :
-      state.phase === 'play' ? future(state.turnDeadline) :
-      state.phase === 'trickEnd' && future(life?.nextTrickAt)
+      future(state.turnDeadline) || future(life?.nextTrickAt) ||
+      (state.phase === 'roundEnd' && (future(life?.collectionAt) || future(life?.resultsDeadline)))
     ))
   );
   if (state && !pageSuspended) tickClock(now);
@@ -948,14 +954,17 @@ function navigateToLobbySafely() {
   location.assign(gameLobbyURL());
 }
 
+const retentionCopy = '普通房房主离线后保留 30 分钟，暂停房自房主首次离线起固定保留 4 小时。短暂重连不重置，继续对局后清除暂停期限。';
 function roomDepartureText() {
-  if (practice) return '这会暂时返回游戏大厅。当前练习会在原浏览器保留 10 分钟，稍后可从游戏首页选择「恢复练习」。要放弃当前练习，请使用「退出房间」。';
-  if (spectating) return '这会暂时返回游戏大厅，观战房间继续按原规则保留。稍后可从游戏首页继续或使用原链接回来。要结束本次观战，请使用「退出房间」。';
-  return '这会暂时返回游戏大厅。当前房间与座位在保留期内继续保留，稍后可从游戏首页继续或使用原链接回来。要放弃座位，请使用「退出房间」。';
+  if (practice) return '离线练习在原浏览器保留 10 分钟，暂停不延长。可从首页恢复练习。选择「退出房间」会清除练习存档。';
+  if (spectating) return `返回大厅会保留观战入口，可从首页继续或使用原链接回来。${retentionCopy}`;
+  return `返回大厅会保留座位和恢复入口，可从游戏首页继续或使用原链接回来。「退出房间」只清除本机恢复入口，座位仍保留。仅房主可在候场时移除其他玩家。${retentionCopy}`;
 }
 
 function requestLeave(trigger) {
-  const message = practice ? '退出后将清除当前练习的恢复记录。' : spectating ? '退出后将清除此浏览器中的观战恢复入口。' : '退出后将清除此浏览器中的房间恢复入口。';
+  const message = practice ? '退出后立即清除练习存档。返回大厅可在原浏览器保留 10 分钟，暂停不延长。'
+    : spectating ? `退出后清除本机观战恢复入口。${retentionCopy}`
+    : `退出后清除本机恢复入口，座位仍保留。只有房主可在候场大厅移除其他玩家以释放座位。${retentionCopy}`;
   openRoomConfirmation('room-exit', '退出房间', message, trigger, () => {
     leaveRoom('已退出房间。', true, false);
     restoreDialogFocus('#create', '[data-lobby-navigation]');
@@ -1008,10 +1017,14 @@ function roomControl(type, extra = {}) {
   if (type === 'pause' && !practicePaused) {
     practiceCollection = pausePracticeCollection(syncPracticeCollection(game, practiceCollection, false, now), now);
     practicePaused = true; practiceRemaining = Number.isFinite(game.turnDeadline) ? Math.max(0,game.turnDeadline-now) : null;
+    game.turnDeadline = null;
     clearTimeout(botTimer); clearTimeout(turnTimer); broadcast(); flushPersistRoom();
   } else if (type === 'resume' && practicePaused) {
     practiceCollection = resumePracticeCollection(practiceCollection, now);
-    practicePaused = false; if (Number.isFinite(practiceRemaining) && game.phase === 'play') game.turnDeadline = now + practiceRemaining; broadcast();
+    practicePaused = false;
+    if (Number.isFinite(practiceRemaining)) game.turnDeadline = now + practiceRemaining;
+    practiceRemaining = null;
+    broadcast();
   }
 }
 function submitSettlement(type) {
@@ -1186,14 +1199,14 @@ function broadcast(socialOnly = false) {
   const prev = state;
   state = viewFor(game, me);
   state.spectatorCount = 0;
-  state.lifecycle = {paused:practicePaused,pauseReason:'房主主动暂停',remainingMs:practiceRemaining,retentionMs:PRACTICE_KEEP_MS,
+  state.lifecycle = {paused:practicePaused,pauseReason:'房主主动暂停',remainingMs:practicePaused ? practiceRemaining : Number.isFinite(game.turnDeadline) ? Math.max(0,game.turnDeadline-now) : null,retentionMs:PRACTICE_KEEP_MS,
     ...practiceCollectionLifecycle(game.phase, practiceCollection, practicePaused, now)};
   updateEventEffects(seenEventSeq == null, prev);
   render();
   schedulePersistRoom();
   if (socialOnly || practicePaused) return;
   clearTimeout(turnTimer);
-  if (game.phase === 'play' && Number.isFinite(game.turnDeadline)) {
+  if (Number.isFinite(game.turnDeadline)) {
     turnTimer = setTimeout(() => {
       try { applyPublicAction(game, me, { type: 'timeout' }); broadcast(); } catch (e) { notify(e.message); }
     }, Math.max(0, game.turnDeadline - Date.now()) + 30);
@@ -1230,13 +1243,14 @@ function send(action, requestId = null) {
   else notify('连接已中断，正在自动重连，请稍候再操作。');
   return false;
 }
-function startPractice() {
+function startPractice(seconds = 0) {
   if (!saveName()) return;
   stopRoomTransport(); resetRoomEffects(); clearRoomSession(sessionStore); identities = {};
   spectating = false;
   practice = true; isHost = true; me = uuidV4(); room = '离线练习';
   game = createGame(domestic ? 'cn' : 'global'); addPlayer(game, me, nickname, false, automaticName, domestic ? selectedNicknameId : undefined);
   addPlayer(game, uuidV4(), '', true, true); addPlayer(game, uuidV4(), '', true, true);
+  game.options.turnSeconds = seconds;
   networkReady = true; busy = false; game.options.short = true; practicePaused = false; practiceRemaining = null; practiceCollection = null; pendingSettlement = null; seenEventSeq = null;
   // Prime the presentation clock on the lobby projection before the first deal.
   state = viewFor(game, me);
@@ -1310,7 +1324,10 @@ function returnFromChatToTable() {
   target?.focus({preventScroll:true});
 }
 
-const social = new RoomSocial(send, () => {
+// Eliminate the interactive social panel from CN artifacts at build time.
+const social = __SITE_EDITION__ === 'cn' ? {
+  update() {}, setSuppressed() {}, handleSendFailure() { return false; },
+} : new RoomSocial(send, () => {
   layoutSchedule.request();
 }, layer => floatingLayers.closeOthers(layer), returnFromChatToTable, notify);
 const detailsLayer = (id, selector) => ({

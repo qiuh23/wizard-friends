@@ -7,14 +7,39 @@ CREATE TRIGGER IF NOT EXISTS security_event_delete AFTER DELETE ON security_even
 CREATE TRIGGER IF NOT EXISTS security_moderation_insert AFTER INSERT ON security_moderation BEGIN UPDATE security_usage SET bytes=bytes+length(CAST(NEW.state AS BLOB))+256 WHERE id=1; END;
 CREATE TRIGGER IF NOT EXISTS security_moderation_update AFTER UPDATE OF state ON security_moderation BEGIN UPDATE security_usage SET bytes=bytes+length(CAST(NEW.state AS BLOB))-length(CAST(OLD.state AS BLOB)) WHERE id=1; END;
 CREATE TRIGGER IF NOT EXISTS security_moderation_delete AFTER DELETE ON security_moderation BEGIN UPDATE security_usage SET bytes=bytes-length(CAST(OLD.state AS BLOB))-256 WHERE id=1; END;`;
+export const DEFAULT_MAX_ACTIVE_ROOMS = 20;
+export const CREATE_ROOM_RATE_LIMIT = 20;
+export const API_RATE_LIMIT = 120;
+export const ROOM_FULL = '当前房间已满，请稍后再试。';
+export const RATE_LIMITED = '请求过于频繁，请稍后重试。';
+
 export class ConnectionGuard {
-  constructor(){this.entries=new Map();}
-  allow(ip,now=Date.now()) {
-    for(const [key,entry] of this.entries) if(entry.until<=now)this.entries.delete(key);
-    const key=ip || 'unknown',entry=this.entries.get(key);
-    if(entry){if(entry.count>=120)return false;entry.count++;return true;}
-    if(this.entries.size>=4096)return false;
-    this.entries.set(key,{count:1,until:now+60000});return true;
+  constructor() {
+    this.entries = new Map();
+    this.creations = new Map();
+  }
+  allow(ip, now = Date.now()) {
+    return this.consume(this.entries, API_RATE_LIMIT, ip, now);
+  }
+  allowCreate(ip, now = Date.now()) {
+    return this.consume(this.creations, CREATE_ROOM_RATE_LIMIT, ip, now);
+  }
+  admit({ kind, ip }) {
+    if (kind === 'network.connect') return this.allow(ip);
+    if (kind === 'network.create') return this.allowCreate(ip);
+    return true;
+  }
+  consume(entries, limit, ip, now) {
+    for (const [key, entry] of entries) if (entry.until <= now) entries.delete(key);
+    const key = ip || 'unknown', entry = entries.get(key);
+    if (entry) {
+      if (entry.count >= limit) return false;
+      entry.count++;
+      return true;
+    }
+    if (entries.size >= 4096) return false;
+    entries.set(key, { count: 1, until: now + 60_000 });
+    return true;
   }
 }
 export const DEFAULT_CONTACT = 'qiutian0808@163.com';
@@ -56,7 +81,8 @@ export async function securityCall(env, path, value) {
   if (env.SITE_EDITION === 'cn') return path === 'health' ? {ok:true, enabled:false} : null;
   if (!env.SECURITY) { if(env.SECURITY_TEST_NO_AUDIT===true) return null; console.error('SECURITY_BINDING_MISSING'); throw Error('必要安全记录暂不可用，请稍后重试。'); }
   const response = await env.SECURITY.getByName('security-v1').fetch(`https://security/${path}`, {method:'POST', body:JSON.stringify(value || {})});
-  if (!response.ok) { console.error('SECURITY_WRITE_UNAVAILABLE', response.status); const error=Error('必要安全记录暂不可用，请稍后重试。');error.status=response.status===429?429:503;throw error; }
+  if (response.status === 429) throw Object.assign(Error(RATE_LIMITED), { status: 429 });
+  if (!response.ok) { console.error('SECURITY_WRITE_UNAVAILABLE', response.status); const error=Error('必要安全记录暂不可用，请稍后重试。');error.status=503;throw error; }
   return response.json();
 }
 export async function recordSecurity(env, event) { return securityCall(env,'append',event); }
@@ -117,8 +143,8 @@ export class SecurityLedger {
         const event=cleanEvent(input.event); this.checkCapacity();
         this.ctx.storage.transactionSync(()=>{ this.sql.exec('INSERT INTO security_events(at,expires_at,event) VALUES(?,?,?)',event.at,event.expires_at,event.event); this.sql.exec('INSERT INTO security_moderation(room,state,expires_at) VALUES(?,?,?) ON CONFLICT(room) DO UPDATE SET state=excluded.state,expires_at=excluded.expires_at',input.room,JSON.stringify(input.state),Date.now()+200*86400000); });
       } else if(action==='append') {
-        const admitted=input.kind!=='network.connect' || this.connections.allow(input.ip);
-        const event=cleanEvent(admitted?input:{...input,kind:'security.connection-limited',outcome:'deny'}); this.checkCapacity(); this.sql.exec('INSERT INTO security_events(at,expires_at,event) VALUES(?,?,?)',event.at,event.expires_at,event.event);if(!admitted)return Response.json({error:'Connection rate limited'},{status:429});
+        const admitted=this.connections.admit(input);
+        const event=cleanEvent(admitted?input:{...input,kind:'security.connection-limited',outcome:'deny'}); this.checkCapacity(); this.sql.exec('INSERT INTO security_events(at,expires_at,event) VALUES(?,?,?)',event.at,event.expires_at,event.event);if(!admitted)return Response.json({error:RATE_LIMITED},{status:429});
       } else return Response.json({error:'Unknown operation'},{status:400});
       await this.scheduleCleanup(); return Response.json({ok:true});
     } catch { console.error('SECURITY_STORAGE_FAILURE'); return Response.json({error:'Security storage unavailable'},{status:503}); }

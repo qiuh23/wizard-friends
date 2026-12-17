@@ -29,6 +29,8 @@ export function Settlement({ model, vm = deriveTableViewModel(model) }: Props) {
   const lastWinner = state.players[state.lastWinner]?.name;
   const wait = state.lifecycle?.paused ? '已暂停' : !roundEnd ? '下一墩'
     : state.lifecycle?.closeAfterRound ? '等待玩家确认结果'
+    : state.lifecycle?.disconnectIntervention ? '等待房主处理'
+    : state.turnDeadline ? '到时自动发牌'
     : state.players.some(p => !p.online) ? '等待重连' : '下轮自动发牌';
   const label = roundEnd ? `第 ${state.round} 轮结算${own ? `，实赢 ${own.won}，预测 ${own.bid}，得分 ${signed(own.delta)}，累计 ${own.total}` : ''}` : `${lastWinner} 赢得本墩`;
   return <div className={`table-result${roundEnd && own ? own.bid === own.won ? ' result-hit' : ' result-miss' : ''}`} role="status" aria-label={label} data-has-deltas={roundEnd && finalRound?.result?.length ? 'true' : undefined}>
