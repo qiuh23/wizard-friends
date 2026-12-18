@@ -62,7 +62,7 @@ export function layoutMobileProps(table, width, height, compact, padding) {
     // A full strip of cards can leave more room on the opposite side.
     // Keep each cluster on its own flank even when it has to shrink.
     const limits = { ...viewport };
-    if (!portrait) {
+    if (!portrait || group === deck) {
       if (x < .5) limits.right = safe.x(.28)*width;
       else limits.left = safe.x(.72)*width;
     }
@@ -76,6 +76,9 @@ export function layoutMobileProps(table, width, height, compact, padding) {
     const edge = point.clone().add(new THREE.Vector3(1, 0, 0)).project(camera);
     const unit = Math.abs(edge.x - origin.x) * width / 2;
     let scale = pixels / (unit * (footprint ?? (box.getSize(new THREE.Vector3()).x || 1)));
+    // Reserve a readable anchor before fitting any optional study props.
+    // A packed 320px six-seat grid can leave just 8px of safe rail.
+    const minimum = group === deck ? scale * (7 / pixels) : 0;
     // Perspective changes the silhouette as we move. Reproject the entire
     // grounded mesh box after each correction, including the lantern cluster.
     const projected = new THREE.Box3();
@@ -111,13 +114,47 @@ export function layoutMobileProps(table, width, height, compact, padding) {
         top: Math.max(limits.top, screenY(-3.9) + top - py),
         bottom: Math.min(limits.bottom, screenY(3.9) + bottom - py),
       };
-      const slot = openCardSlot(area, occupied, Math.ceil(w), Math.ceil(h), preferred, 2);
-      if (!slot) { scale *= .75; continue; }
+      let slot = openCardSlot(area, occupied, Math.ceil(w), Math.ceil(h), preferred, 2);
+      if (!slot && group === deck && limits.left === viewport.left) {
+        const other = { ...area, left: safe.x(.72)*width,
+          right: Math.min(viewport.right, screenX(6, point.z) + right - px) };
+        slot = openCardSlot(other, occupied, Math.ceil(w), Math.ceil(h), preferred, 2);
+        if (slot) {
+          limits.left = other.left;
+          limits.right = viewport.right;
+        }
+      }
+      if (!slot) {
+        if (scale <= minimum) break;
+        scale = Math.max(minimum, scale*.75);
+        continue;
+      }
       const next = pointAt(px + slot.x - (left + right)/2, py + slot.y - (top + bottom)/2);
       if (next) point.copy(next);
     }
-    group.visible = false;
+    if (group !== deck) {
+      group.visible = false;
+      return;
+    }
+    // A fully occupied layout has no collision-free rectangle. Keep the
+    // casket on the safe left flank and let remaining decorations yield.
+    const px = (viewport.left + safe.x(.28)*width)/2, py = (viewport.top + viewport.bottom)/2;
+    const flank = pointAt(px, py);
+    if (flank) {
+      flank.x = THREE.MathUtils.clamp(flank.x, -6, 6);
+      flank.z = THREE.MathUtils.clamp(flank.z, -3.9, 3.9);
+      group.position.set(flank.x, .36-ground*minimum, flank.z);
+      group.scale.setScalar(minimum);
+      projected.min.copy(box.min).multiplyScalar(minimum).add(flank);
+      projected.max.copy(box.max).multiplyScalar(minimum).add(flank);
+      projected.applyMatrix4(projection);
+      occupied.push({ left:(1+projected.min.x)*width/2, right:(1+projected.max.x)*width/2,
+        top:(1-projected.max.y)*height/2, bottom:(1-projected.min.y)*height/2 });
+    }
   };
+
+  deck.visible = true;
+  place(deck, portrait ? .21 : .16, portrait ? .755 : .62, 32);
 
   for (let i = 0; i < candles.length; i++) {
     const left = i%2 === 0, outer = i < 2;
@@ -127,12 +164,10 @@ export function layoutMobileProps(table, width, height, compact, padding) {
   if (portrait) {
     place(book, .20, .19, 38);
     place(orbStand, .80, .19, 38);
-    place(deck, .21, .755, 32);
     place(coins, .80, .755, 24);
   } else {
     place(book, .08, .48, 44);
     place(orbStand, .925, .445, 40);
-    place(deck, .16, .62, 32);
     place(coins, .91, .58, 26);
   }
   for (const accent of assets?.accents ?? []) {

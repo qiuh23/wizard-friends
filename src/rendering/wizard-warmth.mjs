@@ -32,7 +32,8 @@ export function createTableWarmth({ THREE, scene, candles, lantern = null }) {
   let disposed = false;
   function update({ small, visible }) {
     if (disposed) return;
-    pools.forEach((pool, i) => {
+    for (let i=0; i<pools.length; i++) {
+      const pool = pools[i];
       const anchor = candles[i].wrapper;
       pool.visible = visible(anchor);
       anchor.getWorldPosition(position); anchor.getWorldScale(scale);
@@ -42,7 +43,7 @@ export function createTableWarmth({ THREE, scene, candles, lantern = null }) {
       pool.position.set(position.x + inward * .7 * s, .3555, position.z);
       pool.scale.set(4.6 * s, 3.5 * s, 1);
       pool.material.opacity = (i === 0 ? .18 : .09) * (small ? .85 : 1);
-    });
+    }
   }
   function dispose() {
     if (disposed) return; disposed = true;

@@ -1,4 +1,24 @@
-import { winner, SUIT_NAMES } from './game.js';
+import { winner, points, SUIT_NAMES } from './game.js';
+
+/** @param {import('./ui/types').Suit} suit */
+export const suitName = suit => SUIT_NAMES[suit].split(' · ')[0];
+/** @param {import('./ui/types').CardView} card */
+export const shortCard = card => card.kind === 'number'
+  ? suitName(card.suit) + card.rank : card.kind === 'wizard' ? '巫师' : '小丑';
+export const signed = value => `${value >= 0 ? '+' : ''}${value}`;
+
+// A projection can include the viewer's own locked bid. Felt readouts are public.
+/**
+ * @param {import('./ui/types').GameView} state
+ * @param {import('./ui/types').PlayerView} player
+ */
+export function publicEstimate(state, player) {
+  const mode = state.options?.predictionMode;
+  const concealed = (mode === 'secret' && !['roundEnd', 'finished'].includes(state.phase)) ||
+    (mode === 'hidden' && ['trump', 'bid'].includes(state.phase));
+  const bid = concealed ? null : player.bid;
+  return { bid, delta: bid == null ? null : points(bid, player.won) };
+}
 
 const avatarColors = ['#94d6cb', '#eeb9a4', '#a9caff', '#f1d37b', '#c9b4ec', '#b9d59a'];
 export function seatColor(index) { return avatarColors[index % avatarColors.length]; }

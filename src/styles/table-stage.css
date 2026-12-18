@@ -1568,3 +1568,93 @@ body[data-screen="game"] .opponents .player[data-reconnect-target="true"] {
 .turn-status-dock[data-freeze-reason="actor-offline"] { color: var(--suit-yellow); }
 .turn-status-dock[data-freeze-reason="paused"] { border-radius: var(--radius-md); padding: 6px 8px; }
 #inline-resume, #banner-resume { flex: none; white-space: nowrap; }
+
+/* Optional readouts share the scene's viewport projection. */
+.felt-seat-telemetry, .deck-count-capsule, .played-card-tags, .round-score-bubble.score-delta-pill {
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-hud-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-pill);
+}
+.felt-seat-telemetry, .deck-count-capsule {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px 8px;
+  color: var(--ui-text);
+  font-size: var(--font-size-12);
+  font-weight: var(--font-weight-600);
+  line-height: 1.2;
+  visibility: hidden;
+  transform: translate(var(--felt-x), var(--felt-y)) translate(-50%, -50%);
+}
+:is(.felt-seat-telemetry, .deck-count-capsule)[data-positioned="true"] { visibility: visible; }
+.felt-seat-telemetry sup {
+  position: relative;
+  top: -4px;
+  font-size: var(--font-size-11);
+}
+.felt-seat-telemetry [data-gain="true"], #table-score-panel .score-total [data-gain="true"] { color: var(--score-plus); }
+.felt-seat-telemetry [data-gain="false"], #table-score-panel .score-total [data-gain="false"] { color: var(--score-minus); }
+.deck-count-capsule {
+  transform: translate(var(--deck-x), var(--deck-y)) translate(-50%, -50%);
+  background: var(--ui-surface);
+  color: var(--gold-bright);
+  padding-inline: 6px;
+}
+.deck-count-capsule .ui-icon { width: 13px; height: 13px; }
+.table:not([data-layout-mode="ring"]) .felt-seat-telemetry,
+body[data-foresight="true"] .felt-seat-telemetry { display: none; }
+@media (max-width: 480px) {
+  .felt-seat-telemetry { display: none; }
+}
+
+.table .played-cards .played { container-type: inline-size; }
+.played-card-tags {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  opacity: var(--played-label-opacity, 1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px 5px;
+  line-height: 1.2;
+  color: var(--ui-text);
+  background: var(--ui-paper);
+  font-size: var(--font-size-11);
+  font-weight: var(--font-weight-500);
+}
+.played-card-tags strong { color: var(--gold-bright); font-weight: var(--font-weight-600); }
+.played-card-tags > * + * { padding-left: var(--space-1); border-left: 1px solid var(--ui-border); }
+/* The owner label below already carries the leader state on narrow slots. */
+@container (max-width: 119px) {
+  .played-card-tags:has(span + span) strong { display: none; }
+}
+@container (max-width: 87px) {
+  .played-card-tags:has(span) strong { display: none; }
+}
+@container (max-width: 63px) {
+  .played-card-tags > span:has(+ span), .played-card-tags:not(:has(span)) { display: none; }
+  .played-card-tags > span + span { border: 0; padding: 0; }
+}
+@container (max-width: 34px) {
+  .played-card-tags { display: none; }
+}
+body[data-game-theme="wizard"][data-screen="game"] .round-score-bubble.score-delta-pill {
+  font-family: var(--ui-font);
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-600);
+  padding: 4px 9px;
+  background: var(--ui-paper);
+  box-shadow: var(--shadow-1);
+}
+.score-delta-pill.round-score-bubble::after { content: none; }
+.score-delta-pill.round-score-bubble .ui-icon { width: 13px; height: 13px; }

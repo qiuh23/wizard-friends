@@ -13,6 +13,28 @@ export function HomeScreen({ model }: { model: UIModel }) {
   return <main className="home-screen">
     <section className="hero home-scene" aria-label="烛光牌桌">
       <div id="scene-host" className="scene-host" aria-hidden="true" />
+      <svg className="study-dial" aria-hidden="true" viewBox="-200 -200 400 400" fill="none" stroke="currentColor" strokeWidth=".75">
+        <defs>
+          <linearGradient id="study-brass" x2="1" y2=".45">
+            <stop stopColor="currentColor" stopOpacity=".3"/>
+            <stop offset=".36" stopColor="currentColor"/>
+            <stop offset=".62" stopColor="currentColor" stopOpacity=".45"/>
+            <stop offset="1" stopColor="currentColor"/>
+          </linearGradient>
+        </defs>
+        <g stroke="url(#study-brass)">
+          <circle r="175"/><circle r="170"/><circle r="153"/>
+          <circle r="161" pathLength="120" strokeDasharray=".13 .87" strokeWidth="6"/>
+          <circle r="161" pathLength="24" strokeDasharray=".03 .97" strokeWidth="14"/>
+          <ellipse rx="170" ry="114" transform="rotate(-33)"/>
+          <ellipse rx="170" ry="114" transform="rotate(33)"/>
+        </g>
+        {[0, 90, 180, 270].map(angle => <g key={angle} transform={`rotate(${angle})`}>
+          <path d="M0-196 5-181 0-145-5-181Z M0-145V-121"/>
+          <path d="M0-190 2-181 0-166-2-181Z" fill="currentColor"/>
+          <circle cy="-175" r="3" transform="rotate(45)"/>
+        </g>)}
+      </svg>
       <div className="hero-cards">
         <Card card={{ kind: 'number', suit: 'blue', rank: 13 }} />
         <Card card={{ kind: 'wizard' }} />

@@ -272,7 +272,7 @@ test('installed crystal and lantern retain their accents beside four working can
 
 async function tableFixture(t) {
   const noop = () => {};
-  const context = { fillRect:noop, beginPath:noop, moveTo:noop, bezierCurveTo:noop, stroke:noop,
+  const context = { fillRect:noop, beginPath:noop, moveTo:noop, lineTo:noop, bezierCurveTo:noop, stroke:noop,
     roundRect:noop, fill:noop, createRadialGradient:()=>({addColorStop:noop}) };
   const globals = { matchMedia:()=>({matches:false}), document:{createElement:()=>({getContext:()=>context})},
     getComputedStyle: node => node.style };
@@ -334,7 +334,8 @@ test('phone quality swaps real LODs and fits every mobile mesh between HUD, seat
         const rich = !low && (!compact || width>=640);
         assert.equal(Boolean(assets.accentProps?.visible),rich);
         assert.equal(Boolean(assets.trickTokenPool?.visible),false);
-        for (const prop of [table.book, table.deck, table.coins]) assert.equal(prop.visible,!compact || rich);
+        assert.equal(table.deck.visible,true);
+        for (const prop of [table.book, table.coins]) assert.equal(prop.visible,rich);
         const accents = assets.accents.filter(a => a.wrapper.visible);
         assert.equal(accents.length,rich?4:0);
         for (const {wrapper} of accents) assert.ok(Math.abs(wrapper.position.y-.36)<1e-6);

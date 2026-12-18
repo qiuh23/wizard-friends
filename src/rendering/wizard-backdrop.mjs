@@ -1,6 +1,31 @@
 import { createSoftDiscTexture } from './wizard-effects.mjs';
 import { setMaterialEnvironment } from './wizard-environment.mjs';
 
+function carpetMap(THREE) {
+  if (!globalThis.document?.createElement) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0a1719';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#102426';
+  ctx.beginPath();
+  for (const radius of [64, 56, 5]) {
+    ctx.moveTo(64, 64 - radius);
+    ctx.lineTo(64 + radius, 64);
+    ctx.lineTo(64, 64 + radius);
+    ctx.lineTo(64 - radius, 64);
+    ctx.lineTo(64, 64 - radius);
+  }
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(32, 20);
+  return map;
+}
+
 export function createStudyBackdrop({ THREE, scene }) {
   const group = new THREE.Group();
   group.name = 'WizardStudyBackdrop';
@@ -50,6 +75,10 @@ export function createStudyBackdrop({ THREE, scene }) {
   })));
   instances('StudyTaperedLegs', new THREE.CylinderGeometry(.54, .30, 2.73, 4), walnut, legs);
   panel('StudyFloor', floor, [88, 76], [0, -3.8, 4]).rotation.x = -Math.PI / 2;
+
+  const carpet = carpetMap(THREE);
+  const rug = standard(carpet ? '#ffffff' : '#0a1719', .95, { map: carpet, envMapIntensity: .22 });
+  panel('environment-ground', rug, [32, 20], [0, -3.78, .2]).rotation.x = -Math.PI / 2;
 
   const wall = standard('#10181b', .9, { envMapIntensity: .3 });
   const oak = standard('#14191b', .86, { envMapIntensity: .35 });
@@ -123,6 +152,7 @@ export function createStudyBackdrop({ THREE, scene }) {
     for (const batch of batches) batch.dispose();
     for (const geometry of geometries) geometry.dispose();
     for (const material of materials) material.dispose();
+    carpet?.dispose();
     texture.dispose();
     group.clear();
   }

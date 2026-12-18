@@ -17,11 +17,15 @@ function RoomOperations({model}: {model: RoomModel}) {
   </nav>;
 }
 export function LobbyOperations({model}: {model: RoomModel}) { return <RoomOperations model={model}/>; }
+const graphicsLabels = { 'standard-3d': '◇ 标准 3D', 'smooth-3d': '◇ 流畅 3D', 'pure-2d': '◇ 纯 2D' };
 function SettingsContents({model}: {model: UIModel}) {
+  const graphics = graphicsLabels[model.sceneFailed ? 'pure-2d' : model.graphicsTier ?? 'standard-3d'];
   return <>
     {!model.state && !model.domestic && <button type="button" className="text-button" data-safety-notice="" onClick={event => model.actions?.showSafetyNotice(event.currentTarget)}>隐私 / 举报</button>}
     {!model.state && <TimerSetting practice value={model.practiceSeconds} onChange={seconds => model.actions?.changePracticeSeconds(seconds)}/>}
-    <button id="graphics" onClick={model.actions?.toggleGraphics} className="text-button graphics-toggle">◇ 3D 质感</button>
+    <button type="button" id="graphics" disabled={model.sceneFailed} onClick={model.actions?.toggleGraphics}
+      aria-label={model.sceneFailed ? '纯 2D，WebGL 不可用' : `切换画质，当前${graphics.slice(2)}`}
+      className="text-button graphics-toggle">{graphics}</button>
     <span className="control-host" data-music-host=""/>
     <button id="trump-motion" onClick={model.actions?.toggleTrumpMotion} className="text-button">主牌动画</button>
     <button type="button" id="quick-play" onClick={model.actions?.toggleQuickPlay} aria-pressed={model.quickPlay}>快捷出牌：{model.quickPlay ? '开' : '关'}</button>

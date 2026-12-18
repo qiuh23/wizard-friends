@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finishJoinery } from './table-architecture.mjs';
 import { WizardAssetLibrary } from './wizard-asset-library.mjs';
 import { createWizardLighting } from './wizard-lighting.mjs';
 import { createCrystalOrb } from './wizard-orb.mjs';
@@ -88,7 +89,7 @@ function updateTokens(pool, counts, table) {
   cache.key = key;
   let count = 0;
   if (pockets) {
-    const matrix = new THREE.Matrix4();
+    const matrix = cache.matrix ??= new THREE.Matrix4();
     for (let seat = 0; seat < pockets.length; seat++) {
       if (!cache.positions[seat]) continue;
       const [x, z] = cache.positions[seat], levels = stackSize(counts[seat]);
@@ -229,6 +230,7 @@ export class WizardTableAssets {
     this.sharedTextures = options.sharedTextures ?? {};
     this.ownsTextures = !options.sharedTextures;
     this.yieldStep = options.yieldStep ?? frameYield;
+    this.yieldCore = options.yieldCore ?? false;
     this.fadeDuration = options.fadeDuration ?? 210;
     this.models = new Map();
     this.fades = new Map();
@@ -240,13 +242,24 @@ export class WizardTableAssets {
     this.accents = [];
     this.lowPower = Boolean(table.low);
     this.originalOrb = table.orb;
-    this.surfaces = [table.tableSurface.slice(0, -1), table.tableSurface.slice(-1)];
+    this.trim = table.architecture?.trim;
+    this.surfaces = [table.tableSurface.slice(0, -1).filter(item => item !== this.trim), table.tableSurface.slice(-1)];
     this.fallbacks = new Map([table.tableInlay, table.book, table.orbStand, table.deck, ...table.candles]
       .map(wrapper => [wrapper, [...wrapper.children]]));
   }
   get hasActiveTransition() { return this.fades.size > 0 || Boolean(this.crystal?.hasActiveTransition); }
   get lod() { return this.lowPower ? 'low' : 'high'; }
 
+  // In-flight decodes stay cached. A detached table cannot claim more work
+  // or install a late model into the retained scene.
+  suspend() {
+    this.suspended = true;
+    this.run = this.pending = null;
+  }
+  resume() {
+    this.suspended = false;
+    return this.load();
+  }
   setLow(value) {
     if (this.disposed) return Promise.resolve(false);
     const low = Boolean(value);
@@ -267,7 +280,7 @@ export class WizardTableAssets {
     return this.load();
   }
   load() {
-    if (this.disposed) return Promise.resolve(false);
+    if (this.disposed || this.suspended) return Promise.resolve(false);
     if (this.pending) return this.pending;
     const lod = this.lod;
     const missing = name => this.models.get(name)?.lod !== lod;
@@ -304,11 +317,10 @@ export class WizardTableAssets {
   async fetchModel(name, run, background) {
     const { lod } = run;
     try {
-      const source = await this.library.load(name, { lod });
+      const source = await this.library.load(name, { lod, canRequest: () => !this.suspended });
       if (this.run !== run) return;
-      if (background) {
-        // Concurrent RAF callbacks would all resume together. Chain the yields
-        // themselves so at most one decoded background model enters each frame.
+      if (background || this.yieldCore) {
+        // Serialize the yields so decoded models never install in a single burst.
         const step = this.upload.then(() => this.run === run && this.yieldStep());
         this.upload = step.catch(() => {});
         await step;
@@ -341,6 +353,9 @@ export class WizardTableAssets {
       if (mesh.isMesh) { mesh.castShadow = false; mesh.receiveShadow = true; }
     });
     model.pbr = enhanceTablePBRMaterials({ THREE, props: roots, lowPower, sharedTextures });
+    if (name === 'wizard_table_carved_frame' || name === 'wizard_table_felt' || name === 'wizard_table_corner_plate') {
+      finishJoinery(model.pbr.materials);
+    }
     model.pbr.setEnvironment(this.environmentTexture);
     this.restoreFades();
     this.remove(name);
@@ -435,6 +450,7 @@ export class WizardTableAssets {
   syncSurfaces() {
     this.table.tableSurface = ['wizard_table_carved_frame', 'wizard_table_felt']
       .flatMap((name, i) => this.models.get(name)?.root ?? this.surfaces[i]);
+    if (this.trim) this.table.tableSurface.splice(-1, 0, this.trim);
   }
   releaseLighting() {
     // The rig replaces the lantern glass and glow sprite. Rebind an in-progress
@@ -531,7 +547,9 @@ export class WizardTableAssets {
     if (!wrapper) return;
     wrapper.updateWorldMatrix(true, false);
     const matrix = wrapper.matrixWorld.elements;
-    if (matrix[5]) this.casket.position.y = (.36 - matrix[13]) / matrix[5] - this.casketBottom;
+    const height = .84 + .16 * (wrapper.userData.remainingRatio ?? 1);
+    this.casket.scale.y = .78 * height;
+    if (matrix[5]) this.casket.position.y = (.36 - matrix[13]) / matrix[5] - this.casketBottom * height;
   }
   update(options = {}) {
     if (this.disposed) return;
@@ -543,7 +561,7 @@ export class WizardTableAssets {
     if (this.corners) this.corners.visible = !lowPower;
     const spacious = options.width > 850 && !options.compact && !lowPower && !options.homePortrait;
     if (this.trickTokenPool) {
-      const show = spacious && options.mode === 'game' && !(options.height > options.width) && !this.table.phoneQuality;
+      const show = !this.table.telemetry?.root.visible && spacious && options.mode === 'game' && !(options.height > options.width) && !this.table.phoneQuality;
       updateTokens(this.trickTokenPool, show ? options.trickCounts : null, this.table);
     }
     if (this.accentProps) {
@@ -569,11 +587,16 @@ export class WizardTableAssets {
     }
     this.groundCasket();
     for (const model of this.models.values()) model.pbr.setLow(lowPower);
-    const state = { ...options, lowPower };
+    const state = options.lowPower === lowPower ? options : { ...options, lowPower };
     this.rune?.update(state);
     this.flames?.update(state);
-    if (this.crystal && !this.table.assetLighting) this.crystal.update({ ...state,
-      visible: this.table.orbStand.visible, small: lowPower });
+    if (this.crystal && !this.table.assetLighting) {
+      const crystal = this.crystalOptions ??= {};
+      Object.assign(crystal, state);
+      crystal.visible = this.table.orbStand.visible;
+      crystal.small = lowPower;
+      this.crystal.update(crystal);
+    }
     const summary = this.table.assetLighting?.update(state);
     this.contactShadows?.update();
     this.applyFades(time);

@@ -693,7 +693,7 @@ test('TableScene triggers a single landing and keeps full-rate frames through th
     emphasisAt: () => 1,
   };
   table.cardsDirty = true;
-  assert.equal(table.animate(1000), 33);
+  assert.equal(table.animate(1000), null, 'settled replay sleeps on its first frame');
   assert.equal(aura.visible, false, 'a settled replay or reconnect cannot trigger a pulse');
   animating = true;
   elapsed = 650;

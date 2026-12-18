@@ -61,7 +61,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const headerBottom = Math.max(rect.top, ...[badge, toolbar, read('[data-lobby-navigation]')].filter(Boolean).map(box => box.bottom));
   const actionPanel = read('.action-panel') ?? read('.turn-status-dock'), settlement = $('.settlement-panel');
   const settlementRect = measure(settlement);
-  const confirmNode = $('.play-confirm'), confirmBox = measure(confirmNode), result = read('.table-result');
+  const confirmNode = $('.play-confirm') ?? $('.play-guidance'), confirmBox = measure(confirmNode), result = read('.table-result');
   const handNode = $('.hand-section');
   const measuredHand = (handNode?.querySelector('.hand > .muted') ? null : measure(handNode)) ?? read('.concealed-hand');
   const handPeeking = !!handNode?.classList.contains('is-peeking');
@@ -361,4 +361,47 @@ function writeForesight(table, input, zones, seats) {
   px(table, '--foresight-top', top - rect.top);
   px(table, '--foresight-width', width);
   px(table, '--foresight-height', Math.max(0, bottom - top));
+}
+
+// Place optional ink after card packing. These badges must never shrink the playable area.
+const deckPositions = new WeakMap();
+export function positionFeltReadouts({ table, tableRect: frame, layout, seats, zones }, deck) {
+  const capsule = table.querySelector('.deck-count-capsule');
+  const badges = [...table.querySelectorAll('.felt-seat-telemetry')];
+  const area = zones.stageRect;
+  const obstacles = [...zones.stageObstacles, ...Array.from(seats.values(), s => s.rect),
+    ...Array.from(layout?.slots.values() ?? [], s => s.rect)].filter(Boolean);
+  if (capsule) {
+    data(capsule, 'positioned', !!deck);
+    if (deck) {
+      const x = deck.left + deck.width / 2, y = deck.top + deck.height * .8;
+      const dx = x - frame.left, dy = y - frame.top;
+      let cached = deckPositions.get(capsule);
+      if (!cached) deckPositions.set(capsule, cached = {});
+      if (cached.x !== dx) px(capsule, '--deck-x', cached.x = dx);
+      if (cached.y !== dy) px(capsule, '--deck-y', cached.y = dy);
+      obstacles.push(tableRect(x - 24, y - 12, x + 24, y + 12));
+    }
+  }
+  if (!badges.length || zones.mode !== 'ring' || frame.width <= 480) return;
+  const cx = (area.left + area.right) / 2, cy = (area.top + area.bottom) / 2;
+  const rx = Math.min(area.width * .38, 390), ry = area.height * .42;
+  for (const badge of badges) {
+    const angle = Number(badge.dataset.seat) * 2 * Math.PI / badges.length;
+    let placed = false;
+    // Keep within the seat's sector, leaving clearance for the raised score.
+    for (const shift of [0, .14, -.14, .28, -.28, .42, -.42]) {
+      const x = cx - Math.sin(angle + shift) * rx, y = cy + Math.cos(angle + shift) * ry;
+      const box = tableRect(x - 40, y - 19, x + 40, y + 14);
+      if (box.left < area.left || box.top < area.top || box.right > area.right || box.bottom > area.bottom ||
+          obstacles.some(o => box.left < o.right + 4 && box.right > o.left - 4 &&
+            box.top < o.bottom + 4 && box.bottom > o.top - 4)) continue;
+      px(badge, '--felt-x', x - frame.left);
+      px(badge, '--felt-y', y - frame.top);
+      obstacles.push(box);
+      placed = true;
+      break;
+    }
+    data(badge, 'positioned', placed);
+  }
 }

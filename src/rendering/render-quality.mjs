@@ -5,6 +5,7 @@ import { LinearFilter, LinearMipmapLinearFilter } from 'three';
 export function isPhoneRenderTarget({coarse=false,width=0,height=0}={}) {
   return coarse && width>0 && height>0 && Math.min(width,height)<=480;
 }
+export const SMOOTH_PHONE_DPR = 1.5;
 export const HIGH_QUALITY_DPR = 3;
 export const PHONE_PIXEL_BUDGET = 4_000_000;
 export function drawingBufferPlan({width,height,devicePixelRatio=1,low=false,phone=false,maxDimension=Infinity}) {
@@ -13,7 +14,8 @@ export function drawingBufferPlan({width,height,devicePixelRatio=1,low=false,pho
   const hardware=Number.isFinite(maxDimension)&&maxDimension>0?maxDimension:Infinity;
   // No frame-rate input, persisted setting, or desktop/tablet policy change.
   const highPhone=phone&&!low;
-  const ratio=Math.min(native,highPhone?HIGH_QUALITY_DPR:2,
+  const smoothPhone=low&&(phone||Math.min(width,height)<=480);
+  const ratio=Math.min(native,smoothPhone?SMOOTH_PHONE_DPR:highPhone?HIGH_QUALITY_DPR:2,
     highPhone?Math.sqrt(PHONE_PIXEL_BUDGET/(width*height)):Infinity,
     highPhone?hardware/Math.max(width,height):Infinity);
   return {width,height,ratio,bufferWidth:Math.floor(width*ratio),bufferHeight:Math.floor(height*ratio)};

@@ -1,3 +1,4 @@
+import { checkHomeLoading } from './home-loading-check.mjs';
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { createGame, addPlayer, act, viewFor, winner } from '../src/game.js';
@@ -473,7 +474,7 @@ try {
   for(const [width,height] of [[1440,900],[390,844]]) {
     const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
     const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(base);await page.locator('.scene-host.ready').waitFor();
+    await checkHomeLoading(page, base);
     await page.evaluate(async()=>{
       const {RoomDirectory}=await import('/src/room-directory.js');
       const dir=new RoomDirectory();dir.mount(document.querySelector('.home-room-list'));

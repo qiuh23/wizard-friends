@@ -7,6 +7,8 @@ export class FrameScheduler {
     this.clients = new Set();
     this.frame = this.timer = null;
     this.suspended = false;
+    this.generation = 0;
+    this.onFrame = time => this.flush(time);
   }
   /** draw receives the shared RAF timestamp and returns its next delay, or null. */
   add(draw, { priority = 0 } = {}) {
@@ -31,7 +33,8 @@ export class FrameScheduler {
   schedule() {
     if (this.running) return;
     if (this.timer !== null) { this.clearTimer(this.timer); this.timer = null; }
-    const due = Math.min(...[...this.clients].map(client => client.due));
+    let due = Infinity;
+    for (const client of this.clients) due = Math.min(due, client.due);
     if (this.suspended || !Number.isFinite(due)) {
       if (this.frame !== null) { this.cancelFrame(this.frame); this.frame = null; }
       return;
@@ -41,20 +44,25 @@ export class FrameScheduler {
       if (this.frame !== null) { this.cancelFrame(this.frame); this.frame = null; }
       this.timer = this.setTimer(() => { this.timer = null; this.schedule(); }, Math.max(1, due - this.now() - 16));
     } else if (this.frame === null) {
-      this.frame = this.requestFrame(time => this.flush(time));
+      this.frame = this.requestFrame(this.onFrame);
     }
   }
   flush(time) {
     this.frame = null;
     if (this.suspended) return;
     this.running = true;
-    const visited = new Set();
+    const generation = ++this.generation;
     try {
       while (true) {
-        const client = [...this.clients].filter(item => !visited.has(item) && item.due <= Math.max(time, this.now()) + 1)
-          .sort((a, b) => a.priority - b.priority)[0];
+        const cutoff = Math.max(time, this.now()) + 1;
+        let client;
+        for (const item of this.clients) {
+          if (item.generation === generation || item.due > cutoff) continue;
+          if (!client || item.priority < client.priority) client = item;
+        }
         if (!client) break;
-        visited.add(client); client.due = Infinity;
+        client.generation = generation;
+        client.due = Infinity;
         const delay = client.draw(time);
         if (delay !== null && delay !== undefined && Number.isFinite(delay) && this.clients.has(client)) {
           client.due = Math.min(client.due, time + Math.max(0, delay));

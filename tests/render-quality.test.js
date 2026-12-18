@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { isPhoneRenderTarget, drawingBufferPlan, updateDrawingBuffer, configureCardSampling, PHONE_PIXEL_BUDGET } from '../src/rendering/render-quality.mjs';
+import { isPhoneRenderTarget, drawingBufferPlan, updateDrawingBuffer, configureCardSampling, SMOOTH_PHONE_DPR, PHONE_PIXEL_BUDGET } from '../src/rendering/render-quality.mjs';
 
 test('only phone-sized touch screens gain density, in either orientation, independent of table or keyboard size',()=>{
   for(const [width,height] of [[320,568],[390,844],[430,932],[480,1040]]) {
@@ -24,11 +24,12 @@ test('high-quality phones gain native 3× sampling without changing CSS or scene
   }
 });
 
-test('high phone has a finite 4M ceiling; desktop, tablet and explicit low retain former 2× defaults',()=>{
+test('standard phone retains its 4M ceiling, smooth phone caps at 1.5× and desktop stays at 2×',()=>{
   for(const devicePixelRatio of [.75,1,1.5,2,3,4])for(const [width,height]of [[390,844],[480,1040],[600,1200],[768,1024],[1440,900],[2560,1440],[3840,2160]]) {
     const desktop=drawingBufferPlan({width,height,devicePixelRatio});
     const low=drawingBufferPlan({width,height,devicePixelRatio,phone:true,low:true});
-    assert.equal(desktop.ratio,Math.min(2,devicePixelRatio));assert.deepEqual(low,desktop);
+    assert.equal(desktop.ratio,Math.min(2,devicePixelRatio));assert.equal(low.ratio,Math.min(1.5,devicePixelRatio));
+    if (width > 480) assert.deepEqual(drawingBufferPlan({width,height,devicePixelRatio,low:true}),desktop);
     assert.deepEqual(drawingBufferPlan({width,height,devicePixelRatio,maxDimension:1024}),desktop);
     assert.deepEqual(drawingBufferPlan({width,height,devicePixelRatio,phone:true,low:true,maxDimension:1024}),low);
     const high=drawingBufferPlan({width,height,devicePixelRatio,phone:true});
@@ -43,6 +44,18 @@ test('high phone has a finite 4M ceiling; desktop, tablet and explicit low retai
   assert.equal(drawingBufferPlan({width:100,height:100,devicePixelRatio:NaN}).ratio,1);
 });
 
+test('narrow smooth viewports cap both orientations even without touch detection', () => {
+  assert.equal(SMOOTH_PHONE_DPR, 1.5);
+  for (const [width,height] of [[320,568],[844,390],[480,1000],[667,275]]) {
+    const options = {width,height,devicePixelRatio:3,low:true};
+    const plan = drawingBufferPlan(options);
+    assert.equal(plan.ratio,1.5);
+    assert.equal(plan.bufferWidth,Math.floor(width*1.5));
+    assert.equal(plan.bufferHeight,Math.floor(height*1.5));
+    assert.equal(drawingBufferPlan({...options,low:false}).ratio,2);
+  }
+});
+
 test('density, rotation and quality changes allocate one drawing buffer; identical layout requests allocate none',()=>{
   const calls=[],renderer={setDrawingBufferSize(...args){calls.push(args);},setPixelRatio(){throw Error('double allocation');},setSize(){throw Error('double allocation');}};
   const options={width:390,height:844,devicePixelRatio:3,phone:true};
@@ -51,8 +64,9 @@ test('density, rotation and quality changes allocate one drawing buffer; identic
   assert.equal(calls.length,1);
   updateDrawingBuffer(renderer,{...options,width:844,height:390});assert.equal(calls.length,2);
   updateDrawingBuffer(renderer,{...options,devicePixelRatio:2});assert.equal(calls.length,3);
-  updateDrawingBuffer(renderer,{...options,low:true});assert.equal(calls.length,3,'same dimensions and resolved density reuse allocation');
-  updateDrawingBuffer(renderer,options);assert.equal(calls.length,4);
+  updateDrawingBuffer(renderer,{...options,low:true});assert.deepEqual(calls[3],[390,844,1.5]);
+  updateDrawingBuffer(renderer,{...options,low:true,devicePixelRatio:2});assert.equal(calls.length,4,'same resolved density reuses allocation');
+  updateDrawingBuffer(renderer,options);assert.equal(calls.length,5);
 });
 
 test('phone card textures gain capped anisotropy with stable mipmaps; desktop/low stay unchanged and repeats do not upload',()=>{

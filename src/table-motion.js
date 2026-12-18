@@ -115,7 +115,13 @@ export class TableMotion {
     }
   }
   timing(id, time = this.clock()) {
-    const order = Math.max(0, [...this.entries.keys()].indexOf(id));
+    let order = 0;
+    if (this.collectAt !== null && this.entries.has(id)) {
+      for (const key of this.entries.keys()) {
+        if (key === id) break;
+        order++;
+      }
+    }
     const collectDurationMs = CARD_COLLECT_MS - Math.max(0, this.entries.size - 1) * CARD_COLLECT_STAGGER_MS;
     return {
       enterMs: time - (this.entries.get(id) ?? time - CARD_ENTER_MS),
@@ -159,14 +165,18 @@ export class TableMotion {
       this.pose(id, time).collect, this.reducedMotion);
   }
   isAnimating(time = this.clock()) {
-    return !this.finalTrickPeek && !this.paused && !this.reducedMotion && (this.collectAt !== null && time >= this.collectAt - CARD_LABEL_FADE_MS && time < this.collectAt + CARD_COLLECT_MS ||
-      [...this.entries.values()].some(at => time < at + CARD_ENTER_MS) ||
-      [...this.specialEntries.keys()].some(id => this.specialPose(id, time)?.active) ||
-      [...this.emphasis.values()].some(value => value.from !== value.to && time < value.at + EMPHASIS_MS));
+    if (this.finalTrickPeek || this.paused || this.reducedMotion) return false;
+    if (this.collectAt !== null && time >= this.collectAt - CARD_LABEL_FADE_MS && time < this.collectAt + CARD_COLLECT_MS) return true;
+    for (const at of this.entries.values()) if (time < at + CARD_ENTER_MS) return true;
+    for (const entry of this.specialEntries.values()) {
+      if (entry.at !== null && time < entry.at + SPECIAL_CARD_ENTER_MS && (this.collectAt === null || time < this.collectAt)) return true;
+    }
+    for (const value of this.emphasis.values()) if (value.from !== value.to && time < value.at + EMPHASIS_MS) return true;
+    return false;
   }
-  nextUpdateDelay(time = this.clock()) {
+  nextUpdateDelay(time = this.clock(), animating = this.isAnimating(time)) {
     if (this.finalTrickPeek || this.paused || this.reducedMotion || !this.entries.size) return null;
-    if (this.isAnimating(time)) return 0;
+    if (animating) return 0;
     const next = this.collectAt === null ? null : this.collectAt - CARD_LABEL_FADE_MS - time;
     return next !== null && next > 0 ? next : null;
   }
@@ -174,9 +184,25 @@ export class TableMotion {
   snapshot(frameTime) {
     if (frameTime !== undefined && this.frameSample?.frameTime === frameTime) return this.frameSample;
     const time = this.clock();
-    const sample = { frameTime, time, finalTrickPeek: this.finalTrickPeek, poses: new Map([...this.entries.keys()].map(id => [id, this.pose(id, time)])),
-      specialPoses: new Map([...this.specialEntries.keys()].map(id => [id, this.specialPose(id, time)])),
-      labelOpacity: this.labelOpacity(time), animating: this.isAnimating(time), nextDelay: this.nextUpdateDelay(time) };
+    const animating = this.isAnimating(time);
+    const nextDelay = this.nextUpdateDelay(time, animating);
+    // During countdowns the deadline advances but settled poses do not.
+    const previous = this.frameSample;
+    const reuse = !animating && previous && !previous.animating &&
+      (previous.nextDelay === null) === (nextDelay === null);
+    const poses = reuse ? previous.poses : new Map();
+    const specialPoses = reuse ? previous.specialPoses : new Map();
+    if (!reuse) {
+      for (const id of this.entries.keys()) {
+        const pose = this.pose(id, time);
+        poses.set(id, pose);
+        const entry = this.specialEntries.get(id);
+        if (entry) specialPoses.set(id, specialCardPose(entry.kind,
+          this.finalTrickPeek || entry.at === null ? Infinity : time - entry.at, pose.collect, this.reducedMotion));
+      }
+    }
+    const sample = { frameTime, time, finalTrickPeek: this.finalTrickPeek, poses, specialPoses,
+      labelOpacity: this.labelOpacity(time), animating, nextDelay };
     if (frameTime !== undefined) this.frameSample = sample;
     return sample;
   }

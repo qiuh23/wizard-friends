@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export const TABLE_FELT = Object.freeze({ halfWidth:5.175, halfDepth:3.25, y:.36 });
 export const TABLE_CAMERA_ANGLE = 58;
+const projected = new THREE.Vector3();
 
 /** Keep the model's proportions fixed. Portrait crops the side rails, not the
  * central inlay; wide screens frame the physical timber rim. */
@@ -20,11 +21,11 @@ export function frameTableCamera(camera, width, height, {compact=false}={}) {
   };
   update();
   if(!portrait&&!compact) {
-    // Include the timber's front edge and thickness, not just the felt centre.
+    // Include the chamfered ear wings, clasp tops and apron in the desktop crop.
     for(let iteration=0;iteration<80;iteration++) {
       let fits=true;
-      for(const x of [-6.5,6.5])for(const z of [-4.4,4.4])for(const y of [-.4,.36]) {
-        const p=new THREE.Vector3(x,y,z).project(camera);
+      for(const x of [-6.75,6.75])for(const z of [-4.65,4.65])for(const y of [-.4,.405]) {
+        const p=projected.set(x,y,z).project(camera);
         if(Math.abs(p.x)>.98||Math.abs(p.y)>.90)fits=false;
       }
       if(fits)break;
@@ -39,7 +40,7 @@ export function frameTableCamera(camera, width, height, {compact=false}={}) {
 export function projectedFeltBounds(camera,width,height) {
   const {halfWidth,halfDepth,y}=TABLE_FELT;
   const project=(x,z)=>{
-    const point=new THREE.Vector3(x,y,z).project(camera);
+    const point=projected.set(x,y,z).project(camera);
     return {x:(point.x+1)*width/2,y:(1-point.y)*height/2};
   };
   const farLeft=project(-halfWidth,-halfDepth),farRight=project(halfWidth,-halfDepth);

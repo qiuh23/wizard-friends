@@ -1,8 +1,8 @@
 import { BREAKPOINTS, MEDIA_QUERIES } from './breakpoints.js';
 import * as THREE from 'three';
 import { cardImage, loadedCardImage } from './card-art.js';
-import { trumpStyle } from './trump-style.js';
-import { cardFaceCanvas, loadCardFace, onCardFaceReady } from './card-face.js';
+import { TRUMP_COLORS, trumpStyle } from './trump-style.js';
+import { cardFaceCanvas, loadCardFace, onCardFaceReady, preloadCardFaces } from './card-face.js';
 import { lerp, playedCardRect, tableLayoutMode, tableLayoutProfile } from './table-layout.js';
 import { winner } from './game.js';
 import { frameScheduler } from './frame-scheduler.js';
@@ -15,23 +15,38 @@ import { layoutHomeTableProps } from './rendering/home-table-props.mjs';
 import { isPhoneRenderTarget, updateDrawingBuffer, configureCardSampling } from './rendering/render-quality.mjs';
 import { createWizardEnvironment, setMaterialEnvironment } from './rendering/wizard-environment.mjs';
 import { createSoftDiscTexture, createTableRipples, createTableSparkles } from './rendering/wizard-effects.mjs';
-import { CARD_FACE_Y, createCardGeometry, createCardEdgeMaterial, createCardFoil, createCardRimMaterial } from './rendering/card-geometry.mjs';
+import { CARD_FACE_Y, createCardGeometry, createCardEdgeMaterial, createCardFaceMaterial, createSpecialCardSheen, createCardRimMaterial } from './rendering/card-geometry.mjs';
+import { createTableArchitecture } from './rendering/table-architecture.mjs';
+import { createTableTelemetry } from './rendering/table-telemetry.mjs';
 import { createStudyBackdrop } from './rendering/wizard-backdrop.mjs';
 
 const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
 const wizardSpark = new THREE.Color('#7ae0ff'), jesterSpark = new THREE.Color('#e69cd6');
-function roundDecorations(table) {
+// Called after renderer.render. Never run a bake or texture upload in its RAF.
+function idleSlice() {
+  return new Promise(resolve => {
+    if (globalThis.requestIdleCallback) globalThis.requestIdleCallback(resolve, { timeout: 180 });
+    else setTimeout(resolve, 16);
+  });
+}
+
+function roundDecorations(table, options) {
   const state = table.mode === 'game' ? table.state : null;
-  const trump = state && trumpStyle(state);
+  const suit = state && Object.hasOwn(TRUMP_COLORS, state.trump) ? state.trump : null;
   const players = state?.players;
   const counts = table.trickCounts ??= [];
   counts.length = players?.length ?? 0;
   if (counts.length) {
-    const self = Math.max(0, players.findIndex(player => player.id === table.viewer));
+    let self = 0;
+    while (self < counts.length && players[self].id !== table.viewer) self++;
+    if (self === counts.length) self = 0;
     for (let seat = 0; seat < counts.length; seat++) counts[seat] = players[(self + seat) % counts.length].won ?? 0;
   }
-  return { trumpSuit: trump?.suit ?? null, trumpColor: trump && trump.suit !== 'none' ? trump.color : null,
-    round: state?.round ?? 0, completedTricks: state?.completedTricks ?? 0, trickCounts: counts };
+  options.trumpSuit = suit;
+  options.trumpColor = suit && suit !== 'none' ? TRUMP_COLORS[suit] : null;
+  options.round = state?.round ?? 0;
+  options.completedTricks = state?.completedTricks ?? 0;
+  options.trickCounts = counts;
 }
 
 function activeEffects(table) {
@@ -60,7 +75,11 @@ function setCardEnvironment(table, texture) {
   if (table.cardEnvironment === texture) return;
   table.cardEnvironment = texture;
   if (table.trumpEdge) setMaterialEnvironment(table.trumpEdge.material, texture);
-  for (const { userData } of table.cards.values()) setMaterialEnvironment(userData.edge.material, texture);
+  if (table.trumpFace) setMaterialEnvironment(table.trumpFace.material, texture);
+  for (const { userData } of table.cards.values()) {
+    setMaterialEnvironment(userData.edge.material, texture);
+    setMaterialEnvironment(userData.face.material, texture);
+  }
 }
 
 export class TableScene {
@@ -87,15 +106,17 @@ export class TableScene {
     this.refreshRenderCapabilities();
     this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = this.gameOverlayOpen = false;
     this.proceduralTextures = {};
-    this.figurines = new SpecialFigurines({ lod: this.low ? 'low' : 'high', sharedTextures: this.proceduralTextures, onReady: () => {
+    this.figurines = new SpecialFigurines({ canRequest: () => !this.assets.suspended && !this.low,
+      lod: this.low ? 'low' : 'high', sharedTextures: this.proceduralTextures, onReady: () => {
       this.syncFigurines();
-      void this.warmShaders();
+      this.shadersPending = true;
       this.requestDraw();
     } });
     this.heroPointer = new THREE.Vector2();
     this.heroParallax = new THREE.Vector2();
     this.trumpMotion = !motionMedia.matches;
     this.drawFrame = frameScheduler.add(time => {
+      if (this.lost || !this.host?.isConnected || document.hidden || this.gameOverlayOpen) return null;
       this.drawing = true;
       const ready = !this.lost && this.host?.isConnected && !this.host.classList.contains('ready');
       try {
@@ -107,6 +128,7 @@ export class TableScene {
         }
         if (this.resizePending) this.resize();
         const delay = this.animate(time);
+        this.startBackgroundWork();
         // Advisory failure must never interrupt the table or its demand-driven queue.
         try {
           const eligible = !this.low && this.mode === 'game' && !this.paused && !this.lost && !this.gameOverlayOpen
@@ -138,13 +160,27 @@ export class TableScene {
     this.environment.setLow(this.low);
     this.ripples = createTableRipples({ THREE, scene: this.scene });
     this.sparkles = createTableSparkles({ THREE, scene: this.scene });
-    this.assets = new WizardTableAssets(this, { sharedTextures: this.proceduralTextures });
-    this.assetLoad = this.loadAssets();
-    if (!this.low) this.figurineLoad = this.figurines.load();
+    this.assets = new WizardTableAssets(this, {
+      sharedTextures: this.proceduralTextures, yieldCore: true, yieldStep: idleSlice,
+    });
+    this.assets.suspend();
+    this.environmentPending = this.shadersPending = true;
+    this.onInteraction = () => {
+      if (this.host && !this.paused && !this.gameOverlayOpen) this.requestDraw();
+    };
+    document.addEventListener('pointerover', this.onInteraction);
+    document.addEventListener('click', this.onInteraction);
     // A DPR/zoom/monitor change can leave the CSS content rectangle unchanged.
     this.onViewportResize = () => this.requestResize();
     globalThis.addEventListener('resize', this.onViewportResize);
-    this.onFocusChange = () => this.qualityAdviser.reset(performance.now(), 2000);
+    this.onFocusChange = () => {
+      this.qualityAdviser.reset(performance.now(), 2000);
+      if (document.hidden) {
+        this.assets.suspend();
+        this.facesPending = true;
+        this.frame = 0;
+      }
+    };
     this.onHeroPointerMove = event => {
       if (event.pointerType === 'touch' || !this.canParallax()) return;
       const clamp = value => THREE.MathUtils.clamp(value, -1, 1);
@@ -166,6 +202,7 @@ export class TableScene {
       e.preventDefault(); this.lost = true; this.host?.classList.remove('ready');
       document.body.classList.remove('has-webgl');
       this.drawFrame.cancel();
+      this.assets.suspend();
       this.onInvalidate?.();
     };
     this.onContextRestored = () => {
@@ -176,8 +213,8 @@ export class TableScene {
       this.environment.setLow(this.low);
       this.renderedScene = false;
       this.lost = false;
-      if (this.assets.error) this.assetLoad = this.loadAssets();
-      if (!this.low) this.figurineLoad = this.figurines.load();
+      this.environmentPending = this.shadersPending = this.facesPending = true;
+      for (const texture of this.textures.values()) delete texture.userData.warmedVersion;
       this.requestResize();
       this.onInvalidate?.();
     };
@@ -195,13 +232,94 @@ export class TableScene {
     };
     motionMedia.addEventListener?.('change', this.onMotionChange);
   }
+  canWarm() {
+    return this.renderedScene && this.host?.isConnected && !this.disposed && !this.lost &&
+      !this.paused && !this.gameOverlayOpen && !document.hidden;
+  }
+  startBackgroundWork() {
+    if (!this.canWarm()) return;
+    if (this.assets.suspended && !this.resuming) {
+      this.resuming = true;
+      this.assetLoad = idleSlice().then(() => {
+        this.resuming = false;
+        if (!this.canWarm()) return false;
+        const pending = this.assets.resume();
+        if (!this.low) this.figurineLoad = this.figurines.load();
+        return this.loadAssets(pending);
+      });
+    }
+    if (this.facesPending && !this.warmingFaces) void this.prewarmCardFaces();
+    if (!this.low && this.environmentPending && !this.baking) {
+      this.baking = true;
+      void idleSlice().then(() => {
+        this.baking = false;
+        if (!this.canWarm() || this.low) return;
+        this.environmentPending = false;
+        try {
+          this.environment.ensure();
+        } catch (error) {
+          console.warn('Wizard environment unavailable, keeping the tabletop lights.', error);
+        }
+        this.shadersPending = true;
+        this.requestDraw();
+      });
+    }
+    if (this.shadersPending && !this.compiling && (this.low || !this.environmentPending)) {
+      this.compiling = true;
+      void idleSlice().then(async () => {
+        if (!this.canWarm()) return;
+        this.shadersPending = false;
+        await this.warmShaders();
+      }).finally(() => {
+        this.compiling = false;
+        if (this.shadersPending && this.canWarm()) this.requestDraw();
+      });
+    }
+  }
+  async prewarmCardFaces() {
+    this.warmingFaces = true;
+    try {
+      await idleSlice();
+      if (!this.canWarm()) return;
+      // This is the fixed artwork catalog. Only the current public view and
+      // the viewer's own exposed hand are eligible for actual GPU uploads.
+      void preloadCardFaces(() => this.canWarm());
+      while (this.facesPending && this.canWarm()) {
+        this.facesPending = false;
+        const state = this.state;
+        if (!state) return;
+        const cards = state.trick.map(entry => entry.card);
+        if (state.reveal) cards.push(state.reveal);
+        if (this.viewer && !state.foresightActive) {
+          const self = state.players.find(player => player.id === this.viewer);
+          if (self?.hand) cards.push(...self.hand);
+        }
+        for (const card of cards) {
+          if (this.facesPending || !this.canWarm()) break;
+          const cached = this.textures.get(cardImage(card));
+          if (cached && cached.userData.warmedVersion === cached.version) continue;
+          const texture = this.face(card);
+          if (texture.userData.faceReady) {
+            this.renderer.initTexture(texture);
+            texture.userData.warmedVersion = texture.version;
+          }
+          await idleSlice();
+        }
+      }
+    } catch { /* A visible card can still upload on first use. */ }
+    finally { this.warmingFaces = false; }
+  }
   async loadAssets(pending = this.assets.load()) {
     const installed = await pending;
-    if (installed) void this.warmShaders();
+    if (installed) {
+      this.shadersPending = true;
+      this.requestDraw();
+    }
     return installed;
   }
   async warmShaders() {
-    if (this.disposed || this.lost || typeof this.renderer.compileAsync !== 'function') return;
+    const compile = this.renderer.compileAsync ?? this.renderer.compile;
+    if (this.disposed || this.lost || !compile) return;
     try {
       const proxy = new THREE.Group();
       const addMesh = mesh => {
@@ -215,7 +333,15 @@ export class TableScene {
         addMesh(this.warmCardRim);
         addMesh(this.trumpEdge);
         // The played-card edge does not receive shadows, unlike the hero edge.
-        proxy.add(new THREE.Mesh(this.trumpEdge.geometry, this.trumpEdge.material));
+        this.warmEdge ??= createCardEdgeMaterial(THREE);
+        this.warmFace ??= createCardFaceMaterial(THREE, this.cardGeometry, this.cardGeometry.paper, this.scene.environment);
+        this.warmEdge.transparent = this.warmFace.transparent = true;
+        setMaterialEnvironment(this.warmEdge, this.scene.environment);
+        setMaterialEnvironment(this.warmFace, this.scene.environment);
+        proxy.add(new THREE.Mesh(this.trumpEdge.geometry, this.warmEdge));
+        proxy.add(new THREE.Mesh(this.cardGeometry.face, this.warmFace));
+        this.warmSheens ??= ['wizard', 'jester', 'trump'].map(kind => createSpecialCardSheen(THREE, kind));
+        for (const material of this.warmSheens) proxy.add(new THREE.Mesh(this.cardGeometry.face, material));
       }
       for (const mesh of this.ripples?.meshes ?? []) addMesh(mesh);
       if (this.sparkles && !this.low) {
@@ -231,10 +357,15 @@ export class TableScene {
           root.traverse(mesh => { if (mesh.isMesh) addMesh(mesh); });
         }
       }
-      await Promise.all([
-        this.renderer.compileAsync(this.scene, this.camera),
-        this.renderer.compileAsync(proxy, this.camera, this.scene),
-      ]);
+      // Three's compile traverses even hidden meshes. Keep telemetry in the
+      // actual scene to preserve instancing on chip wells and seat channels.
+      await compile.call(this.renderer, this.scene, this.camera);
+      if (this.disposed || this.lost) return;
+      if (this.host === null || this.gameOverlayOpen || this.paused || document.hidden) {
+        this.shadersPending = true;
+        return;
+      }
+      await compile.call(this.renderer, proxy, this.camera, this.scene);
     } catch { /* The renderer can compile on demand, including after a context loss. */ }
   }
   refreshRenderCapabilities() {
@@ -249,27 +380,13 @@ export class TableScene {
     const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x,y,z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh;
   }
   buildTable() {
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
-    const c = canvas.getContext('2d');
-    c.fillStyle = '#503425'; c.fillRect(0,0,512,512);
-    for (let i = 0; i < 900; i++) {
-      const y = (i * 37.61) % 512;
-      c.strokeStyle = `rgba(${i%2 ? '14,8,5' : '185,136,80'},${.05+(i%5)*.018})`;
-      c.beginPath(); c.moveTo(0,y); c.bezierCurveTo(150,y+Math.sin(i)*7,350,y-Math.cos(i)*11,512,y+3); c.stroke();
-    }
-    for(let i=0;i<8;i++){c.fillStyle='#17110cb0';c.fillRect(0,i*64,512,2);}
-    const woodMap = new THREE.CanvasTexture(canvas); woodMap.colorSpace = THREE.SRGBColorSpace;
-    const wood = this.material('#a69c92',{ map: woodMap, roughness: .68 });
-    const brass = this.material('#b99a5c',{ metalness: .7, roughness: .32 });
-    this.surround = this.mesh(new THREE.PlaneGeometry(90,90),this.material('#082b20',{roughness:.97}),0,-.42,0);
+    this.architecture = createTableArchitecture(this.scene);
+    const { brass, surfaces } = this.architecture;
+    this.tableSurface = surfaces;
+    this.telemetry = createTableTelemetry(this.scene);
+    this.surround = this.mesh(new THREE.PlaneGeometry(90,90),this.material('#0a1719',{roughness:.95}),0,-.42,0);
     this.surround.rotation.x = -Math.PI / 2;
     this.surround.visible = false;
-    this.tableSurface = [
-      this.mesh(new THREE.BoxGeometry(13,.55,8.8),wood,0,-.12,0),
-      this.mesh(new THREE.BoxGeometry(12.6,.08,8.4),brass,0,.19,0),
-      this.mesh(new THREE.BoxGeometry(12.4,.12,8.2),wood,0,.26,0),
-      this.mesh(new THREE.BoxGeometry(10.35,.025,6.5),this.material('#082b20',{roughness:.97}),0,.335,0),
-    ];
     const lineMat = new THREE.MeshBasicMaterial({color:'#d4b76c', transparent:true, opacity:.35, depthWrite:false, toneMapped:false, side:THREE.DoubleSide});
     this.trumpRingMaterial = lineMat;
     this.tableInlay = new THREE.Group(); this.scene.add(this.tableInlay);
@@ -309,9 +426,14 @@ export class TableScene {
     }
     // A physical deck with fine alternating layers, rather than a flat rectangle.
     this.deck = new THREE.Group(); this.deck.position.set(-3.7,0,1); this.scene.add(this.deck);
-    for(let i=0;i<8;i++) this.mesh(new THREE.BoxGeometry(.85,.025,1.28),this.material(i%2?'#a6926a':'#253d40'),0,.37+i*.028,0,this.deck);
-    const back=this.mesh(new THREE.PlaneGeometry(.78,1.21),this.material('#31525b',{metalness:.2}),0,.58,0,this.deck);
+    const slab = new THREE.BoxGeometry(.85,.025,1.28);
+    const paper = this.material('#e8deca'), binding = this.material('#183933');
+    for (let i=0; i<8; i++) this.mesh(slab, i%2 ? paper : binding, 0,.3725+i*.028,0,this.deck);
+    const back=this.mesh(new THREE.PlaneGeometry(.78,1.21),this.material('#254d49'),0,.58,0,this.deck);
     back.rotation.x=-Math.PI/2;
+    this.deckLayers = [...this.deck.children];
+    this.deckBounds = new THREE.Box3();
+    this.deckCorner = new THREE.Vector3();
     this.tableProps = [this.book, this.orbStand, this.coins, this.deck, ...this.candles].map(group => ({ group, position: group.position.clone(), scale: group.scale.clone() }));
     const positions = [], outerPositions = [];
     for (let i = 0; i < 80; i++) {
@@ -368,6 +490,7 @@ export class TableScene {
       if (!texture.userData.faceReady) {
         const unsubscribe = onCardFaceReady(card, () => {
           texture.userData.faceReady = true; texture.needsUpdate = true;
+          this.facesPending = true;
           this.requestDraw?.();
         });
         texture.addEventListener('dispose', unsubscribe);
@@ -387,15 +510,13 @@ export class TableScene {
     this.trump.add(this.trumpCard);
     const geometry = this.cardGeometry ??= createCardGeometry({ THREE });
     this.trumpEdge = this.mesh(geometry.body, createCardEdgeMaterial(THREE), 0, 0, 0, this.trumpCard);
-    // Both outward-facing sides show the same unlit face, preserving suit colors
-    // through rotation instead of tinting them with the table's colored lights.
-    const faceMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false });
+    const faceMaterial = createCardFaceMaterial(THREE, geometry, null, this.scene.environment);
     this.trumpFace = this.mesh(geometry.face, faceMaterial, 0, 0, .0165, this.trumpCard);
     this.trumpBackFace = this.mesh(geometry.face, faceMaterial, 0, 0, -.0165, this.trumpCard);
     this.trumpBackFace.rotation.y = Math.PI;
-    const foil = createCardFoil(THREE);
+    const foil = createSpecialCardSheen(THREE);
     this.trumpFoil = [1, -1].map(side => {
-      const mesh = this.mesh(geometry.face, foil, 0, 0, side * .017, this.trumpCard);
+      const mesh = this.mesh(geometry.face, foil, 0, 0, side * .0173, this.trumpCard);
       mesh.rotation.y = side === 1 ? 0 : Math.PI;
       mesh.visible = mesh.castShadow = mesh.receiveShadow = false;
       return mesh;
@@ -425,14 +546,44 @@ export class TableScene {
       }
     }
   }
-  attach(host, state, { deferResize = false } = {}) {
-    if(!host) {this.host=null;this.observer.disconnect();this.drawFrame.cancel();return;}
+  updateDeck(state) {
+    // Public deal size is enough. Each mono player draws from a separate pack.
+    const mono = state?.options?.deckMode === 'mono';
+    const dealt = state?.cardsPerRound ?? state?.round ?? 0;
+    const used = mono ? dealt / 15 : (dealt * (state?.players?.length ?? 0) + Number(!!state?.reveal)) / 60;
+    const ratio = THREE.MathUtils.clamp(1-used,0,1);
+    if (this.deck.userData.remainingRatio === ratio) return;
+    this.deck.userData.remainingRatio = ratio;
+    const height = .35 + .65*ratio;
+    for (let i=0; i<this.deckLayers.length; i++) {
+      const layer = this.deckLayers[i];
+      layer.scale.y = height;
+      layer.position.y = .36 + (i===8 ? .213 : .0125+i*.028)*height;
+    }
+    this.assets?.groundCasket?.();
+  }
+  attach(host, state, { deferResize = false, serverClockOffset = 0 } = {}) {
+    if (!host) {
+      this.observer.disconnect();
+      this.drawFrame.cancel();
+      this.assets?.suspend?.();
+      this.host?.classList.remove('ready');
+      this.renderer.domElement.remove();
+      this.host = this.state = this.canvasLayout = null;
+      this.renderedScene = false;
+      this.setLayoutSnapshot(null);
+      this.telemetry?.sync(null);
+      this.frame = 0;
+      this.key = this.layoutKey = null;
+      return;
+    }
     if(host!==this.host){
       this.observer.disconnect();this.host=host;host.append(this.renderer.domElement);this.observer.observe(host);
     }
     const paused = !!state?.lifecycle?.paused;
     if (this.paused !== paused) this.frame = 0;
     this.paused = paused;
+    if (paused) this.assets?.suspend?.();
     const previous = this.state;
     this.state = state;
     // The last trick can go straight from play to settlement.
@@ -443,14 +594,20 @@ export class TableScene {
     }
     if (state && this.heroParallax) this.resetHeroParallax();
     this.mode = !state ? 'hero' : ['lobby','rules'].includes(state.phase) ? 'lobby' : 'game';
+    this.serverClockOffset = serverClockOffset;
+    this.telemetry?.sync(this.mode === 'game' ? state : null, this.viewer, this.animationTime);
+    if (this.tableInlay) this.tableInlay.visible = !this.telemetry?.root.visible;
+    if (this.deckLayers) this.updateDeck(state);
     this.foresight = Boolean(state?.foresightActive);
     this.surround.visible = this.mode === 'game';
-    this.trumpRingMaterial.color.set(this.mode === 'game' ? trumpStyle(state).color : '#ae8f51');
+    this.trumpStyle = this.mode === 'game' ? trumpStyle(state) : null;
+    this.trumpRingMaterial.color.set(this.trumpStyle?.color ?? '#ae8f51');
+    this.facesPending = !!state;
     this.trumpRingMaterial.opacity = this.mode === 'game' ? .22 : .35;
     this.updateTrump(state);
     const sample=[{kind:'number',suit:'blue',rank:13,id:'sample-blue'},{kind:'number',suit:'red',rank:7,id:'sample-red'}];
     const cards = this.mode === 'hero' ? sample.map((card,player)=>({card,player})) : this.mode === 'game' ? state.trick : [];
-    const newKey = this.mode === 'game' ? `${state.round}-${state.completedTricks}-${cards.map(x=>x.card.id).join(',')}-${state.phase}` : this.mode;
+    const newKey = this.mode === 'game' ? `${state.round}-${state.completedTricks}-${state.trump}-${cards.map(x=>x.card.id).join(',')}-${state.phase}` : this.mode;
     if(newKey!==this.key){
       this.key=newKey;this.updateCards(cards,state);
     }
@@ -481,13 +638,11 @@ export class TableScene {
         group=new THREE.Group();
         const geometry = this.cardGeometry ??= createCardGeometry({ THREE });
         const edge = this.mesh(geometry.body, createCardEdgeMaterial(THREE), 0, CARD_FACE_Y - .017, 0, group);
-        setMaterialEnvironment(edge.material, this.cardEnvironment ?? null);
+        const environment = this.scene.environment ?? null;
+        setMaterialEnvironment(edge.material, environment);
         edge.rotation.x = -Math.PI / 2;
-        const material = this.mode === 'hero' ? this.material('#ffffff',{map:this.face(card),roughness:.65,metalness:.08})
-          : new THREE.MeshBasicMaterial({map:this.face(card),color:'#ffffff',toneMapped:false,fog:false});
+        const material = createCardFaceMaterial(THREE, geometry, this.face(card), environment);
         const face = this.mesh(geometry.face, material, 0, CARD_FACE_Y, 0, group);
-        // Artwork stays color-accurate under the warm scene lighting. The edge
-        // is a thin physical solid; a soft, coplanar shadow touches the felt.
         edge.castShadow=face.castShadow=false;
         edge.receiveShadow=face.receiveShadow=false;
         face.rotation.x=-Math.PI/2;
@@ -516,6 +671,22 @@ export class TableScene {
         group.position.set((i-entries.length/2)*1.1, motionMedia.matches? .43 : 2.8, 3.5);
         group.userData.face=face;group.userData.edge=edge;this.scene.add(group);this.cards.set(card.id,group);
       }
+      const kind = card.kind === 'wizard' || card.kind === 'jester' ? card.kind
+        : state?.trump && card.suit === state.trump ? 'trump' : null;
+      const data = group.userData;
+      if (data.sheen && data.sheen.material.name !== kind) {
+        data.sheen.removeFromParent();
+        data.sheen.material.dispose();
+        data.sheen = null;
+      }
+      if (kind && !data.sheen) {
+        const sheen = this.mesh(this.cardGeometry.face, createSpecialCardSheen(THREE, kind), 0, CARD_FACE_Y+.0008, 0, group);
+        sheen.rotation.x = -Math.PI/2;
+        sheen.castShadow = sheen.receiveShadow = false;
+        sheen.visible = !this.low;
+        sheen.material.uniforms.still.value = motionMedia.matches;
+        data.sheen = sheen;
+      }
       const isWinner=state && ['trickEnd','roundEnd','finished'].includes(state.phase) && state.lastWinner===player;
       const isLeading = currentWinner === player;
       group.userData.rim.visible = group.userData.rimBack.visible = isLeading;
@@ -523,10 +694,8 @@ export class TableScene {
       group.userData.leading = isLeading;
       group.userData.card = card;
       group.userData.player=player;
-      group.userData.target=new THREE.Vector3((i-(entries.length-1)/2)*(this.mode==='hero' ? 3.1 : 1.28),this.mode==='hero' ? .43 : TABLE_CARD_Y,this.mode==='hero' ? .65 : 1.4);
+      (group.userData.target ??= new THREE.Vector3()).set((i-(entries.length-1)/2)*(this.mode==='hero' ? 3.1 : 1.28),this.mode==='hero' ? .43 : TABLE_CARD_Y,this.mode==='hero' ? .65 : 1.4);
       group.userData.rotation=(i-(entries.length-1)/2)*(this.mode==='hero' ? -.14 : -.035);
-      group.userData.face.material.emissive?.set(isWinner?'#9e742f':'#000000');
-      if ('emissiveIntensity' in group.userData.face.material) group.userData.face.material.emissiveIntensity=isWinner ? .25 : 0;
       if(motionMedia.matches || this.homeOverlayOpen){group.position.copy(group.userData.target);group.rotation.y=group.userData.rotation;}
     });
   }
@@ -565,6 +734,7 @@ export class TableScene {
     if(!width||!height)return;
     this.canvasLayout = this.mode === 'game' ? { element, bounds } : null;
     const compact = this.host.closest('.table')?.dataset.layoutMode === 'strip';
+    this.compact = compact;
     // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
     // Only the props move inward; the original oblique hero camera is retained.
     this.homePortrait = this.mode === 'hero'
@@ -612,14 +782,14 @@ export class TableScene {
     }
     // Seats and reserved play slots may change without resizing the canvas.
     if (changed || (supplied && (compact || width <= BREAKPOINTS.tabletMax))) this.layoutDecorations(width, height);
+    this.telemetry?.layout(this.camera, this.layoutSnapshot);
     this.updateAssetLighting();
     if (this.mode === 'game') { this.alignCardSeats(); this.alignTrump(); }
     this.cardsDirty = true;
     this.requestDraw();
   }
   requestDraw() {
-    if (this.drawing) return;
-    if (this.gameOverlayOpen && this.mode === 'game') this.overlayDrawRequested = true;
+    if (this.drawing || !this.host || this.gameOverlayOpen || this.lost || document.hidden) return;
     this.drawFrame?.request();
   }
   requestResize() { this.resizePending = true; this.requestDraw(); }
@@ -665,8 +835,12 @@ export class TableScene {
   setGameOverlayOpen(open) {
     if (this.gameOverlayOpen === open) return;
     this.gameOverlayOpen = open;
-    if (!open) {
-      this.frame = 0;
+    this.frame = 0;
+    if (open) {
+      this.drawFrame?.cancel?.();
+      this.assets?.suspend?.();
+    } else {
+      this.cardsDirty = this.facesPending = true;
       this.requestDraw();
     }
   }
@@ -676,12 +850,16 @@ export class TableScene {
     this.figurines?.setEnvironment?.(texture);
     setCardEnvironment(this, texture);
     if (this.coinMaterial) setMaterialEnvironment(this.coinMaterial, texture);
-    const layout = this.host?.closest?.('.table')?.dataset.layoutMode ??
-      tableLayoutMode(globalThis.innerWidth ?? this.width, globalThis.innerHeight ?? this.height);
-    const viewport = { width: this.width, height: this.height, homePortrait: this.homePortrait,
-      compact: layout === 'strip', lowPower: this.low };
+    const viewport = this.lightingOptions ??= {};
+    viewport.width = this.width;
+    viewport.height = this.height;
+    viewport.homePortrait = this.homePortrait;
+    viewport.compact = this.compact ?? (this.host?.closest?.('.table')?.dataset.layoutMode ??
+      tableLayoutMode(globalThis.innerWidth ?? this.width, globalThis.innerHeight ?? this.height)) === 'strip';
+    viewport.lowPower = this.low;
+    viewport.mode = this.mode;
     if (this.backdrop) {
-      this.backdrop.update({ ...viewport, mode: this.mode });
+      this.backdrop.update(viewport);
       this.surround.visible = this.mode === 'game' && !this.backdrop.group.visible;
     }
     const paused = this.paused || this.homeOverlayOpen, reducedMotion = motionMedia.matches;
@@ -696,8 +874,13 @@ export class TableScene {
         this.heroRuneGlow.material.opacity = reducedMotion ? .09 : .08 + .07 * (heroGlow / .09);
       }
     }
-    return this.assets?.update({ ...viewport, mode: this.mode === 'game' ? 'game' : 'hero',
-      reducedMotion, paused, time, heroGlow, ...roundDecorations(this) });
+    viewport.mode = this.mode === 'game' ? 'game' : 'hero';
+    viewport.reducedMotion = reducedMotion;
+    viewport.paused = paused;
+    viewport.time = time;
+    viewport.heroGlow = heroGlow;
+    roundDecorations(this, viewport);
+    return this.assets?.update(viewport);
   }
   dispose() {
     if (this.disposed) return;
@@ -710,6 +893,8 @@ export class TableScene {
     globalThis.removeEventListener('blur', this.onFocusChange);
     globalThis.removeEventListener('focus', this.onFocusChange);
     document.removeEventListener('visibilitychange', this.onFocusChange);
+    document.removeEventListener('pointerover', this.onInteraction);
+    document.removeEventListener('click', this.onInteraction);
     globalThis.removeEventListener('pointermove', this.onHeroPointerMove);
     globalThis.removeEventListener('blur', this.onHeroPointerExit);
     document.removeEventListener('mouseleave', this.onHeroPointerExit);
@@ -727,11 +912,15 @@ export class TableScene {
     }
     setCardEnvironment(this, null);
     setMaterialEnvironment(this.coinMaterial, null);
+    this.telemetry?.dispose();
     this.backdrop.dispose();
     this.environment.dispose();
     this.ripples.dispose();
     this.sparkles?.dispose();
     this.warmCardRim?.material.dispose();
+    this.warmFace?.dispose();
+    this.warmEdge?.dispose();
+    this.warmSheens?.forEach(material => material.dispose());
     this.assets.dispose([...this.textures.values(), this.contactShadowTexture, ...this.cardGeometry.resources].filter(Boolean));
     for (const texture of new Set(Object.values(this.proceduralTextures ?? {}))) texture.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove(); this.host = null;
@@ -739,13 +928,17 @@ export class TableScene {
   deckScreenRect() {
     if (this.mode !== 'game' || !this.deck.visible || !this.host?.isConnected) return null;
     const canvas = this.renderer.domElement.getBoundingClientRect();
-    const bounds = new THREE.Box3().setFromObject(this.deck), points = [];
-    for (const x of [bounds.min.x,bounds.max.x]) for (const y of [bounds.min.y,bounds.max.y]) for (const z of [bounds.min.z,bounds.max.z]) {
-      const p = new THREE.Vector3(x,y,z).project(this.camera);
-      points.push({ x:canvas.left+(p.x+1)*canvas.width/2, y:canvas.top+(1-p.y)*canvas.height/2 });
+    const bounds = this.deckBounds.setFromObject(this.deck);
+    let left = canvas.right, right = canvas.left, top = canvas.bottom, bottom = canvas.top;
+    for (let i=0; i<8; i++) {
+      const p = this.deckCorner.set(i&1 ? bounds.max.x : bounds.min.x, i&2 ? bounds.max.y : bounds.min.y,
+        i&4 ? bounds.max.z : bounds.min.z).project(this.camera);
+      const x = canvas.left+(p.x+1)*canvas.width/2, y = canvas.top+(1-p.y)*canvas.height/2;
+      left = Math.min(left,x); right = Math.max(right,x);
+      top = Math.min(top,y); bottom = Math.max(bottom,y);
     }
-    const left = Math.max(canvas.left,Math.min(...points.map(p=>p.x))), right = Math.min(canvas.right,Math.max(...points.map(p=>p.x)));
-    const top = Math.max(canvas.top,Math.min(...points.map(p=>p.y))), bottom = Math.min(canvas.bottom,Math.max(...points.map(p=>p.y)));
+    left = Math.max(canvas.left,left); right = Math.min(canvas.right,right);
+    top = Math.max(canvas.top,top); bottom = Math.min(canvas.bottom,bottom);
     return right > left && bottom > top ? { left,top,width:right-left,height:bottom-top } : null;
   }
   alignTrump() { this.trump.visible = false; }
@@ -766,12 +959,14 @@ export class TableScene {
     // A single circular inlay follows the table plane; the camera supplies its
     // ellipse. Do not squash it again for short landscape or stretch portrait.
     this.trumpRingMaterial.opacity = compact ? .28 : .34;
+    if (this.low) this.book.visible = this.coins.visible = false;
     if (width > BREAKPOINTS.tabletMax && !compact) {
       for (const { group } of this.tableProps) group.scale.multiplyScalar(this.candles.includes(group) ? .55 : .68);
+      this.deck.position.y = .36 * (1-this.deck.scale.y);
       return;
     }
     if (compact) {
-      for (const group of [this.book, this.deck, this.coins]) group.visible = !this.low && width >= BREAKPOINTS.mobileMax;
+      for (const group of [this.book, this.coins]) group.visible = !this.low && width >= BREAKPOINTS.mobileMax;
       this.orbStand.visible = !this.low;
     }
     for (const accent of this.assets?.accents ?? []) {
@@ -779,8 +974,10 @@ export class TableScene {
       accent.wrapper.scale.setScalar(1);
     }
     // Ground the imported candles, lantern and casket before measuring their meshes.
-    this.assets?.update({ mode:this.mode, width, height, compact, lowPower:this.low, homePortrait:this.homePortrait,
-      reducedMotion:motionMedia.matches, paused:this.paused, time:this.animationTime || 0, ...roundDecorations(this) });
+    const options = { mode:this.mode, width, height, compact, lowPower:this.low, homePortrait:this.homePortrait,
+      reducedMotion:motionMedia.matches, paused:this.paused, time:this.animationTime || 0 };
+    roundDecorations(this, options);
+    this.assets?.update(options);
     layoutMobileProps(this, width, height, compact, table && typeof getComputedStyle === 'function' ? getComputedStyle(table) : {});
   }
   // Keep Three.js faces and their accessible DOM labels at the same stable seat.
@@ -823,17 +1020,21 @@ export class TableScene {
       ...anchors.flatMap(({id,x,y,width,angle,offsets}) => [id,x,y,width,angle,...offsets])].join(':');
     if (key === this.cardLayoutKey) return;
     this.cardLayoutKey = key;
-    const plane = new THREE.Plane(new THREE.Vector3(0,1,0),-TABLE_CARD_Y);
-    const ray = new THREE.Raycaster();
-    const pointAt = (x,y) => {
-      ray.setFromCamera(new THREE.Vector2((x-canvas.left)/canvas.width*2-1,-(y-canvas.top)/canvas.height*2+1),this.camera);
-      return ray.ray.intersectPlane(plane,new THREE.Vector3());
+    const {plane,ray,ndc,projected,origin} = this.seatProjection ??= {
+      plane: new THREE.Plane(new THREE.Vector3(0,1,0),-TABLE_CARD_Y),
+      ray: new THREE.Raycaster(), ndc: new THREE.Vector2(),
+      projected: new THREE.Vector3(), origin: new THREE.Vector3(),
+    };
+    const pointAt = (x,y,out) => {
+      ray.setFromCamera(ndc.set((x-canvas.left)/canvas.width*2-1,-(y-canvas.top)/canvas.height*2+1),this.camera);
+      return ray.ray.intersectPlane(plane,out);
     };
     for (const { group, x, y, width: cardWidth, angle, offsets } of anchors) {
-      let target = pointAt(x,y); if(!target) continue;
+      const target = pointAt(x,y,group.userData.target);
+      if (!target) continue;
       group.rotation.x=0;
-      const edge = target.clone().add(new THREE.Vector3(1.1,0,0)).project(this.camera);
-      let origin = target.clone().project(this.camera);
+      const edge = projected.set(1.1,0,0).add(target).project(this.camera);
+      origin.copy(target).project(this.camera);
       const width = Math.abs(edge.x-origin.x)*canvas.width/2;
       let scale = Math.max(.1,cardWidth/Math.max(1,width));
       group.userData.rotation=THREE.MathUtils.degToRad(angle);
@@ -847,40 +1048,45 @@ export class TableScene {
       };
       const bounds = () => {
         const corners=[];
-        for(const cx of [-.55,.55])for(const cz of [-.83,.83])corners.push(screen(new THREE.Vector3(cx*cos+cz*sin,CARD_FACE_Y,-cx*sin+cz*cos).multiplyScalar(scale).add(target)));
+        for(const cx of [-.55,.55])for(const cz of [-.83,.83])corners.push(screen(projected.set(cx*cos+cz*sin,CARD_FACE_Y,-cx*sin+cz*cos).multiplyScalar(scale).add(target)));
         const left=Math.min(...corners.map(p=>p.x)),right=Math.max(...corners.map(p=>p.x));
         return {width:right-left,x:(left+right)/2,y:(Math.min(...corners.map(p=>p.y))+Math.max(...corners.map(p=>p.y)))/2};
       };
       for(let pass=0;pass<3;pass++) {
         scale*=cardWidth/Math.max(1,bounds().width);
-        const box=bounds(),center=screen(target.clone());
-        target=pointAt(center.x+x-box.x,center.y+y-box.y)||target;
+        const box=bounds(),center=screen(projected.copy(target));
+        pointAt(center.x+x-box.x,center.y+y-box.y,target);
       }
-      group.userData.target.copy(target);
       group.scale.setScalar(scale);
-      origin=target.clone().project(this.camera);
-      group.userData.from = pointAt(x + offsets[0], y + offsets[1]) || target;
-      group.userData.collectTo = pointAt(x + offsets[2], y + offsets[3]) || target;
-      const raised = target.clone().add(new THREE.Vector3(0,1,0)).project(this.camera);
+      origin.copy(target).project(this.camera);
+      const from = group.userData.from ??= new THREE.Vector3();
+      const collectTo = group.userData.collectTo ??= new THREE.Vector3();
+      if (!pointAt(x+offsets[0],y+offsets[1],from)) from.copy(target);
+      if (!pointAt(x+offsets[2],y+offsets[3],collectTo)) collectTo.copy(target);
+      const raised = projected.set(0,1,0).add(target).project(this.camera);
       group.userData.liftPerPixel = 1 / Math.max(1, Math.abs(raised.y-origin.y)*canvas.height/2);
-      group.userData.baseScale = group.scale.clone();
+      (group.userData.baseScale ??= new THREE.Vector3()).copy(group.scale);
       if (!this.motion) group.position.copy(target);
     }
   }
   drawCards(sample = this.motion?.snapshot()) {
     if (this.mode !== 'game' || !this.motion) return;
     const motionEffects = !sample.finalTrickPeek && !this.low && !motionMedia.matches;
-    const trump = this.state ? trumpStyle(this.state) : null;
+    const trump = this.trumpStyle;
     const rippleColor = trump && trump.suit !== 'none' ? trump.color : '#f5d388';
-    for (const [id, group] of this.cards) {
-      const data = group.userData;
+    for (const id of this.cards.keys()) {
+      const group = this.cards.get(id), data = group.userData;
       if (data.layoutHidden) {
         if (data.shadow) data.shadow.visible = false;
         continue;
       }
       if (!data.from || !data.baseScale) continue;
       const sharedPose = sample.poses.get(id) || this.motion.pose(id, sample.time);
-      const pose = motionMedia.matches && !sample.finalTrickPeek ? { enter:1,collect:0,lift:0,opacity:1,scale:this.motion.emphasisAt(id,sample.time) } : sharedPose;
+      let pose = sharedPose;
+      if (motionMedia.matches && !sample.finalTrickPeek) {
+        pose = data.stillPose ??= { enter:1, collect:0, lift:0, opacity:1 };
+        pose.scale = this.motion.emphasisAt(id,sample.time);
+      }
       group.position.lerpVectors(data.from, data.target, pose.enter);
       if (pose.collect) group.position.lerp(data.collectTo, pose.collect);
       group.position.y += pose.lift * data.liftPerPixel;
@@ -902,11 +1108,10 @@ export class TableScene {
       group.rotation.y = data.rotation + (1-pose.enter)*.12;
       group.rotation.x = .10 * arc;
       group.visible = pose.collect < 1;
-      for (const mesh of [data.face, data.edge]) {
-        mesh.material.transparent = true;
-        mesh.material.opacity = pose.enter * pose.opacity;
-      }
       data.rimOpacity = pose.enter * pose.opacity;
+      data.face.material.transparent = data.edge.material.transparent = true;
+      data.face.material.opacity = data.edge.material.opacity = data.rimOpacity;
+      if (data.sheen) data.sheen.material.uniforms.fade.value = data.rimOpacity;
       data.rim.material.opacity = data.rimBack.material.opacity = data.rimOpacity;
       if (data.figurine) {
         const miniature = sample.specialPoses?.get(id);
@@ -941,7 +1146,9 @@ export class TableScene {
     }
   }
   setLow(value) {
-    this.low=Boolean(value);saveLowGraphics(this.low);
+    this.low = Boolean(value);
+    saveLowGraphics(this.low);
+    this.shadersPending = this.facesPending = true;
     if (this.low) this.sparkles?.update({ lowPower: true });
     if (this.assets?.setLow) this.assetLoad = this.loadAssets(this.assets.setLow(this.low));
     this.environment.setLow(this.low);
@@ -949,7 +1156,7 @@ export class TableScene {
     if (this.figurines) {
       this.figurines.lod = this.low ? 'low' : 'high';
       if (this.low) this.figurines.update({ lowPower: true });
-      else this.figurineLoad = this.figurines.load();
+      else if (!this.assets?.suspended) this.figurineLoad = this.figurines.load();
       this.syncFigurines();
     }
     this.qualityAdviser?.reset(performance.now());
@@ -964,20 +1171,17 @@ export class TableScene {
     this.updateAssetLighting();
   }
   animate(time) {
-    if(this.lost||document.hidden||!this.host?.isConnected)return null;
+    if (this.lost || document.hidden || !this.host?.isConnected || this.gameOverlayOpen) return null;
     const paused = this.paused || this.homeOverlayOpen;
     const sample = this.motion?.snapshot(time);
     const nextMotionDelay = !paused && !motionMedia.matches && Number.isFinite(sample?.nextDelay) ? sample.nextDelay : null;
-    const covered = this.mode === 'game' && this.gameOverlayOpen;
-    if (covered && !this.assets?.hasActiveTransition && this.renderedScene && !sample?.animating && !this.cardsDirty && !this.cardsAnimating &&
-      !this.overlayDrawRequested && !activeEffects(this)) return nextMotionDelay;
-    this.overlayDrawRequested = false;
     let interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
     const elapsed = Math.max(0, Math.min(100, time - (this.frame || time)));
     this.frame=time;
     if (!paused) this.animationTime = (this.animationTime || 0) + elapsed;
     const sceneTime = this.animationTime || 0;
     const rippleTime = sample?.time ?? sceneTime;
+    const telemetryDelay = this.telemetry?.update(sceneTime, Date.now() + (this.serverClockOffset ?? 0), motionMedia.matches, this.low);
     const t=motionMedia.matches?0:sceneTime*.001;
     if (!this.assetLighting) for (const { flame, point, offset } of this.flames) {
       const animateFlame = !this.low && !motionMedia.matches;
@@ -989,7 +1193,7 @@ export class TableScene {
     this.dust.position.y=Math.sin(t*.25)*.12;
     if (this.outerDust) {
       this.outerDust.visible = !this.low && this.mode === 'game' && this.width > BREAKPOINTS.tabletMax &&
-        this.width > this.height && this.host.closest('.table')?.dataset.layoutMode !== 'strip';
+        this.width > this.height && !this.compact;
       this.outerDust.rotation.y = this.dust.rotation.y;
       this.outerDust.position.y = Math.sin(t*.25)*.05;
     }
@@ -999,29 +1203,35 @@ export class TableScene {
       const trumpTime = animateTrump ? sceneTime * .001 : 0;
       this.trump.position.y = this.trump.userData.baseHeight + Math.sin(trumpTime * Math.PI / 2.4) * (animateTrump ? .07 * (this.mode === 'game' ? this.trump.scale.y : 1) : 0);
       this.trumpCard.rotation.y = this.mode === 'game' ? -.12 + Math.sin(trumpTime * .65) * .22 : -.25 + trumpTime * Math.PI / 8;
-      for (const foil of this.trumpFoil || []) {
-        foil.visible = !this.low && animateTrump;
-        foil.material.uniforms.angle.value = this.trumpCard.rotation.y;
+      if (this.trumpFoil) for (const foil of this.trumpFoil) {
+        foil.visible = !this.low;
+        foil.material.uniforms.still.value = !animateTrump;
       }
     }
     if (this.heroParallax) this.updateHeroParallax();
-    for(const group of paused || this.mode === 'game' && this.motion ? [] : this.cards.values()){
+    if (!paused && (this.mode !== 'game' || !this.motion)) for (const group of this.cards.values()) {
       if (motionMedia.matches) { group.position.copy(group.userData.target); group.rotation.y = group.userData.rotation; continue; }
       group.position.lerp(group.userData.target,.19);
       group.rotation.y=THREE.MathUtils.lerp(group.rotation.y,group.userData.rotation,.15);
     }
-    const effects = { lowPower: this.low, reducedMotion: motionMedia.matches,
-      paused: paused || this.mode !== 'game', time: rippleTime };
+    const effects = this.effectOptions ??= {};
+    effects.lowPower = this.low;
+    effects.reducedMotion = motionMedia.matches;
+    effects.paused = paused || this.mode !== 'game';
+    effects.time = rippleTime;
     this.ripples?.update(effects);
     this.sparkles?.update(effects);
-    this.figurines?.update({ time: rippleTime, lowPower: this.low, reducedMotion: motionMedia.matches, paused });
+    effects.paused = paused;
+    this.figurines?.update(effects);
     if (this.cardsDirty || sample?.animating || this.cardsAnimating) this.drawCards(sample);
     this.cardsDirty = false; this.cardsAnimating = sample?.animating;
     if (this.pendingTrickRipple) {
       this.pendingTrickRipple = false;
-      const winningCard = [...this.cards.values()].find(group => group.userData.player === this.state.lastWinner);
-      const target = winningCard?.userData.target;
-      if (target && !covered && !paused && !this.low && !motionMedia.matches) {
+      let target;
+      for (const group of this.cards.values()) {
+        if (group.userData.player === this.state.lastWinner) { target = group.userData.target; break; }
+      }
+      if (target && !paused && !this.low && !motionMedia.matches) {
         this.ripples?.trigger({ x: target.x, z: target.z, time: rippleTime, won: true });
         this.sparkles?.trigger(target, rippleTime);
       }
@@ -1029,27 +1239,21 @@ export class TableScene {
     if ((this.figurines?.hasActiveAuras || this.sparkles?.hasActive) && !this.low && !motionMedia.matches && !paused) interval = 0;
     const rimPulse = this.low || motionMedia.matches ? 1 : .9 + .1 * Math.sin(t * 2.4);
     if (this.mode === 'game') for (const { userData } of this.cards.values()) {
+      if (userData.sheen) {
+        userData.sheen.visible = !this.low;
+        userData.sheen.material.uniforms.still.value = motionMedia.matches;
+      }
       if (userData.leading) userData.rim.material.opacity = (userData.rimOpacity ?? 1) * rimPulse;
     }
-    const firstFrame = !this.renderedScene;
-    const previousEnvironment = this.scene?.environment;
-    if (!firstFrame) try {
-      this.environment?.ensure({ lowPower: this.low, paused, lost: this.lost });
-    } catch (error) {
-      console.warn('Wizard environment unavailable; keeping the tabletop lights.', error);
-    }
     this.updateAssetLighting();
-    if (this.scene?.environment !== previousEnvironment) void this.warmShaders();
     this.renderer.render(this.scene,this.camera);
     this.renderedScene = true;
-    if (this.assets?.hasActiveTransition && !paused && !motionMedia.matches && !this.low) return 0;
-    if (covered && !sample?.animating && !activeEffects(this)) return nextMotionDelay;
-    // Incoming models request their own draw. Sleep even during a slow fetch.
-    // Do not truncate the final card ripple or an active figurine landing.
-    if (!firstFrame && this.mode !== 'hero' && this.assets?.hasActiveTransition === false && !sample?.animating &&
-        !activeEffects(this)) return nextMotionDelay;
-    if (!paused && !motionMedia.matches) return interval;
-    if (firstFrame && this.environment && !paused && !this.low) return 0;
-    return null;
+    if (paused) return null;
+    if (!motionMedia.matches) {
+      if (this.assets?.hasActiveTransition && !this.low) return 0;
+      if (this.mode === 'hero' || sample?.animating || activeEffects(this)) return interval;
+    }
+    // A future collection uses a timer. Static tables have no RAF heartbeat.
+    return telemetryDelay == null ? nextMotionDelay : Math.min(telemetryDelay, nextMotionDelay ?? Infinity);
   }
 }

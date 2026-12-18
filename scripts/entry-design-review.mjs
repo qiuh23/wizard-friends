@@ -1,3 +1,4 @@
+import { checkHomeLoading } from './home-loading-check.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from '@playwright/test';
@@ -23,9 +24,8 @@ const colors = locator => locator.evaluate(el => {
   return { ink: style.color, surface: style.backgroundColor, image: style.backgroundImage, opacity: style.opacity };
 });
 const load = async () => {
-  await page.goto(base);
+  await checkHomeLoading(page, base);
   await page.locator('#create').waitFor();
-  await page.locator('.scene-host.ready canvas').waitFor();
   await page.waitForTimeout(750);
 };
 try {

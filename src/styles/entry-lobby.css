@@ -1895,3 +1895,77 @@ body[data-screen="lobby"] .topbar {
   .lobby-start-dock { position: relative; padding: 6px; }
   body[data-screen="lobby"] .lobby-table { scroll-padding-bottom: 12px; }
 }
+
+/* The landing table is static artwork. Leave the header and menu their own space. */
+body[data-screen="home"] .home-screen .hero.home-scene {
+  position: relative;
+  flex: 1;
+  height: auto;
+  min-height: 148px;
+  margin: max(64px, calc(env(safe-area-inset-top) + 52px)) var(--space-3) 0;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: linear-gradient(155deg, var(--gold-edge), var(--ui-paper) 10%, var(--gold-ink) 61%, var(--ui-paper) 88%, var(--gold-edge));
+  box-shadow: var(--effect-panel-highlight);
+}
+.home-screen .hero.home-scene::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--effect-cinematic-table-4);
+  background:
+    radial-gradient(ellipse at 9% 8%, color-mix(in srgb, var(--gold) 23%, transparent), transparent 35%),
+    radial-gradient(ellipse at 94% 90%, color-mix(in srgb, var(--gold-edge) 25%, transparent), transparent 34%),
+    repeating-linear-gradient(119deg, var(--score-stripe) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(34deg, transparent 0 2px, var(--score-stripe) 2px 3px),
+    radial-gradient(ellipse, var(--felt-1), var(--table-felt) 68%, var(--ui-paper));
+}
+body[data-game-theme="wizard"][data-screen="home"] .home-screen .hero.home-scene::after {
+  inset: var(--space-3);
+  background: none;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+}
+.study-dial {
+  position: absolute;
+  width: min(82%, 440px, 46vh);
+  aspect-ratio: 1;
+  color: var(--gold);
+  opacity: .74;
+}
+body[data-screen="home"] .home-screen .home-scene .hero-cards {
+  position: relative;
+  inset: auto;
+  transform: none;
+  z-index: 2;
+}
+.home-scene .hero-cards .card {
+  width: clamp(86px, min(22vw, 22vh), 146px);
+  aspect-ratio: 2 / 3;
+  height: auto;
+  margin: 0;
+  transform-origin: center 85%;
+}
+.home-scene .hero-cards .card + .card { margin-left: clamp(-52px, -5.5vw, -22px); }
+.home-scene .hero-cards .card:nth-child(1) { transform: rotate(-17deg) translateY(4%); }
+.home-scene .hero-cards .card:nth-child(2) { transform: translateY(-8%); z-index: 3; }
+.home-scene .hero-cards .card:nth-child(3) { transform: rotate(17deg) translateY(4%); }
+
+@media (orientation: landscape) and (max-height: 600px) {
+  body[data-screen="home"] .page .home-screen {
+    flex-direction: row;
+    align-items: center;
+    padding: max(64px, calc(env(safe-area-inset-top) + 52px)) var(--space-3) var(--space-2);
+  }
+  body[data-screen="home"] .home-screen .hero.home-scene {
+    align-self: stretch;
+    margin: 0 var(--space-3) 0 0;
+  }
+  body[data-screen="home"] .home-screen .home-menu { width: min(52%, 420px); }
+}
