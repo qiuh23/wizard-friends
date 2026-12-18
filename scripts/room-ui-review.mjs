@@ -18,9 +18,11 @@ try {
     await page.waitForTimeout(250);
     await page.screenshot({path:`${output}/${stage}-${label}${engine==='webkit' ? '-webkit' : ''}.png`,fullPage:true});
     if(stage==='before') {await context.close();continue;}
+    await showLobbyPanel(page, 'rules');
     await expect(page.locator('#room-rules-panel')).toBeVisible();
     const tabsVisible = await page.locator('.room-tabs').isVisible();
     if (tabsVisible) await expect(page.locator('[data-lobby-panel="rules"]')).toHaveAttribute('aria-selected','true');
+    await page.locator('.advanced-variants > summary').click();
     await page.locator('#room-rules-panel').focus();await page.keyboard.press('PageDown');
     if(width<=850) await expect.poll(()=>page.locator('.lobby-table').evaluate(n=>n.scrollTop)).toBeGreaterThan(0);
     await page.locator('.lobby-table').evaluate(n=>{n.scrollTop=0;});
@@ -77,7 +79,7 @@ try {
     await expect(page.locator('.seats .seat').first().locator('b')).toHaveText(longName);
     await showLobbyPanel(page, 'players');
     const clipped=await page.locator('.seats .seat').first().evaluate(seat=>{const name=seat.querySelector('b'),r=name.getBoundingClientRect(),card=seat.getBoundingClientRect();return getComputedStyle(name).textOverflow==='ellipsis'&&r.right<=card.right&&r.width<=card.width;});expect(clipped).toBe(true);
-    checks.push({label,width,height,equalBotTargets:sizes[0].h,uniformSeats:seats[0],fullCapacityHidesAdd:true,startUnobscured:true,dynamicViewport:true,lowerRuleScrollPreserved:true,longNicknameClipped:true,hostDefaultsRules:true,panelsPreserved:true});
+    checks.push({label,width,height,equalBotTargets:sizes[0].h,uniformSeats:seats[0],fullCapacityHidesAdd:true,startUnobscured:true,dynamicViewport:true,lowerRuleScrollPreserved:true,longNicknameClipped:true,rulesTab:true,panelsPreserved:true});
     await context.close();
   }
   expect(errors).toEqual([]);

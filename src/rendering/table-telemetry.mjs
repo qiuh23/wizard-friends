@@ -1,3 +1,4 @@
+import { TABLE_FELT } from './table-framing.mjs';
 import * as THREE from 'three';
 import { phaseDuration } from '../game.js';
 import { brushedBrass } from './table-architecture.mjs';
@@ -112,12 +113,12 @@ export function createTableTelemetry(scene) {
     item.rotation.x = -Math.PI/2;
     return item;
   };
-  ring('astrolabe-recess', .702, .784, recess, .351);
-  ring('astrolabe-bezel', .77, .78, brass, .354);
-  ring('astrolabe-inner', .704, .714, brass, .354);
-  const progress = ring('center-progress-ring', .726, .758, progressMaterial(), .354);
+  ring('astrolabe-recess', .578, .654, recess, .351);
+  ring('astrolabe-bezel', .64, .65, brass, .354);
+  ring('astrolabe-inner', .58, .59, brass, .354);
+  const progress = ring('center-progress-ring', .599, .631, progressMaterial(), .354);
   const needle = new THREE.Shape();
-  needle.moveTo(0,-.66);
+  needle.moveTo(0,-.52);
   needle.lineTo(.053,0);
   needle.lineTo(0,.16);
   needle.lineTo(-.053,0);
@@ -159,7 +160,7 @@ export function createTableTelemetry(scene) {
   }
   function layout(camera, snapshot) {
     if (!count) return;
-    let width = 5.065, near = 3.14, far = 3.14;
+    let width = TABLE_FELT.halfWidth - .11, near = TABLE_FELT.halfDepth - .11, far = near;
     if (camera) {
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       // Portrait crops the timber and strip crops the near lip. Inset only
@@ -192,11 +193,11 @@ export function createTableTelemetry(scene) {
         const cx = x + nz*offset, cz = z - nx*offset;
         let px = cx - nx*.29, pz = cz - nz*.29;
         if (!clear(px,pz,height,snapshot)) {
-          px = cx + nx*.56;
+          px = cx + nx*(width < 3.5 ? .29 : .56);
           pz = cz + nz*.56;
           if (!clear(px,pz,height,snapshot)) continue;
         }
-        if (Math.abs(px)>5.8 || Math.abs(pz)>3.76) continue;
+        if (Math.abs(px)>5.8 || Math.abs(pz)>TABLE_FELT.halfDepth+.51) continue;
         place(wells,px,.352,pz);
         collars.setColorAt(collars.count,tint);
         place(collars,px,.36,pz);

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 
-export const TABLE_FELT = Object.freeze({ halfWidth:5.175, halfDepth:3.25, y:.36 });
+// v6 dimensions are in world units. Stretch the bed, translate the joinery.
+export const TABLE_DEPTH_SCALE = 1.22;
+export const RAIL_EXTENSION = 4.4 * (TABLE_DEPTH_SCALE - 1);
+export const TABLE_FELT = Object.freeze({ halfWidth:5.175, halfDepth:3.25 * TABLE_DEPTH_SCALE, y:.36 });
 export const TABLE_CAMERA_ANGLE = 58;
 const projected = new THREE.Vector3();
 
@@ -13,7 +16,8 @@ export function frameTableCamera(camera, width, height, {compact=false}={}) {
   const halfFov=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   // Portrait reserves the lower part for the hand while retaining a circular
   // inlay in world space. Translation moves the framing, never the model.
-  const targetZ=portrait?.85:compact?.32:0;
+  // Aim toward the near rail to compensate for perspective and the hand dock.
+  const targetZ=portrait?.85:compact?.32:1.05;
   let distance=portrait?Math.max(9.66,5.98/(2*halfFov*camera.aspect)):compact?9.2:10;
   const update=()=>{
     camera.position.set(0,distance*Math.sin(angle),targetZ+distance*Math.cos(angle));
@@ -22,9 +26,10 @@ export function frameTableCamera(camera, width, height, {compact=false}={}) {
   update();
   if(!portrait&&!compact) {
     // Include the chamfered ear wings, clasp tops and apron in the desktop crop.
+    const end = 4.65 + RAIL_EXTENSION;
     for(let iteration=0;iteration<80;iteration++) {
       let fits=true;
-      for(const x of [-6.75,6.75])for(const z of [-4.65,4.65])for(const y of [-.4,.405]) {
+      for(const x of [-6.75,6.75])for(const z of [-end,end])for(const y of [-.4,.405]) {
         const p=projected.set(x,y,z).project(camera);
         if(Math.abs(p.x)>.98||Math.abs(p.y)>.90)fits=false;
       }
@@ -47,6 +52,20 @@ export function projectedFeltBounds(camera,width,height) {
   const nearLeft=project(-halfWidth,halfDepth),nearRight=project(halfWidth,halfDepth);
   return {left:Math.max(0,farLeft.x,nearLeft.x),right:Math.min(width,farRight.x,nearRight.x),
     top:Math.max(0,farLeft.y,farRight.y),bottom:Math.min(height,nearLeft.y,nearRight.y)};
+}
+
+// The clock is circular on the felt. Project its perimeter, including the
+// perspective shift of the widest points toward the viewer.
+export function projectedAstrolabeBounds(camera, width, height) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let i = 0; i < 96; i++) {
+    const angle = i * Math.PI / 48;
+    const p = projected.set(.68 * Math.cos(angle), .358, .68 * Math.sin(angle)).project(camera);
+    const x = (1 + p.x) * width / 2, y = (1 - p.y) * height / 2;
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  return { left:Math.floor(left), top:Math.floor(top), right:Math.ceil(right), bottom:Math.ceil(bottom) };
 }
 
 export function tableFrameBounds(width,height,{compact=false}={}) {

@@ -1909,53 +1909,96 @@ body[data-screen="home"] .home-screen .hero.home-scene {
   overflow: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid var(--ui-border);
-  background: linear-gradient(155deg, var(--gold-edge), var(--ui-paper) 10%, var(--gold-ink) 61%, var(--ui-paper) 88%, var(--gold-edge));
+  background: var(--ui-paper);
   box-shadow: var(--effect-panel-highlight);
+}
+.home-study-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+}
+.home-study-backdrop img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 48%;
+}
+.home-candle-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 26% 26%, color-mix(in srgb, var(--gold-bright) 14%, transparent), transparent 24%),
+    radial-gradient(circle at 74% 24%, color-mix(in srgb, var(--gold-bright) 14%, transparent), transparent 24%),
+    radial-gradient(circle at 80% 58%, color-mix(in srgb, var(--suit-blue) 12%, transparent), transparent 18%),
+    radial-gradient(ellipse at center, transparent 42%, color-mix(in srgb, var(--ui-paper) 62%, transparent));
+  animation: home-candle-breathe 5.6s ease-in-out infinite alternate;
 }
 .home-screen .hero.home-scene::before {
   content: '';
   position: absolute;
-  inset: var(--space-2);
-  border: 1px solid var(--ui-control-border);
-  border-radius: var(--radius-sm);
+  inset: 0;
+  z-index: 2;
+  border-radius: var(--radius-lg);
   box-shadow: var(--effect-cinematic-table-4);
-  background:
-    radial-gradient(ellipse at 9% 8%, color-mix(in srgb, var(--gold) 23%, transparent), transparent 35%),
-    radial-gradient(ellipse at 94% 90%, color-mix(in srgb, var(--gold-edge) 25%, transparent), transparent 34%),
-    repeating-linear-gradient(119deg, var(--score-stripe) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(34deg, transparent 0 2px, var(--score-stripe) 2px 3px),
-    radial-gradient(ellipse, var(--felt-1), var(--table-felt) 68%, var(--ui-paper));
+  pointer-events: none;
 }
 body[data-game-theme="wizard"][data-screen="home"] .home-screen .hero.home-scene::after {
-  inset: var(--space-3);
+  inset: var(--space-2);
+  z-index: 2;
   background: none;
   border: 1px solid var(--ui-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .study-dial {
   position: absolute;
-  width: min(82%, 440px, 46vh);
+  z-index: 2;
+  width: min(76%, 400px, 44vh);
   aspect-ratio: 1;
   color: var(--gold);
-  opacity: .74;
+  opacity: .34;
+  animation: study-dial-drift 96s linear infinite;
 }
 body[data-screen="home"] .home-screen .home-scene .hero-cards {
   position: relative;
   inset: auto;
   transform: none;
-  z-index: 2;
+  z-index: 3;
 }
 .home-scene .hero-cards .card {
-  width: clamp(86px, min(22vw, 22vh), 146px);
+  width: clamp(86px, min(22vw, 22vh), 144px);
   aspect-ratio: 2 / 3;
   height: auto;
   margin: 0;
   transform-origin: center 85%;
+  box-shadow: var(--effect-style-hero-cards-card-32);
 }
 .home-scene .hero-cards .card + .card { margin-left: clamp(-52px, -5.5vw, -22px); }
-.home-scene .hero-cards .card:nth-child(1) { transform: rotate(-17deg) translateY(4%); }
-.home-scene .hero-cards .card:nth-child(2) { transform: translateY(-8%); z-index: 3; }
-.home-scene .hero-cards .card:nth-child(3) { transform: rotate(17deg) translateY(4%); }
+.home-scene .hero-cards .card:nth-child(1) { transform: rotate(-16deg) translateY(5%); }
+.home-scene .hero-cards .card:nth-child(2) {
+  transform: translateY(-7%);
+  z-index: 3;
+  animation: hero-card-float 4.8s ease-in-out infinite alternate;
+}
+.home-scene .hero-cards .card:nth-child(3) { transform: rotate(16deg) translateY(5%); }
+@keyframes home-candle-breathe {
+  from { opacity: .68; }
+  to { opacity: 1; }
+}
+@keyframes study-dial-drift {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes hero-card-float {
+  from { transform: translateY(-7%); }
+  to { transform: translateY(-10%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-candle-glow, .study-dial, .home-scene .hero-cards .card:nth-child(2) { animation: none; }
+}
 
 @media (orientation: landscape) and (max-height: 600px) {
   body[data-screen="home"] .page .home-screen {

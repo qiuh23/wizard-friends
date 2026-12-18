@@ -119,7 +119,7 @@ try {
   for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(base); await page.locator('#practice').click();
+    await page.goto(base); await page.locator('#nickname').fill('练习检查'); await page.locator('#practice').click();
     await checkChat(page, width, height);
     checks.push({ width, height, lobbyChat: true });
     await context.close();

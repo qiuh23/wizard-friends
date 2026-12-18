@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
 import { createGame, addPlayer, act, viewFor } from '../src/game.js';
 import { createRandomStream } from '../src/random.js';
@@ -283,6 +284,7 @@ async function settingsInteractions() {
   const context=await browser.newContext({viewport:{width:320,height:568},hasTouch:true,reducedMotion:'reduce'});
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base);await page.locator('#nickname').fill('本地测试');await page.locator('#practice').click();
+  await showLobbyPanel(page, 'rules');
   const settings=page.locator('#quick-settings'),summary=settings.locator('summary'),content=settings.locator('.settings-content');
   await summary.click();await expect(content).toBeVisible();
   await page.locator('#trump-motion').click();await expect(content).toBeVisible();

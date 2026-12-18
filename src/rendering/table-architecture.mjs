@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RAIL_EXTENSION, TABLE_DEPTH_SCALE } from './table-framing.mjs';
 
 export function brushedBrass(color = '#c9a96d') {
   return new THREE.MeshStandardMaterial({ color, roughness: .41, metalness: .72, envMapIntensity: .46 });
@@ -53,6 +54,8 @@ export function createTableArchitecture(scene) {
   const cloth = new THREE.MeshStandardMaterial({ color: '#183933', roughness: .95 });
   const felt = add(new THREE.Mesh(relief(chamfer(5.16, 3.235, .055), .031, .004), cloth), 'velvet-felt', .31);
 
+  core.scale.z = felt.scale.z = TABLE_DEPTH_SCALE;
+
   const trim = add(new THREE.Group(), 'architectural-rails', 0);
   const matrix = new THREE.Matrix4();
   const batch = (name, geometry, material, transforms) => {
@@ -62,18 +65,19 @@ export function createTableArchitecture(scene) {
     mesh.receiveShadow = true;
     trim.add(mesh);
   };
-  // Leave the carved inner reveal and the four v6 plates (±6.01, ±3.84)
+  // Leave the carved inner reveal and the four v6 plates
   // exposed. Recess the dark line between two softly rolled shoulders.
   const groove = new THREE.MeshStandardMaterial({ color: '#0e0c0a', roughness: .9 });
-  for (const [span, radius, angle] of [[5.64,4.24,0],[3.54,6.34,Math.PI/2]]) {
+  for (const [span, radius, angle] of [[5.64,4.24 + RAIL_EXTENSION,0],[3.54 + RAIL_EXTENSION,6.34,Math.PI/2]]) {
     const pair = (r, y) => [[Math.sin(angle)*r,y,Math.cos(angle)*r,angle],
       [-Math.sin(angle)*r,y,-Math.cos(angle)*r,angle+Math.PI]];
     const cut = chamfer(span-.14, .046, .024).map(([x,y]) => [x,y-.096]);
     batch('hand-rest-rail', relief(chamfer(span, .205, .11), .145, .036, cut), ebony, pair(radius,.19));
     batch('etched-groove', relief(chamfer(span-.14, .046, .024), .012), groove, pair(radius+.096,.35));
   }
-  const corners = [[6.55,.15,4.45,0], [6.55,.15,-4.45,Math.PI/2],
-    [-6.55,.15,-4.45,Math.PI], [-6.55,.15,4.45,-Math.PI/2]];
+  const end = 4.45 + RAIL_EXTENSION;
+  const corners = [[6.55,.15,end,0], [6.55,.15,-end,Math.PI/2],
+    [-6.55,.15,-end,Math.PI], [-6.55,.15,end,-Math.PI/2]];
   const wing = [[-.87,.48],[-.87,-.035],[-.58,-.16],[-.19,-.16],[.16,.19],[.16,.58],[.035,.87],[-.48,.87],[-.48,.56],[-.56,.48]];
   batch('corner-ear-wing', relief(wing, .206, .035), edge, corners);
   const clasp = [[-.66,.026],[-.16,.026],[-.026,.16],[-.026,.66],[.016,.62],[.016,.14],[-.14,-.016],[-.62,-.016]];

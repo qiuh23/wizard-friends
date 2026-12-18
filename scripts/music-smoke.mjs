@@ -88,6 +88,7 @@ try {
   await page.locator('#quick-settings > summary').click();
   if (await page.locator('input#nickname').count()) await page.locator('input#nickname').fill('音乐测试');
   await page.locator('#practice').click();
+  await page.locator('#start').click();
   await page.locator('.table').waitFor();
   expect(await contexts()).toBe(1);
   await page.locator('#table-menu').click();

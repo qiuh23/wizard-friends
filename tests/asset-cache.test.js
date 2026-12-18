@@ -175,7 +175,7 @@ test('the real production bundle stays within the Cloudflare header rule budget 
       assert.ok(group.every(path => path.startsWith(wildcards[i].slice(0, -1)) && !rules.includes(path)));
     }
     assert.ok(immutable.filter(path => !glbs.includes(path) && !sounds.includes(path)).every(path => rules.includes(path)));
-    assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 54);
+    assert.equal(immutable.filter(path => path.endsWith('.webp')).length, 56);
     assert.equal(immutable.filter(path => path.endsWith('.svg')).length, 0);
     for (const kind of ['wizard', 'jester']) for (const lod of ['high', 'low']) {
       assert.ok(glbs.some(path => path.endsWith(`/${lod}/wizard_figurine_${kind}.glb`)));

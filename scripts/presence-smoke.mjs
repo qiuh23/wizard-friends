@@ -21,7 +21,7 @@ try {
   await second.setViewportSize({ width: 390, height: 844 });
   await second.screenshot({ path: '.local/online-mobile.png', fullPage: true });
   expect(await second.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await second.locator('#practice').click();
+  await second.locator('#nickname').fill('练习检查'); await second.locator('#practice').click();
   await expect(second.locator('#online-count')).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log('Presence: 2 browsers, tab deduplication, directory continuity after browser exit, mobile and practice passed.');

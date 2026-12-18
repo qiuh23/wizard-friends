@@ -1,3 +1,5 @@
+import { TRUMP_COLORS } from '../src/trump-style.js';
+import { commitDraft } from './table-smoke-controls.mjs';
 import { checkHomeLoading } from './home-loading-check.mjs';
 import { chromium, expect } from '@playwright/test';
 import { showLobbyPanel } from './lobby-smoke-controls.mjs';
@@ -24,6 +26,9 @@ if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeigh
 await page.screenshot({ path: '.local/smoke-desktop.png', fullPage: true });
 await page.locator('#nickname').fill('测试巫师');
 await page.locator('#practice').click();
+await expect(page.locator('.room-identity')).toContainText('练习牌桌');
+await expect(page.locator('.seat.bot-seat')).toHaveCount(2);
+await expect(page.locator('#start')).toBeEnabled();
 const canvas = await page.locator('.lobby-scene .scene-host.ready canvas').elementHandle();
 await page.locator('#quick-settings > summary').click();
 const graphics = page.locator('#graphics');
@@ -57,7 +62,7 @@ const tableFillsScreen = await page.locator('.table').evaluate(el => {
 if (!tableFillsScreen || await page.locator('.game-layout aside').isVisible()) throw new Error('Game must start with a full viewport table and closed score panel');
 if (await page.locator('.trump-marker').count()) throw new Error('Old corner trump marker must be removed');
 if (await page.locator('.opponents .player').count() !== 2 || await page.locator('.opponents .self').count()) throw new Error('Only the other two players belong around the table');
-if (!await page.locator('.own-status').isVisible()) throw new Error('Your own seat and target must remain beside your hand');
+if (!await page.locator('.own-badge').isVisible()) throw new Error('Your own seat and target must remain beside your hand');
 const waitingCards = page.locator('.hand .card');
 await waitingCards.first().waitFor();
 if (!await waitingCards.evaluateAll(cards => cards.every(card => {
@@ -65,24 +70,23 @@ if (!await waitingCards.evaluateAll(cards => cards.every(card => {
   return style.opacity === '1' && style.filter === 'none';
 }))) throw new Error('Waiting cards must retain full brightness and saturation');
 if (!await waitingCards.first().isEnabled()) throw new Error('Waiting cards must remain inspectable');
+if (await page.locator('.hand-section.is-peeking').count()) await waitingCards.first().click();
 await waitingCards.first().click();
-if (!await page.locator('.selected-preview').isVisible() || await page.locator('#confirm-play').count()) throw new Error('Inspecting a waiting card must show its preview without a play control');
+await expect(waitingCards.first()).toHaveAttribute('aria-pressed', 'true');
+await expect(page.locator('#confirm-play')).toHaveCount(0);
 await page.screenshot({ path: '.local/smoke-fullscreen-table.png', fullPage: true });
 for (let step = 0; step < 400; step++) {
   const trumpDisplay = await page.locator('.table').evaluate(el => ({
     suit: el.dataset.trumpSuit, color: el.style.getPropertyValue('--trump-color'),
     label: el.querySelector('.table-trump')?.textContent,
   }));
-  const colors = { blue: '#60b8ff', red: '#ff6668', green: '#70d79d', yellow: '#f3cf66', none: '#ffffff' };
-  if (trumpDisplay.color !== colors[trumpDisplay.suit] || !trumpDisplay.label) throw new Error('Table trump indicator is missing or mismatched');
+  if (trumpDisplay.color !== TRUMP_COLORS[trumpDisplay.suit] || !trumpDisplay.label) throw new Error('Table trump indicator is missing or mismatched');
   if (await page.locator('#rematch').count()) break;
-  if (await page.locator('[data-trump]').count()) await page.locator('[data-trump]').first().click();
-  else if (await page.locator('[data-bid]').count()) await page.locator('[data-bid]').first().click();
-  else if (await page.locator('.hand .playable').count()) {
-    await page.locator('.hand .playable').first().click();
+  if (await commitDraft(page)) continue;
+  if (await page.locator('.hand .playable').count()) {
+    if (!await page.locator('#confirm-play').isVisible()) await page.locator('.hand .playable').first().click();
     await page.locator('#confirm-play').click();
   }
-  else if (await page.locator('#next').count()) await page.locator('#next').click();
   else await page.waitForTimeout(180);
 }
 if (!await page.locator('#rematch').count()) throw new Error('Practice game did not finish');
@@ -106,8 +110,9 @@ await mobile.setViewportSize({ width: 390, height: 844 });
 await checkHomeLoading(mobile, base, { cycle: true });
 await mobile.screenshot({ path: '.local/smoke-mobile.png', fullPage: true });
 if (await mobile.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Landing mobile overflow');
+await mobile.locator('.home-directory summary').click();
 await mobile.locator('.home-room-list #room-directory').scrollIntoViewIfNeeded();
-if (!await mobile.locator('#room-directory').isVisible()) throw new Error('Mobile homepage must show the room list without another menu');
+if (!await mobile.locator('#room-directory').isVisible()) throw new Error('The expanded room directory must show the room list');
 if (await mobile.locator('#watch-menu').count()) throw new Error('Homepage room list must not require a modal entry point');
 await mobile.goto(`${base}?room=ABCD2345`);
 if (!await mobile.locator('#join-form').isVisible() || await mobile.locator('#room-input').inputValue() !== 'ABCD2345') throw new Error('Invitation must open join form');
@@ -115,6 +120,7 @@ await browser.close();
 const fallbackBrowser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--disable-webgl'] });
 const fallbackPage = await fallbackBrowser.newPage();
 await checkHomeLoading(fallbackPage, base);
+await fallbackPage.locator('#nickname').fill('二维练习');
 await fallbackPage.locator('#practice').click();
 await expect(fallbackPage.locator('#graphics')).toBeDisabled();
 await expect(fallbackPage.locator('#graphics')).toHaveText('◇ 纯 2D');

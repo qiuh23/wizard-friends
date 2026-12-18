@@ -7,12 +7,20 @@ import { TimerSetting } from './timers';
 import { Card, Icon, RoomCodeChip } from './primitives';
 import { closeModal, ModalFrame } from './modal';
 
+const homeDesktopBackdrop = new URL('../assets/home-study-desktop.webp', import.meta.url).href;
+const homePortraitBackdrop = new URL('../assets/home-study-portrait.webp', import.meta.url).href;
+
 /** The existing home composition, with imperative directory/presence islands. */
 export function HomeScreen({ model }: { model: UIModel }) {
   const { domestic, busy, nickname, joinOpen, returnRooms, practiceSaved, actions } = model;
   return <main className="home-screen">
     <section className="hero home-scene" aria-label="烛光牌桌">
       <div id="scene-host" className="scene-host" aria-hidden="true" />
+      <picture className="home-study-backdrop" aria-hidden="true">
+        <source media="(orientation: portrait)" srcSet={homePortraitBackdrop} />
+        <img src={homeDesktopBackdrop} alt="" decoding="async" fetchPriority="high" />
+      </picture>
+      <span className="home-candle-glow" aria-hidden="true" />
       <svg className="study-dial" aria-hidden="true" viewBox="-200 -200 400 400" fill="none" stroke="currentColor" strokeWidth=".75">
         <defs>
           <linearGradient id="study-brass" x2="1" y2=".45">

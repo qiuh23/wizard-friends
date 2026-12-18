@@ -1,5 +1,6 @@
+import { commitDraft } from './table-smoke-controls.mjs';
 import { chromium, expect } from '@playwright/test';
-import { chooseLobbyRule } from './lobby-smoke-controls.mjs';
+import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
 
 // Local/manual compatibility check: no WebGL and no room service required to
@@ -12,8 +13,11 @@ let page = await context.newPage();
 const saved = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('wizard-room-session') || 'null'));
 try {
   page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.accept());
-  await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8787/');
+  const url = process.env.GAME_URL || 'http://127.0.0.1:8787/';
+  await page.goto(url);
+  if (await page.locator('input#nickname').count()) await page.locator('#nickname').fill('离线练习');
   await page.locator('#practice').click();
+  await showLobbyPanel(page, 'rules');
   await chooseLobbyRule(page, 'foresight', 'true');
   await chooseLobbyRule(page, 'predictionMode', 'secret');
   await page.locator('#start').click();
@@ -23,24 +27,27 @@ try {
   await context.setOffline(true);
   for (let step = 0; step < 45; step++) {
     const record = await saved(); if (record?.game.phase === 'roundEnd') break;
-    if (await page.locator('[data-trump]').count()) await page.locator('[data-trump]').first().click();
-    else if (await page.locator('[data-bid]').count()) await page.locator('[data-bid]').first().click();
-    else if (await page.locator('.hand .playable').count()) {
-      await page.locator('.hand .playable').first().click();
+    if (await commitDraft(page)) continue;
+    if (await page.locator('.hand .playable').count()) {
+      if (!await page.locator('#confirm-play').isVisible()) await page.locator('.hand .playable').first().click();
       await page.locator('#confirm-play').click();
     }
     await page.waitForTimeout(250);
   }
   await expect.poll(async () => (await saved())?.game.phase).toBe('roundEnd');
-  await expect(page.locator('.personal-result')).toBeVisible();
+  await expect(page.locator('.table-result')).toBeVisible();
   const result = (await saved()).game.history;
-  await page.locator('#table-menu').click();
-  await page.locator('#leave').click(); await page.locator('#create').waitFor();
+  // Explicit exit clears the save. Reopen in another tab with local storage only.
+  await page.close();
+  await context.setOffline(false);
+  page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(url);
   await page.locator('#resume-practice').click();
   await expect.poll(async () => (await saved())?.game.history).toEqual(result);
   fs.mkdirSync('output/playwright', { recursive: true });
   await page.screenshot({ path: 'output/playwright/offline-2d-result.png' });
   expect(errors).toEqual([]);
   console.log(JSON.stringify({ verified: ['2D fallback', 'foresight', 'secret bids', 'offline practice round',
-    'explicit leave and local resume', 'round result'], errors }));
+    'tab close and local resume', 'round result'], errors }));
 } finally { await browser.close(); }

@@ -1,3 +1,4 @@
+import { commitDraft } from './table-smoke-controls.mjs';
 import { checkHomeLoading } from './home-loading-check.mjs';
 import { chromium, expect } from '@playwright/test';
 import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
@@ -72,8 +73,8 @@ async function checkVariantGame() {
   const page = await context.newPage();
   observe(page);
   await page.goto(base);
-  const name = await page.locator('#nickname').inputValue();
-  expect(name).toMatch(/^[\u4e00-\u9fff]+-[0-9a-z]+$/);
+  const name = '变体验收';
+  await page.locator('#nickname').fill(name);
   const identity = await page.evaluate(() => sessionStorage.getItem('wizard-player-token'));
   await page.reload();
   await expect(page.locator('#nickname')).toHaveValue(name);
@@ -81,13 +82,12 @@ async function checkVariantGame() {
   const second = await context.newPage();
   observe(second);
   await second.goto(base);
-  expect(await second.locator('#nickname').inputValue()).not.toBe(name);
+  await expect(second.locator('#nickname')).toHaveValue(name);
   await second.close();
 
-  await page.locator('#nickname').fill('');
   await page.locator('#practice').click();
   const finalName = await page.locator('.my-seat .seat-name b').textContent();
-  expect(finalName).toMatch(/^[\u4e00-\u9fff]+-[0-9a-z]+$/);
+  expect(finalName).toBe(name);
   expect(await page.evaluate(() => sessionStorage.getItem('wizard-name'))).toBe(finalName);
   await showLobbyPanel(page, 'players');
   for (let i = 0; i < 4; i++) {
@@ -108,7 +108,7 @@ async function checkVariantGame() {
   await expect(page.locator('.concealed-hand')).toHaveText('手牌暂时保密，全员预测后揭晓');
   expect(await page.locator('.hand .card').count()).toBe(0);
   expect(await page.locator('.foresight-hands .card').count()).toBe(8);
-  await expect(page.locator('.table-trump')).toContainText('本轮无主牌');
+  await expect(page.locator('.table-trump')).toContainText('无主');
   await expect(page.locator('.table-trump')).toHaveAttribute('title','本轮无主牌 · 单色牌库');
   const trumpBounds = await page.locator('.table-trump').boundingBox();
   const foresightBounds = await page.locator('.foresight-hands').boundingBox();
@@ -123,34 +123,34 @@ async function checkVariantGame() {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '.local/variants-foresight-mobile.png', fullPage: true });
   await page.locator('[data-bid="0"]').click();
+  await page.locator('#confirm-bid').click();
   await expect(page.locator('.concealed-hand')).toHaveCount(0, { timeout: 15000 });
   await expect(page.locator('.foresight-hands')).toHaveCount(0);
   await expect(page.locator('.opponents .player')).toHaveCount(2);
   await expect(page.locator('.opponents .self')).toHaveCount(0);
-  await expect(page.locator('.opponents .prediction').first()).toContainText('已锁定');
-  await expect(page.locator('.own-status')).toBeVisible();
+  await expect(page.locator('.opponents .prediction').first()).toHaveAttribute('aria-label', /已锁定/);
+  await expect(page.locator('.own-badge')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   const rounds = new Map();
   for (let step = 0; step < 1200; step++) {
     expect(await page.locator('#rules-form').count()).toBe(0);
-    const round = Number(await page.locator('.roundbar b').textContent());
-    const caption = await page.locator('.table-caption').textContent();
-    const maxCards = Number(caption.match(/\/\s*(\d+)\s*墩/)[1]);
+    const caption = await page.locator('.roundbar').getAttribute('aria-label');
+    const [, round, maxCards] = caption.match(/第 (\d+) 轮.*共 (\d+) 墩/).map(Number);
     expect(maxCards).toBe(round + 3);
     rounds.set(round, maxCards);
     if (await page.locator('#rematch').count()) break;
-    if (await page.locator('[data-bid]').count()) await page.locator('[data-bid]').first().click();
-    else if (await page.locator('.hand .playable').count()) {
-      await page.locator('.hand .playable').first().click();
+    if (await commitDraft(page)) continue;
+    if (await page.locator('.hand .playable').count()) {
+      if (!await page.locator('#confirm-play').isVisible()) await page.locator('.hand .playable').first().click();
       await page.locator('#confirm-play').click();
     }
-    else if (await page.locator('#next').count()) await page.locator('#next').click();
     else await page.waitForTimeout(180);
   }
   await expect(page.locator('#rematch')).toHaveCount(1);
   const history = await page.evaluate(() => JSON.parse(sessionStorage.getItem('wizard-room-session')).game.history);
   expect(history.every(h => h.options.predictionMode === 'secret' && h.options.foresight && h.options.deckMode === 'mono')).toBe(true);
   await page.locator('#table-scores').click();
+  await page.locator('#tab-history').click();
   expect([...rounds.values()]).toEqual([4, 5, 6, 7, 8]);
   expect(await page.locator('.score-ledger tbody tr').count()).toBe(5);
   await page.screenshot({ path: '.local/variants-mono-complete.png', fullPage: true });
@@ -198,10 +198,9 @@ try {
   const page = await context.newPage();
   observe(page);
   await page.goto(base);
-  await page.locator('#quick-settings > summary').click();
-  await page.getByRole('button', { name: 'WebGL 不可用，已自动使用二维界面' }).waitFor();
-  await page.locator('#quick-settings > summary').click();
+  await page.locator('#nickname').fill('二维练习');
   await page.locator('#practice').click();
+  await expect(page.locator('#graphics')).toBeDisabled();
   await page.locator('#start').click();
   await expect(page.locator('.table-trump')).toBeVisible();
   await expect(page.locator('.trump-card,.trump-reveal')).toHaveCount(0);
@@ -225,6 +224,6 @@ try {
 }
 expect(errors).toEqual([]);
 console.log(JSON.stringify({
-  ...(!motionOnly && { names: 'random, unique, refreshed identity preserved', rules: 'host setup, whole-game invariance, rematch',
+  ...(!motionOnly && { names: 'manual name retained, distinct bot names, refreshed identity preserved', rules: 'host setup, whole-game invariance, rematch',
     variants: 'mono fixed for five rounds of 4–8 cards; secret/hidden/public, strict and foresight changed between rounds' }),
   reducedMotion: '3D and 2D default static; explicit animation toggle, pause and refresh persistence', errors }));

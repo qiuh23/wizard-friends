@@ -1,7 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { frameTableCamera, projectedFeltBounds, TABLE_FELT } from '../src/rendering/table-framing.mjs';
+import { frameTableCamera, projectedAstrolabeBounds, projectedFeltBounds, TABLE_FELT } from '../src/rendering/table-framing.mjs';
+import { adaptiveTablePlaySlots, computeTableZones, tableLayoutFits, tablePlaySlots } from '../src/table-layout.js';
+
+test('deeper felt accommodates clock rings on portrait and tablet, keeping tiny layouts readable', () => {
+  const aspect = TABLE_FELT.halfWidth / TABLE_FELT.halfDepth;
+  assert.ok(aspect > 1.29 && aspect < 1.32);
+  for (const [width,height,mode] of [[390,844,'ring'],[768,1024,'ring'],[1024,768,'ring'],
+    [1280,720,'ring'],[360,640,'portrait-grid'],[844,390,'strip']]) {
+    const camera = new THREE.PerspectiveCamera();
+    frameTableCamera(camera,width,height,{compact:mode==='strip'});
+    const feltBounds = projectedFeltBounds(camera,width,height);
+    const zones = computeTableZones({width,height,feltBounds});
+    assert.equal(zones.mode,mode);
+    const dial = projectedAstrolabeBounds(camera,width,height);
+    for (const count of [3,4,5,6]) {
+      const seats = Array.from({length:count},(_,id)=>({id}));
+      const layout = mode==='ring' ? tablePlaySlots(zones.stageRect,seats,112,false,[],dial)
+        : adaptiveTablePlaySlots(zones.stageRect,seats,[],112);
+      assert.ok(layout?.width>=44);
+      assert.ok(tableLayoutFits(layout,zones.stageRect,mode==='ring'?[dial]:[]));
+      if (mode==='ring') assert.ok(layout.slots.get(0).rect.top>=dial.bottom+8);
+    }
+  }
+});
 
 test('physical table camera preserves angle, circular inlay and useful felt bounds across aspect ratios',()=>{
   for(const [width,height] of [[320,568],[360,640],[390,844],[430,932],[568,320],[667,275],[740,320],[844,390],[932,430],[1440,900]]) {
