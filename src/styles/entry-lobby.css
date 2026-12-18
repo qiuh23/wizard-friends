@@ -67,7 +67,6 @@
   color: var(--art-brand-etch);
   z-index: 2;
 }
-.has-webgl .hero-cards { display: none; }
 .hero-cards .card:disabled { opacity: 1; filter: none; }
 #online-count {
   display: inline-flex;
@@ -530,9 +529,15 @@ body[data-screen="lobby"] .room-heading .room-operations .danger {
 }
 .home-screen .hero .scene-host {
   inset: 0;
-  z-index: 0;
+  z-index: 3;
   mask-image: none;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 420ms var(--ui-easing);
 }
+.home-screen .hero .scene-host.ready { opacity: 1; }
+.home-screen .hero .scene-host.ready canvas { touch-action: none; cursor: grab; }
+.home-screen .hero .scene-host.ready canvas:active { cursor: grabbing; }
 .lobby-felt {
   position: absolute;
   inset: 12% 3% 8%;
@@ -1896,7 +1901,7 @@ body[data-screen="lobby"] .topbar {
   body[data-screen="lobby"] .lobby-table { scroll-padding-bottom: 12px; }
 }
 
-/* The landing table is static artwork. Leave the header and menu their own space. */
+/* The poster remains beneath the live stage. Leave the header and menu their own space. */
 body[data-screen="home"] .home-screen .hero.home-scene {
   position: relative;
   flex: 1;
@@ -1905,7 +1910,8 @@ body[data-screen="home"] .home-screen .hero.home-scene {
   margin: max(64px, calc(env(safe-area-inset-top) + 52px)) var(--space-3) 0;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
+  z-index: 1;
   overflow: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid var(--ui-border);
@@ -1930,6 +1936,11 @@ body[data-screen="home"] .home-screen .hero.home-scene {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+}
+.home-candle-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background:
     radial-gradient(circle at 26% 26%, color-mix(in srgb, var(--gold-bright) 14%, transparent), transparent 24%),
     radial-gradient(circle at 74% 24%, color-mix(in srgb, var(--gold-bright) 14%, transparent), transparent 24%),
@@ -1948,7 +1959,8 @@ body[data-screen="home"] .home-screen .hero.home-scene {
 }
 body[data-game-theme="wizard"][data-screen="home"] .home-screen .hero.home-scene::after {
   inset: var(--space-2);
-  z-index: 2;
+  z-index: 4;
+  pointer-events: none;
   background: none;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
@@ -1966,7 +1978,7 @@ body[data-screen="home"] .home-screen .home-scene .hero-cards {
   position: relative;
   inset: auto;
   transform: none;
-  z-index: 3;
+  z-index: 2;
 }
 .home-scene .hero-cards .card {
   width: clamp(86px, min(22vw, 22vh), 144px);
@@ -1984,6 +1996,35 @@ body[data-screen="home"] .home-screen .home-scene .hero-cards {
   animation: hero-card-float 4.8s ease-in-out infinite alternate;
 }
 .home-scene .hero-cards .card:nth-child(3) { transform: rotate(16deg) translateY(5%); }
+.home-scene :is(.home-candle-glow, .study-dial, .hero-cards) {
+  pointer-events: none;
+  transition: opacity 420ms var(--ui-easing);
+}
+.home-scene:has(.scene-host.ready) :is(.home-candle-glow, .study-dial, .hero-cards) { opacity: 0; }
+.home-scene:has(.scene-host.ready) :is(.study-dial, .hero-cards .card:nth-child(2)),
+.home-scene:has(.scene-host.ready) .home-candle-glow::before { animation-play-state: paused; }
+.home-stage-toggle {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 6;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--ui-touch-size);
+  padding: 0 var(--space-2);
+  background: var(--ui-hud-chip);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-pill);
+  color: var(--ui-text-muted);
+  font-size: var(--font-size-12);
+}
+.home-stage-toggle [data-active="true"] {
+  color: var(--gold-bright);
+  font-weight: var(--font-weight-600);
+}
+.home-stage-toggle:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 3px; }
 @keyframes home-candle-breathe {
   from { opacity: .68; }
   to { opacity: 1; }
@@ -1997,7 +2038,9 @@ body[data-screen="home"] .home-screen .home-scene .hero-cards {
   to { transform: translateY(-10%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-candle-glow, .study-dial, .home-scene .hero-cards .card:nth-child(2) { animation: none; }
+  .home-screen .hero .scene-host, .home-scene :is(.home-candle-glow, .study-dial, .hero-cards) { transition-duration: 0ms; }
+  .home-screen .hero .scene-host.ready canvas { touch-action: auto; cursor: auto; }
+  .home-candle-glow::before, .study-dial, .home-scene .hero-cards .card:nth-child(2) { animation: none; }
 }
 
 @media (orientation: landscape) and (max-height: 600px) {

@@ -73,3 +73,33 @@ export function tableFrameBounds(width,height,{compact=false}={}) {
   frameTableCamera(camera,width,height,{compact});
   return projectedFeltBounds(camera,width,height);
 }
+
+// Horizontal breathing room for the fan and its two side bays. A smooth
+// maximum avoids a jump at the crossover between width and height limits.
+export function frameHomeCamera(camera, width, height) {
+  camera.clearViewOffset();
+  camera.aspect = width / height;
+  camera.fov = 38;
+  const span = 7.22 + .75 * THREE.MathUtils.smoothstep(camera.aspect, .25, 1);
+  const fit = span / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+  // On very short hosts, reserve the lower corner for the 44px stage toggle.
+  const short = (1 - THREE.MathUtils.smoothstep(height, 160, 300))
+    * (1 - THREE.MathUtils.smoothstep(width, 310, 410));
+  const tiny = short * (1 - THREE.MathUtils.smoothstep(width, 210, 270));
+  const radius = (10.25 ** 12 + fit ** 12) ** (1 / 12) * (1 + .24 * short + .18 * tiny);
+  const elevation = THREE.MathUtils.degToRad(36 + 4 * (1 - THREE.MathUtils.smoothstep(camera.aspect, .7, 1.8)));
+  const pose = { radius, elevation, target: new THREE.Vector3(0, .36, .5 + .65 * short + .65 * tiny) };
+  camera.far = Math.max(80, radius + 30);
+  camera.updateProjectionMatrix();
+  orbitHomeCamera(camera, pose, 0, 0);
+  return pose;
+}
+
+export function orbitHomeCamera(camera, { radius, elevation, target }, yaw, pitch) {
+  radius *= 1 + .14 * THREE.MathUtils.smoothstep(Math.abs(yaw), .054, .354);
+  const horizontal = radius * Math.cos(elevation + pitch);
+  camera.position.set(horizontal * Math.sin(yaw), radius * Math.sin(elevation + pitch),
+    horizontal * Math.cos(yaw)).add(target);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+}

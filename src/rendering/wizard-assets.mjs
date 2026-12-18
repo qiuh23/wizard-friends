@@ -22,6 +22,7 @@ export const TABLE_ASSETS = Object.freeze([...TIER1_ASSETS, ...TIER2_ASSETS]);
 export const FIGURINE_ASSETS = Object.freeze({ wizard: 'wizard_figurine_wizard', jester: 'wizard_figurine_jester' });
 
 const ESSENTIAL = ['wizard_candle', 'wizard_open_tome'];
+export const HOME_SHOWCASE_ASSETS = Object.freeze([...TIER1_ASSETS, ...ESSENTIAL]);
 const ACCENTS = [
   { asset: 'wizard_potion_tray', position: [5.35, .36, -.15 * TABLE_DEPTH_SCALE], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62,
     portrait: [.65, .755, 28], flank: [.83, .59, 28] },
@@ -228,6 +229,7 @@ function fadeMaterials(roots) {
 export class WizardTableAssets {
   constructor(table, options = {}) {
     this.table = table;
+    this.scope = options.scope ?? 'full';
     this.library = new WizardAssetLibrary(options.loader, options.baseUrl);
     this.sharedTextures = options.sharedTextures ?? {};
     this.ownsTextures = !options.sharedTextures;
@@ -262,6 +264,14 @@ export class WizardTableAssets {
     this.suspended = false;
     return this.load();
   }
+  setScope(scope) {
+    if (scope !== 'home' && scope !== 'full') throw new RangeError('Unknown table asset scope');
+    if (this.disposed || this.scope === scope) return this.pending ?? Promise.resolve(false);
+    this.scope = scope;
+    // Retain installed meshes and in-flight decodes. Only the new queue may install them.
+    this.run = this.pending = null;
+    return this.load();
+  }
   setLow(value) {
     if (this.disposed) return Promise.resolve(false);
     const low = Boolean(value);
@@ -287,7 +297,8 @@ export class WizardTableAssets {
     const lod = this.lod;
     const missing = name => this.models.get(name)?.lod !== lod;
     const core = TIER1_ASSETS.filter(missing);
-    const queue = (this.lowPower ? ESSENTIAL : TIER2_ASSETS).filter(missing);
+    const queue = TIER2_ASSETS.filter(name =>
+      (!(this.lowPower || this.scope === 'home') || HOME_SHOWCASE_ASSETS.includes(name)) && missing(name));
     if (!core.length && !queue.length) { this.status = 'ready'; return Promise.resolve(false); }
     const run = this.run = { lod };
     this.status = core.length ? 'loading' : 'tier1';
@@ -319,7 +330,7 @@ export class WizardTableAssets {
   async fetchModel(name, run, background) {
     const { lod } = run;
     try {
-      const source = await this.library.load(name, { lod, canRequest: () => !this.suspended });
+      const source = await this.library.load(name, { lod, canRequest: () => !this.suspended && (this.scope === 'full' || HOME_SHOWCASE_ASSETS.includes(name)) });
       if (this.run !== run) return;
       if (background || this.yieldCore) {
         // Serialize the yields so decoded models never install in a single burst.
@@ -561,7 +572,11 @@ export class WizardTableAssets {
     this.time = time;
     if (lowPower || this.snap) this.finishFades();
     else this.restoreFades();
-    if (this.corners) this.corners.visible = !lowPower;
+    const showcase = this.scope === 'home';
+    if (this.corners) this.corners.visible = !showcase && !lowPower;
+    for (const candle of this.candles ?? []) {
+      for (const companion of candle.companions) companion.wrapper.visible = !showcase;
+    }
     const spacious = options.width > 850 && !options.compact && !lowPower && !options.homePortrait;
     if (this.trickTokenPool) {
       const show = !this.table.telemetry?.root.visible && spacious && options.mode === 'game' && !(options.height > options.width) && !this.table.phoneQuality;
@@ -570,7 +585,7 @@ export class WizardTableAssets {
     if (this.accentProps) {
       const gameView = (options.mode ?? this.table.mode ?? 'game') === 'game';
       const mobileGame = gameView && (options.height > options.width || options.width >= 640);
-      this.accentProps.visible = !lowPower && (spacious || mobileGame || !!options.homePortrait);
+      this.accentProps.visible = !showcase && !lowPower && (spacious || mobileGame || !!options.homePortrait);
       for (const { wrapper, position, rotation, hero, game, home, fits } of this.accents) {
         wrapper.visible = this.accentProps.visible && (options.homePortrait ? !!home : spacious || fits !== false);
         // Mobile placement belongs to layoutDecorations. Leave it intact between frames.
@@ -600,7 +615,7 @@ export class WizardTableAssets {
       crystal.small = lowPower;
       this.crystal.update(crystal);
     }
-    const summary = this.table.assetLighting?.update(state);
+    const summary = this.table.assetLighting?.update(state, showcase);
     this.contactShadows?.update();
     this.applyFades(time);
     return summary;

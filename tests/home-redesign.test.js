@@ -304,7 +304,7 @@ function joinFixture(overrides={}) {
   $:ui.find, state:null, busy:false, domestic:false, nickname:'星河', automaticName:false, status:'', normalizeJoinCode,
   joinOpen:false, joinNeedsNickname:false, joinDraft:null, rulesOpen:false, settingsOpen:false,
   saveName:()=>true, persistName(){}, notify(status){ctx.status=status;ctx.updateUIDraft({status});},
-  floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},
+  syncSceneOverlays(){}, floatingLayers:{closeOthers:()=>{events.push('close-panels');ctx.settingsOpen=false;}},
   updateUIDraft:(patch, options)=>ui.updateUIDraft(patch, options),
   launch:host=>events.push(['launch',host]), leaveRoom:()=>events.push('cancel'),
   validateName, restoreDialogFocus:selector=>ui.find(selector)?.focus(), ...overrides,
@@ -547,7 +547,14 @@ test('portrait source budget gives the scene the majority and keeps one three-ti
  assert.equal(declarations('body[data-game-theme="wizard"][data-screen="home"] .home-recovery')['border-left'],'3px solid var(--gold)');
  assert.equal(declarations('.home-recovery-list')['overflow-x'],'auto');
  assert.equal(declarations('body[data-screen="home"] .home-screen .home-scene','(max-width: 640px) and (orientation: portrait)').height,'calc(100dvh - 200px)');
- assert.match(read('src/table-scene.js'), /MEDIA_QUERIES\.mobile/);
+ assert.match(read('src/table-scene.js'), /frameHomeCamera\(this.camera, width, height\)/);
+ const live=declarations('.home-screen .hero .scene-host');
+ assert.equal(live.opacity,'0');
+ assert.equal(live.transition,'opacity 420ms var(--ui-easing)');
+ assert.equal(live['pointer-events'],'auto');
+ assert.equal(declarations('.home-screen .hero .scene-host.ready').opacity,'1');
+ assert.equal(declarations('.home-stage-toggle')['min-height'],'var(--ui-touch-size)');
+ assert.equal(declarations('.home-stage-toggle:focus-visible').outline,'3px solid var(--ui-focus)');
  const menuCSS=postcss.parse(read('src/styles/entry-lobby.css')),menu={};
  menuCSS.walkRules(rule=>{if(rule.selector==='.menu-options')rule.walkDecls(d=>menu[d.prop]=d.value);});
  assert.equal(menu.display,'grid');assert.equal(menu['grid-template-columns'],'repeat(3, minmax(0, 1fr))');

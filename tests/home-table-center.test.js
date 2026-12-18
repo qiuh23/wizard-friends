@@ -1,131 +1,237 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
-import { BREAKPOINTS, MEDIA_QUERIES } from '../src/breakpoints.js';
-import { frameTableCamera } from '../src/rendering/table-framing.mjs';
+import { OBB } from 'three/addons/math/OBB.js';
+import { frameHomeCamera, orbitHomeCamera, frameTableCamera } from '../src/rendering/table-framing.mjs';
+import { homePropBounds } from '../src/rendering/home-table-props.mjs';
+import { createTableTelemetry } from '../src/rendering/table-telemetry.mjs';
+import { SpecialFigurines } from '../src/rendering/special-figurines.mjs';
 
-const source = readFileSync(new URL('../src/table-scene.js', import.meta.url), 'utf8');
-const resizeSource = source.slice(source.indexOf('  resize() {'), source.indexOf('    this.updateAssetLighting();', source.indexOf('  resize() {')));
-let viewport = [1440,900];
-const resize = runInNewContext(`({${resizeSource}}}).resize`, {
-  BREAKPOINTS, MEDIA_QUERIES, updateDrawingBuffer() {}, frameTableCamera, globalThis: { devicePixelRatio: 1 }, performance: { now: () => 0 },
-  matchMedia(query) { assert.equal(query,MEDIA_QUERIES.mobile + ' and (orientation:portrait)'); return {matches:viewport[0]<=640&&viewport[1]>viewport[0]}; },
-});
-function sceneFor(width,height,{lobby=false,game=false,compact=false}={}) {
-  return {mode:game?'game':lobby?'lobby':'hero',foresight:false,camera:new THREE.PerspectiveCamera(43,1,.1,80),
-    host:{getBoundingClientRect:()=>({width,height}),closest:()=>game?{dataset:{layoutMode:compact?'strip':'ring'}}:null},
-    trump:new THREE.Object3D(),tableSurface:[new THREE.Object3D()],tableInlay:new THREE.Object3D(),
-    surround:Object.assign(new THREE.Object3D(),{visible:game}),trumpRingMaterial:{},layoutDecorations(){}};
+const motion = {matches:false};
+const noop = () => {};
+globalThis.matchMedia = () => motion;
+globalThis.document = {hidden:false, body:{classList:{add:noop}}};
+const {TableScene} = await import('../src/table-scene.js');
+const sizes = [[1440,900],[1416,610],[390,844],[366,530],[360,640],[336,344],
+  [844,390],[384,314],[320,568],[296,258],[296,148],[248,235],[280,280],[240,950],[1600,240]];
+
+function fixture(width, height) {
+  const events = new Map(), captures = new Set();
+  const host = {isConnected:true, closest:()=>null, append:noop,
+    getBoundingClientRect:()=>({width,height,left:10,top:20}),
+    classList:{add:noop,remove:noop}, events, captures,
+    addEventListener:(key,fn)=>events.set(key,fn), removeEventListener:key=>events.delete(key),
+    hasPointerCapture:id=>captures.has(id),setPointerCapture:id=>captures.add(id),releasePointerCapture:id=>captures.delete(id)};
+  const scene = new THREE.Scene();
+  const table = Object.assign(Object.create(TableScene.prototype), {
+    mode:'hero', camera:new THREE.PerspectiveCamera(43,1,.1,80), scene,
+    telemetry:createTableTelemetry(scene), observer:{observe:noop,disconnect:noop}, cards:new Map(),
+    tableProps:[], tableSurface:[], tableInlay:new THREE.Group(), surround:new THREE.Group(),
+    dust:new THREE.Group(), orb:new THREE.Group(), flames:[], candles:[], figurines:new SpecialFigurines(),
+    book:new THREE.Group(), deck:new THREE.Group(), coins:new THREE.Group(), orbStand:new THREE.Group(),
+    trumpRingMaterial:new THREE.MeshBasicMaterial(), contactShadowTexture:new THREE.Texture(),
+    renderer:{domElement:{getBoundingClientRect:host.getBoundingClientRect},setDrawingBufferSize:noop,render:noop},
+    face:()=>new THREE.Texture(),
+  });
+  table.candles = Array.from({length:4},()=>new THREE.Group());
+  table.buildTrump();
+  table.attach(host,null);
+  return table;
 }
-function centered(camera,width,height) {
-  for(const y of [0,.36,.43])assert.ok(Math.abs(new THREE.Vector3(0,y,0).project(camera).x)<1e-10,`${width}×${height}: table center shifted`);
-  assert.ok(Math.abs(new THREE.Vector3(-3,.36,0).project(camera).x+new THREE.Vector3(3,.36,0).project(camera).x)<1e-10);
-}
 
-test('desktop and landscape home retain their centered camera and three-card transform',()=>{
-  for(const [width,height] of [[1440,900],[1100,800],[800,700],[844,390],[641,900],[1440,900]]) {
-    viewport=[width,height];const scene=sceneFor(width,height),{camera}=scene;
-    camera.setViewOffset(width,height,-width*.28,0,width,height);
-    resize.call(scene);centered(camera,width,height);
-    assert.deepEqual(camera.position.toArray(),[0,7.3,10.2]);assert.equal(camera.fov,43);assert.equal(camera.view.enabled,false);
-    assert.equal(scene.homePortrait,false);assert.equal(scene.surround.visible,false);
-    assert.deepEqual(scene.trump.position.toArray(),[0,1.9,0]);assert.equal(scene.trump.scale.x,1.5);
-  }
-});
-
-test('phone home restores the exact original oblique hero camera without zoom or offset',()=>{
-  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[640,641]]) {
-    viewport=[width,viewportHeight];const height=viewportHeight-200,scene=sceneFor(width,height),expected=new THREE.PerspectiveCamera(43,1,.1,80);
-    resize.call(scene);expected.aspect=width/height;expected.position.set(0,7.3,10.2);expected.lookAt(0,0,0);expected.updateProjectionMatrix();expected.updateMatrixWorld();centered(scene.camera,width,height);
-    assert.equal(scene.homePortrait,true);assert.equal(scene.surround.visible,false);
-    assert.deepEqual(scene.camera.position.toArray(),expected.position.toArray());
-    assert.deepEqual(scene.camera.quaternion.toArray(),expected.quaternion.toArray());
-    assert.deepEqual(scene.camera.projectionMatrix.elements,expected.projectionMatrix.elements);
-    assert.equal(scene.mode,'hero');assert.equal(scene.trump.userData.baseHeight,1.9);assert.equal(scene.trump.scale.x,1.5);assert.deepEqual(scene.trump.position.toArray(),[0,1.9,0]);
-  }
-});
-
-test('lobby and all live-game cameras retain their previous framing',()=>{
-  viewport=[390,844];const lobby=sceneFor(390,644,{lobby:true});resize.call(lobby);
-  assert.equal(lobby.homePortrait,false);assert.deepEqual(lobby.camera.position.toArray(),[0,7.3*1.4,10.2*1.4]);
-  assert.deepEqual(lobby.trump.position.toArray(),[0,1.9,0]);assert.equal(lobby.trump.scale.x,1.5);
-  for(const [width,height,compact] of [[390,844,false],[844,390,true],[1440,900,false]]) {
-    viewport=[width,height];const scene=sceneFor(width,height,{game:true,compact}),expected=new THREE.PerspectiveCamera(43,1,.1,80);
-    resize.call(scene);frameTableCamera(expected,width,height,{compact});
-    assert.equal(scene.homePortrait,false);assert.deepEqual(scene.camera.matrixWorld.elements,expected.matrixWorld.elements);
-    assert.deepEqual(scene.camera.projectionMatrix.elements,expected.projectionMatrix.elements);
-  }
-});
-
-test('orientation changes reset home presentation and invalidate even an unchanged canvas',()=>{
-  const scene=sceneFor(390,368);
-  viewport=[390,568];resize.call(scene);const portraitKey=scene.layoutKey;
-  viewport=[844,390];resize.call(scene);assert.notEqual(scene.layoutKey,portraitKey);
-  assert.equal(scene.homePortrait,false);assert.equal(scene.surround.visible,false);
-  assert.deepEqual(scene.camera.position.toArray(),[0,7.3,10.2]);assert.deepEqual(scene.trump.position.toArray(),[0,1.9,0]);
-  viewport=[390,568];resize.call(scene);assert.equal(scene.layoutKey,portraitKey);assert.equal(scene.trump.scale.x,1.5);
-});
-
-test('all three original home card meshes remain in canvas throughout a full turn and bob',async()=>{
-  const original=globalThis.matchMedia;globalThis.matchMedia=()=>({matches:false});
-  const {TableScene}=await import('../src/table-scene.js');
-  if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;
-  for(const [width,viewportHeight] of [[320,480],[320,568],[360,640],[390,568],[390,844],[430,932],[600,700],[640,641]]) {
-    viewport=[width,viewportHeight];const height=viewportHeight-200,scene=sceneFor(width,height);
-    Object.assign(scene,{scene:new THREE.Scene(),cards:new Map(),material:TableScene.prototype.material,mesh:TableScene.prototype.mesh,face:()=>null});
-    TableScene.prototype.buildTrump.call(scene);resize.call(scene);
-    TableScene.prototype.updateCards.call(scene,[{player:0,card:{id:'sample-blue',kind:'number',suit:'blue',rank:13}},{player:1,card:{id:'sample-red',kind:'number',suit:'red',rank:7}}]);
-    assert.equal(scene.cards.size,2);assert.equal(scene.trump.children.length,1);
-    for(const [i,card] of [...scene.cards.values()].entries()) {
-      assert.deepEqual(card.userData.target.toArray(),[i===0?-1.55:1.55,.43,.65]);
-      card.position.copy(card.userData.target);card.rotation.y=card.userData.rotation;
+test('the showcase has exactly three lit faces, tilted toward +Z, with satin and grounded shadows', () => {
+  const table = fixture(1416,610);
+  const environment = table.scene.environment = new THREE.Texture();
+  table.animate(10);
+  assert.equal(table.tableInlay.visible,true);
+  assert.equal(table.trump.visible,false);
+  assert.equal(table.dust.visible,false);
+  assert.equal(table.heroRuneGlow.visible,false);
+  assert.deepEqual([...table.cards.keys()],['hero-jester','hero-wizard','hero-trump']);
+  for (const [id,group] of table.cards) {
+    const {face,edge,sheen,shadow,card} = group.userData;
+    assert.equal(sheen.material.name,id.slice(5));
+    if (id === 'hero-trump') assert.deepEqual([card.kind,card.suit,card.rank],['number','blue',13]);
+    else assert.equal(card.kind,id.slice(5));
+    for (const mesh of [edge,face]) {
+      assert.ok(mesh.material.isMeshStandardMaterial);
+      assert.equal(mesh.material.envMap,environment);
     }
-    const check=root=>{
-      root.updateWorldMatrix(true,true);
-      root.traverseVisible(mesh=>{
-        if(!mesh.isMesh)return;mesh.geometry.computeBoundingBox();const box=mesh.geometry.boundingBox;
-        for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]) {
-          const p=new THREE.Vector3(x,y,z).applyMatrix4(mesh.matrixWorld).project(scene.camera),px=(p.x+1)*width/2,py=(1-p.y)*height/2;
-          assert.ok(px>=8&&px<=width-8,`${width}×${viewportHeight}: card side clipped at ${px}`);
-          assert.ok(py>=0&&py<=height-12,`${width}×${viewportHeight}: canvas/menu collision at ${py}`);
+    const normal = face.getWorldDirection(new THREE.Vector3());
+    assert.ok(normal.y > .95 && normal.z > .23);
+    assert.ok(group.localToWorld(new THREE.Vector3(0,0,-.83)).y > group.position.y);
+    assert.ok(shadow.visible && shadow.position.y > .35 && shadow.material.map === table.contactShadowTexture);
+    assert.equal(sheen.material.uniforms.still.value,false);
+    assert.equal(sheen.visible,true);
+  }
+  const wizard = table.cards.get('hero-wizard');
+  table.animate(100);
+  assert.notEqual(wizard.position.y,wizard.userData.target.y);
+  table.low = true;
+  table.animate(200);
+  assert.equal(wizard.userData.sheen.visible,false);
+});
+
+test('all fan meshes clear the felt, the dial and the canvas at hover and orbit limits', () => {
+  const table = fixture(1440,900);
+  const {camera, cards, telemetry} = table;
+  for (const [width,height] of sizes) {
+    const pose = frameHomeCamera(camera,width,height);
+    for (const yaw of [0,-.354,.354]) for (const pitch of [0,-.126,.156]) {
+      orbitHomeCamera(camera,pose,yaw,pitch);
+      const dial = homePropBounds(telemetry.root,camera,width,height);
+      for (const hover of [-.018,.018]) {
+        const fan = Array.from(cards.values(),group=>{
+          group.position.y = group.userData.target.y + hover;
+          return homePropBounds(group,camera,width,height);
+        });
+        for (const b of [dial,...fan]) {
+          assert.ok(b.left>width*.025 && b.right<width*.975 && b.top>height*.025 && b.bottom<height*.975,
+            JSON.stringify({width,height,yaw,pitch,b}));
         }
-      });
-    };
-    for(const card of scene.cards.values())check(card);
-    for(let step=0;step<128;step++)for(const bob of [-.07,0,.07]) {
-      scene.trumpCard.rotation.y=step*Math.PI/64;scene.trump.position.y=scene.trump.userData.baseHeight+bob;check(scene.trump);
-      assert.ok(new THREE.Box3().setFromObject(scene.trump).min.y>.36,'floating card stays above felt');
+        for (const card of fan) {
+          assert.ok(card.worldBottom > .36);
+          assert.ok(card.right < width - 78 || card.bottom < height - 56, 'stage toggle covers card');
+        }
+        if (!yaw && !pitch) {
+          assert.ok(dial.bottom < fan[1].top, JSON.stringify({width,height,dial,fan}));
+          if (width <= height && height >= 300) assert.ok((fan[2].right-fan[0].left)/width > .55);
+        }
+      }
     }
   }
 });
 
-test('same-size home reattachment retains original hero camera and atmosphere',async()=>{
-  const original=globalThis.matchMedia;globalThis.matchMedia=()=>({matches:false});
-  const {TableScene}=await import('../src/table-scene.js');
-  if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;
-  viewport=[320,568];const scene=sceneFor(320,368);
-  Object.assign(scene,{key:'hero',cards:new Map(),updateTrump(){},resize(){resize.call(this);}});
-  scene.trumpRingMaterial.color={set(){}};
-  resize.call(scene);const key=scene.layoutKey;
-  for(let i=0;i<4;i++) {
-    TableScene.prototype.attach.call(scene,scene.host,null);
-    assert.equal(scene.layoutKey,key);assert.equal(scene.surround.visible,false);assert.equal(scene.trumpRingMaterial.opacity,.35);assert.deepEqual(scene.camera.position.toArray(),[0,7.3,10.2]);
-  }
+test('the Wizard clears both outer cards even at opposite hover extremes', () => {
+  const {cards} = fixture(366,530);
+  const volumes = Array.from(cards.values(), group => {
+    group.position.y += group.userData.player === 1 ? -.018 : .018;
+    group.updateWorldMatrix(true,true);
+    const {edge} = group.userData;
+    edge.geometry.computeBoundingBox();
+    return new OBB().fromBox3(edge.geometry.boundingBox).applyMatrix4(edge.matrixWorld);
+  });
+  assert.ok(!volumes[1].intersectsOBB(volumes[0]) && !volumes[1].intersectsOBB(volumes[2]));
 });
 
-test('portrait home keeps one rotating wizard and honors reduced motion',()=>{
-  const motionMedia={matches:false};
-  const animate=runInNewContext(`({${source.slice(source.indexOf('  animate(time) {'),source.lastIndexOf('\n}'))}}).animate`,{THREE,motionMedia,document:{hidden:false}});
-  const scene={mode:'hero',homePortrait:true,host:{isConnected:true},trumpMotion:true,assetLighting:{},dust:new THREE.Object3D(),orb:new THREE.Object3D(),
-    trump:new THREE.Object3D(),trumpCard:new THREE.Object3D(),cards:new Map(),updateAssetLighting(){},renderer:{render(){}}};
-  scene.trump.userData.baseHeight=1.9;
-  for(const time of [1000,3000,8000,16000]) {
-    scene.frame=time;scene.animationTime=time;animate.call(scene,time);
-    assert.equal(scene.trumpCard.rotation.y,-.25+time*.001*Math.PI/8);
-    assert.equal(scene.dust.visible,true);assert.ok(Math.abs(scene.trump.position.y-1.9)<=.07);
+test('showcase clock sweeps once per 72 seconds and restores all game channels on exit', () => {
+  const t = createTableTelemetry(new THREE.Scene());
+  const state = {phase:'play',players:[{id:1},{id:2},{id:3}],turn:1,options:{}};
+  t.sync(state,1);
+  t.syncShowcase(true);
+  const visible = [];
+  t.root.traverseVisible(o=>{if (o.isMesh) visible.push(o.name);});
+  assert.deepEqual(visible,['astrolabe-recess','astrolabe-bezel','astrolabe-inner','center-turn-pointer','astrolabe-pivot']);
+  assert.equal(t.update(18000,0),33);
+  assert.ok(Math.abs(t.pointer.rotation.y - Math.PI/2) < 1e-10);
+  assert.equal(t.update(36000,0,false,false,true),null);
+  assert.ok(Math.abs(t.pointer.rotation.y - Math.PI/2) < 1e-10);
+  assert.equal(t.update(72000,0,true),null);
+  assert.equal(t.pointer.rotation.y,-.42);
+  t.sync(state,1);
+  assert.deepEqual(t.root.position.toArray(),[0,0,0]);
+  assert.deepEqual(t.root.scale.toArray(),[1,1,1]);
+  assert.equal(t.channels.filter(c=>c.mount.visible).length,3);
+  for (const obj of [t.wells,t.collars,t.studs,t.bids,t.chips,t.progress]) assert.ok(obj.visible);
+});
+
+test('host-local orbit clamps, holds for 1.4s, eases for 2.2s and releases capture on freeze', () => {
+  const table = fixture(1416,610);
+  const {homeOrbit:orbit,host,camera,homePose:pose} = table;
+  const emit = (key,props) => host.events.get(key)({pointerId:1,pointerType:'mouse',target:{},button:0,clientX:100,clientY:100,...props});
+  emit('pointerdown',{target:{closest:()=>true}});
+  assert.equal(orbit.drag,null);
+  emit('pointermove',{clientX:1426,clientY:20});
+  orbit.update(camera,pose,6500,false);
+  assert.ok(Math.abs(Math.atan2(camera.position.x,camera.position.z-pose.target.z)-.054)<1e-6);
+  emit('pointerdown');
+  emit('pointermove',{clientX:3000,clientY:-800});
+  assert.deepEqual([orbit.yaw,orbit.pitch],[-.30,-.10]);
+  emit('pointermove',{clientX:-3000,clientY:800});
+  emit('pointerup');
+  orbit.update(camera,pose,7900,false);
+  assert.deepEqual([orbit.yaw,orbit.pitch],[.30,.13]);
+  orbit.update(camera,pose,9000,false);
+  assert.deepEqual([orbit.yaw,orbit.pitch],[.15,.065]);
+  orbit.update(camera,pose,10100,false);
+  assert.deepEqual([orbit.yaw,orbit.pitch],[0,0]);
+  emit('pointerdown');
+  table.setHomeOverlayOpen(true);
+  assert.equal(orbit.drag,null);
+  assert.equal(host.captures.size,0);
+  table.setHomeOverlayOpen(false);
+  table.attach({...host},{phase:'lobby',trick:[]});
+  assert.equal(host.events.size,0);
+});
+
+test('reduced motion sleeps at the canonical pose, suppresses gestures and skips glide', t => {
+  const table = fixture(366,530);
+  const canonical = table.camera.matrixWorld.clone();
+  motion.matches = true;
+  t.after(()=>{motion.matches=false;});
+  table.host.events.get('pointerdown')({button:0,target:{},pointerId:1});
+  assert.equal(table.homeOrbit.drag,null);
+  for (const time of [1000,5000,10000]) {
+    assert.equal(table.animate(time),null);
+    assert.deepEqual(table.camera.matrixWorld,canonical);
+    for (const group of table.cards.values()) {
+      assert.equal(group.userData.sheen.material.uniforms.still.value,true);
+      assert.deepEqual(group.position,group.userData.target);
+    }
   }
-  motionMedia.matches=true;assert.equal(animate.call(scene,17000),null);
-  assert.equal(scene.trumpCard.rotation.y,-.25);assert.equal(scene.trump.position.y,1.9);
+  table.attach({...table.host},{phase:'lobby',trick:[]});
+  assert.equal(table.glide,null);
+});
+
+test('glides use a render-only camera and never move the final lobby/game projections', () => {
+  for (const direct of [true,false]) {
+    const table = fixture(1440,900);
+    table.animate(100);
+    let start = 200;
+    for (const phase of direct ? ['play'] : ['lobby','play']) {
+      const from = table.camera.clone();
+      const state = {phase,trick:[],round:1,completedTricks:0,players:[{id:1},{id:2},{id:3}],options:{}};
+      const host = {...table.host};
+      if (phase === 'play') {
+        state.trick.push({player:0,card:{id:'played',kind:'number',suit:'blue',rank:4}});
+        const surface = {dataset:{layoutMode:'ring'}};
+        host.closest = () => surface;
+        const canvas = table.renderer.domElement;
+        table.setLayoutSnapshot({table:surface, host, canvas, canvasRect:canvas.getBoundingClientRect(),
+          trickPlayers:new Map([['played',1]]),
+          cards:new Map([['played',{x:730,y:650,width:96,angle:0,offsets:[0,0,0,0]}]])});
+      }
+      table.attach(host,state);
+      assert.ok(table.glide);
+      const target = table.camera.clone();
+      if (phase === 'play') {
+        const expected = new THREE.PerspectiveCamera(43,1,.1,80);
+        frameTableCamera(expected,1440,900);
+        assert.deepEqual(target.matrixWorld,expected.matrixWorld);
+        assert.equal(table.tableInlay.visible,false);
+      } else assert.deepEqual(target.position.toArray(),[0,7.3,10.2]);
+      const seat = table.cards.get('played')?.userData;
+      const anchor = seat?.target.clone();
+      if (phase === 'play') assert.ok(seat?.baseScale, 'seat was aligned using the layout snapshot');
+      const dial = table.astrolabeScreenRect();
+      const felt = table.feltScreenBounds();
+      const channel = table.telemetry.channels[0].mount.position.clone();
+      assert.equal(table.animate(start),0);
+      assert.deepEqual(table.glide.view.position,from.position);
+      assert.equal(table.glide.view.fov,from.fov);
+      assert.equal(table.animate(start+210),0);
+      assert.ok(table.glide.view.position.distanceTo(from.position.clone().lerp(target.position,.875)) < 1e-8);
+      table.cardLayoutKey = null; // Force a fresh ray/plane intersection halfway through the glide.
+      table.resize();
+      assert.deepEqual(seat?.target,anchor);
+      assert.deepEqual(table.camera.matrixWorld,target.matrixWorld);
+      assert.deepEqual(table.astrolabeScreenRect(),dial);
+      assert.deepEqual(table.feltScreenBounds(),felt);
+      assert.deepEqual(table.telemetry.channels[0].mount.position,channel);
+      assert.equal(table.animate(start+420),null);
+      assert.equal(table.glide,null);
+      assert.equal(table.renderCamera(start+500),table.camera);
+      start+=500;
+    }
+  }
 });

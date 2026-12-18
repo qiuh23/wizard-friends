@@ -73,6 +73,7 @@ export interface UIActions {
   resumeContinuation(): void;
   voteContinuation(accept: boolean): void;
   toggleGraphics(): void;
+  toggleHomeStageMode(): void;
   toggleTrumpMotion(): void;
   toggleQuickPlay(): void;
   toggleTurnSound(event: { isTrusted: boolean }): void;

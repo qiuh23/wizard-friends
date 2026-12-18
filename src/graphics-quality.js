@@ -26,7 +26,10 @@ export function nextGraphicsTier(tier) {
   return GRAPHICS_TIERS[(GRAPHICS_TIERS.indexOf(tier) + 1) % GRAPHICS_TIERS.length];
 }
 export function readLowGraphics(storage = graphicsStorage()) {
-  return readGraphicsTier(storage) === 'smooth-3d';
+  const tier = readGraphicsTier(storage);
+  if (tier !== 'pure-2d') return tier === 'smooth-3d';
+  try { return storage?.getItem(GRAPHICS_PREFERENCE_KEY) === 'true'; }
+  catch { return false; }
 }
 export function saveLowGraphics(value, storage = graphicsStorage()) {
   saveGraphicsTier(value ? 'smooth-3d' : 'standard-3d', storage);
