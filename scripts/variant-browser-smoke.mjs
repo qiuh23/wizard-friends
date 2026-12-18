@@ -1,3 +1,4 @@
+import { checkHomeLoading } from './home-loading-check.mjs';
 import { chromium, expect } from '@playwright/test';
 import { chooseLobbyRule, showLobbyPanel } from './lobby-smoke-controls.mjs';
 import fs from 'node:fs';
@@ -166,11 +167,8 @@ try {
   const reducedContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const reduced = await reducedContext.newPage();
   observe(reduced);
-  await reduced.goto(base);
-  await reduced.locator('.scene-host.ready canvas').waitFor({ timeout: 20000 });
-  // Isolate the trump region: a canvas element screenshot also includes overlaid
-  // DOM such as the asynchronously changing online count.
-  const trumpFrame = () => reduced.screenshot({ clip: { x: 780, y: 100, width: 460, height: 440 } });
+  await checkHomeLoading(reduced, base);
+  const trumpFrame = () => reduced.locator('.hero-cards').screenshot();
   const expectStillTrump = () => expect.poll(async () => {
     const frame = await trumpFrame();
     await reduced.waitForTimeout(500);
@@ -184,8 +182,7 @@ try {
   // The preference is remembered, but the system's reduced-motion request
   // continues to take effect, including an explicitly enabled reveal setting.
   await expectStillTrump();
-  await reduced.reload();
-  await reduced.locator('.scene-host.ready canvas').waitFor({ timeout: 20000 });
+  await checkHomeLoading(reduced, base);
   await reduced.locator('#quick-settings > summary').click();
   await expect(reduced.locator('#trump-motion')).toHaveText('主牌动画：开');
   await reduced.getByRole('button', { name: '主牌动画：开', exact: true }).click();

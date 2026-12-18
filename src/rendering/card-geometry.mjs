@@ -72,25 +72,76 @@ export function createCardRimMaterial(THREE) {
   return material;
 }
 
-export function createCardFoil(THREE) {
-  return new THREE.ShaderMaterial({
-    uniforms: { angle: { value: 0 }, gold: { value: new THREE.Color('#f5d388') } },
+function paperTexture(THREE) {
+  const size = 128, data = new Uint8Array(size*size*4);
+  for (let i=0; i<size*size; i++) {
+    const grain = Math.imul(i+1, 0x45d9f3b);
+    const value = 238 + ((grain ^ grain >>> 16) & 15);
+    data.set([value,value,value,255], i*4);
+  }
+  const map = new THREE.DataTexture(data, size, size);
+  map.name = 'Ivory paper grain';
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2,3);
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+export function createCardFaceMaterial(THREE, geometry, map, environment) {
+  // The geometry pool owns the map even while no played cards are on the table.
+  if (!geometry.paper) {
+    geometry.paper = paperTexture(THREE);
+    geometry.resources.add(geometry.paper);
+  }
+  return new THREE.MeshStandardMaterial({
+    map, color: '#ffffff', roughnessMap: geometry.paper, roughness: .78, metalness: .04,
+    envMap: environment ?? null, envMapIntensity: .42, toneMapped: true, fog: false,
+    emissive: '#12100c', emissiveIntensity: .08,
+  });
+}
+
+const sheenColors = { wizard: '#c8aef0', jester: '#e8d8df', trump: '#e6c486' };
+export function createSpecialCardSheen(THREE, kind = 'wizard') {
+  const color = sheenColors[kind];
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      tint: { value: new THREE.Color(color) },
+      thread: { value: new THREE.Color(kind === 'wizard' ? '#e8e2f8' : color) },
+      still: { value: false }, fade: { value: 1 },
+    },
     vertexShader: `
-      varying vec2 foilUV;
+      varying vec2 satinUV;
+      varying vec3 vNormal, vViewDir, vGrain;
       void main() {
-        foilUV = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalMatrix * normal;
+        vGrain = mat3(modelViewMatrix) * vec3(1.0, 0.56, 0.0);
+        vViewDir = -view.xyz;
+        satinUV = uv - 0.5;
+        gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
-      uniform vec3 gold;
-      uniform float angle;
-      varying vec2 foilUV;
+      varying vec2 satinUV;
+      varying vec3 vNormal, vViewDir, vGrain;
+      uniform vec3 tint, thread;
+      uniform bool still;
+      uniform float fade;
       void main() {
-        float sweep = (foilUV.x + 0.65 * foilUV.y) - (0.825 + 0.92 * sin(angle * 2.0));
-        float band = 1.0 - smoothstep(0.025, 0.23, abs(sweep));
-        gl_FragColor = vec4(gold, 0.14 * band);
+        vec3 eye = normalize(vViewDir);
+        float facing = clamp(dot(normalize(vNormal), eye), 0.0, 1.0);
+        float direction = dot(normalize(vGrain), eye);
+        float phase = still ? 0.10 : direction * 0.62;
+        float offset = dot(satinUV, vec2(1.0, 0.56)) - phase;
+        float band = 1.0 - smoothstep(0.01, 0.27, abs(offset));
+        float sheen = still ? 0.44 : (1.0 - 0.54 * facing) * (1.0 - 0.3 * abs(direction));
+        gl_FragColor = vec4(mix(tint, thread, band), 0.20 * fade * band * sheen);
         #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, toneMapped: false,
+    transparent: true, depthWrite: false, toneMapped: false, fog: false,
   });
+  material.name = kind;
+  return material;
 }

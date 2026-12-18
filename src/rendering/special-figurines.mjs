@@ -146,11 +146,12 @@ const auraFragmentShader = `
 `;
 
 export class SpecialFigurines {
-  constructor({ loader, baseUrl, onReady, sharedTextures, lod = 'high' } = {}) {
+  constructor({ loader, baseUrl, onReady, sharedTextures, canRequest, lod = 'high' } = {}) {
     this.lod = lod;
     this.loader = loader;
     this.baseUrl = baseUrl;
     this.onReady = onReady;
+    this.canRequest = canRequest;
     this.ownedTextures = sharedTextures == null ? {} : null;
     this.sharedTextures = sharedTextures ?? this.ownedTextures;
     this.geometries = new Map();
@@ -170,9 +171,9 @@ export class SpecialFigurines {
     this.pending = Promise.allSettled(missing.map(async ([kind, name]) => {
       let source;
       try {
-        source = await this.library.load(name, { lod: lowPower ? 'low' : this.lod, validate: validateFigurine });
+        source = await this.library.load(name, { lod: lowPower ? 'low' : this.lod, validate: validateFigurine, canRequest: this.canRequest });
       } catch (error) {
-        if (!this.disposed) console.warn(`Wizard figurine ${kind} unavailable; keeping the procedural miniature.`, error);
+        if (!this.disposed && this.canRequest?.() !== false) console.warn(`Wizard figurine ${kind} unavailable; keeping the procedural miniature.`, error);
         return false;
       }
       if (this.disposed) return false;

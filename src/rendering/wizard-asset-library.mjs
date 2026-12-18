@@ -63,7 +63,7 @@ export class WizardAssetLibrary {
   }
   load(name, options = {}) {
     if (this.disposed) return Promise.reject(new Error('Wizard asset library disposed'));
-    const { lod = 'high', validate } = typeof options === 'function' ? { validate: options } : options;
+    const { lod = 'high', validate, canRequest } = typeof options === 'function' ? { validate: options } : options;
     const url = wizardAssetURL(name, this.baseUrl, { lod });
     const key = lod + ':' + url;
     const cached = this.entries.get(key);
@@ -71,7 +71,11 @@ export class WizardAssetLibrary {
     const entry = { name, lod };
     this.entries.set(key, entry);
     this.loader ??= createWizardGLTFLoader();
-    entry.promise = Promise.resolve(this.loader).then(loader => loader.loadAsync(url)).then(gltf => {
+    entry.promise = Promise.resolve(this.loader).then(loader => {
+      // Meshopt initialization can outlive the room that asked for this URL.
+      if (canRequest && !canRequest()) throw Error('Wizard asset load suspended');
+      return loader.loadAsync(url);
+    }).then(gltf => {
       const scenes = new Set([gltf.scene, ...(gltf.scenes ?? [])]);
       entry.resources = resourcesOf(scenes);
       if (this.entries.get(key) !== entry) throw Error('Wizard asset disposed during load');

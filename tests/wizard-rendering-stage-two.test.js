@@ -24,7 +24,7 @@ async function assetFixture() {
 }
 
 async function makeTable(t, loader) {
-  const context = { fillRect: noop, beginPath: noop, moveTo: noop, bezierCurveTo: noop, stroke: noop,
+  const context = { fillRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, bezierCurveTo: noop, stroke: noop,
     roundRect: noop, fill: noop, createRadialGradient: () => ({ addColorStop: noop }) };
   const globals = { matchMedia: () => ({ matches: false }), removeEventListener: noop,
     document: { createElement: () => ({ getContext: () => context }), removeEventListener: noop } };

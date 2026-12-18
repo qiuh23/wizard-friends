@@ -2,12 +2,15 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties,
 import type { RoomModel, CardView, PlayerView, Suit } from './types';
 import { Card, Icon, IconButton, Prediction, cardLabel } from './primitives';
 import { SUITS, SUIT_NAMES, winner } from '../game.js';
-import { seatColor } from '../table-summary.js';
+import { seatColor, publicEstimate, signed } from '../table-summary.js';
 import { bidSummary, suitHandCounts } from '../bid-status.js';
 import { avatarCharacter } from '../graphemes.js';
 import { relativeSeat, isSwipe, isUpwardPlaySwipe, playBlockedReason, sortCards } from '../hand-model.js';
 import { shortSeatName } from '../table-layout.js';
 import { CARD_ENTER_MS } from '../table-motion.js';
+import { remainingDeckCount } from './card-matrix';
+import { deriveTacticalHelper } from './tactical-helper';
+import { TransientFeedback } from './transient-feedback';
 import { Scores } from './scores';
 import { Settlement } from './settlement';
 import { MEDIA_QUERIES } from '../breakpoints.js';
@@ -45,6 +48,12 @@ function OwnBadge({ model, player, vm }: TableProps & { player?: PlayerView }) {
     <span className="avatar" style={{ '--avatar-color': seatColor(index) } as CSSProperties} aria-hidden="true">{avatarCharacter(player.name)}</span>
     {model.domestic ? <span className="own-name">{player.name}</span> : '你'} <Prediction player={player} target={vm.seatStates[index].targetState} />
   </button></div>;
+}
+
+function TacticalHelper({ model, vm }: TableProps) {
+  if (!vm.interactionState.canAct || (vm.dockMode !== 'bid' && vm.dockMode !== 'play')) return null;
+  const hint = deriveTacticalHelper(model.state, model.me);
+  return hint && <span role="status" className="tactical-helper-chip" data-risk={hint.risk} title={hint.text}>{hint.text}</span>;
 }
 
 type HandPointer = { x: number; y: number; pointerId: number; selected: string | null };
@@ -144,12 +153,13 @@ function Hand({ model, player, vm }: TableProps & { player?: PlayerView }) {
             inspectable legal={myTurn && state.legal.includes(card.id!)} selected={card.id === selectedCard} />;
         }) : <p className="muted" aria-label="本轮手牌已出完" />}
       </div>
-      {vm.dockMode === 'play' && (pendingPlay || selected) && <div className="play-confirm" data-submitting={pendingPlay} aria-busy={pendingPlay}>
-        {reason && !pendingPlay ? <small className="play-block-reason" role="status">{reason}</small> :
+      {vm.dockMode === 'play' && (myTurn || pendingPlay) && <div className={selected || pendingPlay ? 'play-confirm' : 'play-guidance'} data-submitting={pendingPlay} aria-busy={pendingPlay}>
+        <TacticalHelper model={model} vm={vm}/>
+        {(pendingPlay || selected) && (reason && !pendingPlay ? <small className="play-block-reason" role="status">{reason}</small> :
           <button type="button" id="confirm-play" className="primary" disabled={pendingPlay}
             onClick={() => { if (selectedCard) actions?.submitPlay(selectedCard); }}>
             {pendingPlay ? '正在提交…' : selected && `打出 ${cardLabel(selected)}`}
-          </button>}
+          </button>)}
       </div>}
 
     </section>
@@ -200,11 +210,11 @@ function BidWorkbench({ model, vm }: TableProps) {
     setDraft(next);
     if (!large) event.currentTarget.querySelector<HTMLButtonElement>(`[data-bid="${next}"]`)?.focus();
   }}>
-    <small className="bid-prompt" role="status">
+    <small className="bid-prompt sr-only" id="bid-explanation">
       {'predicted' in summary ? `已叫 ${summary.predicted}/${size} · ${summary.deltaText}` : `已交 ${summary.submittedCount}/${summary.totalPlayers} 人`}
       {summary.forbidden != null && ` · 禁选 ${summary.forbidden}：总和不能等于 ${size}`}
     </small>
-    <div className={`bid-options ${large ? 'bid-stepper' : 'bid-direct'}`} role="group" aria-label="选择预测赢墩数" aria-busy={pendingBid != null}>
+    <div className={`bid-options ${large ? 'bid-stepper' : 'bid-direct'}`} role="group" aria-label="选择预测赢墩数" aria-describedby="bid-explanation" aria-busy={pendingBid != null}>
       {large ? <>
         <div className="bid-shortcuts" role="group" aria-label="快速选择草稿">
           {[0, Math.floor(size / 2), size].filter(n => legal.includes(n)).map(n =>
@@ -250,6 +260,7 @@ function ActionDock({ model, vm }: TableProps) {
   if (dockMode === 'trump' || dockMode === 'bid') {
     const Controls = dockMode === 'bid' ? BidWorkbench : TrumpOptions;
     return <section className={`action-panel bid-phase-${dockMode} your-action`} tabIndex={-1} data-your-turn={interaction.canAct || undefined}>
+      {dockMode === 'bid' && <TacticalHelper model={model} vm={vm}/>}
       <Controls key={`${model.roomEpoch}:${model.state.round}`} model={model} vm={vm}/>
     </section>;
   }
@@ -297,6 +308,34 @@ export const LastTrickPeek = memo(function LastTrickPeek({ model }: { model: Roo
     (before.events === after.events || JSON.stringify(events(before)) === JSON.stringify(events(after)));
 });
 
+function FeltReadouts({ model, vm }: TableProps) {
+  const { state } = model;
+  const count = remainingDeckCount(state);
+  return <>
+    {count > 0 && <span className="deck-count-capsule" aria-label={`牌堆剩余 ${count} 张`}><Icon name="fan"/>{count}</span>}
+    {['bid', 'play', 'trickEnd'].includes(state.phase) && vm.seatStates.map(seat => {
+      const player = state.players[seat.index];
+      const { bid, delta } = publicEstimate(state, player);
+      return <span className="felt-seat-telemetry" key={player.id} data-seat={seat.relativeSeat}
+        aria-label={`${player.name} 实赢 ${player.won}，叫墩 ${bid ?? '未公开'}${delta == null ? '' : '，预计 ' + signed(delta)}`}>
+        {player.won}/{bid ?? '?'}{delta != null && <sup data-gain={delta >= 0}>{signed(delta)}</sup>}
+      </span>;
+    })}
+  </>;
+}
+
+function PlayedTags({ card, trump, leading, winning, done }: {
+  card: CardView; trump: Suit | null; leading: boolean; winning: boolean; done: boolean;
+}) {
+  const kind = card.kind === 'wizard' ? '巫师' : card.kind === 'jester' ? '小丑'
+    : trump && card.suit === trump ? '主牌' : null;
+  if (!leading && !kind && !winning) return null;
+  return <span className="played-card-tags">
+    {leading && <span>领出</span>}{kind && <span>{kind}</span>}
+    {winning && <strong>{done ? '赢墩' : '当前最大'}</strong>}
+  </span>;
+}
+
 export function TableScreen({ model, vm = deriveTableViewModel(model), children }: { model: RoomModel; vm?: TableViewModel; children?: ReactNode }) {
   const { state, me, domestic } = model;
   const selfIndex = vm.seatStates.findIndex(seat => seat.isSelf), player = state.players[selfIndex];
@@ -307,6 +346,7 @@ export function TableScreen({ model, vm = deriveTableViewModel(model), children 
   useLayoutEffect(() => { if (!hasPlays) links.current?.replaceChildren(); }, [hasPlays]);
   return <div className="game-layout"><main>
     <section className="table"><div id="scene-host" className="scene-host" aria-hidden="true" /><div className="table-props" aria-hidden="true"><i className="prop-candle candle-left" /><i className="prop-candle candle-right" /><i className="prop-book">✦</i><i className="prop-orb" /><i className="prop-deck" /><i className="prop-coins" /></div><div className="table-ring" />
+      <FeltReadouts model={model} vm={vm}/>
       <div className="north-badge" data-timer={vm.interactionState.countdown.visible || undefined}>
         <span className="roundbar" aria-label={`第 ${state.round} 轮，共 ${state.maxRounds} 轮；已完成 ${state.completedTricks} 墩，共 ${state.cardsPerRound} 墩；顺时针出牌`}>R{state.round}/{state.maxRounds}</span>
         <span aria-hidden="true">·</span><div className="trump-display" role="status" aria-live="polite" aria-atomic="true" />
@@ -332,11 +372,13 @@ export function TableScreen({ model, vm = deriveTableViewModel(model), children 
         const seat = relativeSeat(play.player, selfIndex, state.players.length), motion = model.cardTiming(play.card.id!);
         const owner = state.players[play.player], winning = currentWinner === play.player;
         const status = winning ? done ? '赢墩' : '领先' : index === 0 ? '首攻' : '';
-        return <div key={play.card.id} className={`played ${winning ? 'winner' : ''} ${motion.enterMs < CARD_ENTER_MS ? 'card-enter' : ''} ${motion.collectMs !== null ? 'collect-winner' : ''}`} role="img" aria-label={`${owner.name}：${cardLabel(play.card)}${winning ? done ? '，赢墩' : '，当前领先' : ''}`} data-card-id={play.card.id} data-play-seat={seat} data-player={owner.id}><Card card={play.card} /><span className="card-contact-shadow" aria-hidden="true" /><small title={owner.name}><span className="played-name">{shortSeatName(owner.name, play.player, owner.id === me)}</span><span className="played-state" data-compact={status}>{status || '\u00a0'}</span></small></div>;
+        return <div key={play.card.id} className={`played ${winning ? 'winner' : ''} ${motion.enterMs < CARD_ENTER_MS ? 'card-enter' : ''} ${motion.collectMs !== null ? 'collect-winner' : ''}`} role="img" aria-label={`${owner.name}：${cardLabel(play.card)}${winning ? done ? '，赢墩' : '，当前领先' : ''}`} data-card-id={play.card.id} data-play-seat={seat} data-player={owner.id}><Card card={play.card} /><span className="card-contact-shadow" aria-hidden="true" />
+          <PlayedTags card={play.card} trump={state.trump} leading={index === 0} winning={winning} done={done}/>
+          <small title={owner.name}><span className="played-name">{shortSeatName(owner.name, play.player, owner.id === me)}</span><span className="played-state" data-compact={status}>{status || '\u00a0'}</span></small></div>;
       })}</div>
     </section>
     {vm.showHand && <OwnBadge model={model} player={player} vm={vm}/>}
     {vm.finishedShell ? children : <ActionDock model={model} vm={vm}/>}
     {vm.showHand && <Hand model={model} player={player} vm={vm}/>}
-  </main>{!vm.finishedShell && <LastTrickPeek model={model} />}<Scores model={model} /></div>;
+  </main>{model.feedback && <TransientFeedback {...model.feedback}/>}{!vm.finishedShell && <LastTrickPeek model={model} />}<Scores model={model} /></div>;
 }

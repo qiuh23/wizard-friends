@@ -97,7 +97,7 @@ export function loadCardFace(card) {
 }
 
 let preloadTask = null, allFacesReady = false;
-export function preloadCardFaces() {
+export function preloadCardFaces(available = () => true) {
   if (allFacesReady) return Promise.resolve();
   if (preloadTask) return preloadTask;
   // Prewarm public artwork only. Never predict a deal or read hidden hands.
@@ -106,6 +106,7 @@ export function preloadCardFaces() {
     let complete = true;
     // Yield between small batches so a mobile table remains responsive.
     for (let i = 0; i < cards.length; i += 3) {
+      if (!available()) return;
       const results = await Promise.allSettled(cards.slice(i, i + 3).map(loadCardFace));
       complete &&= results.every(result => result.status === 'fulfilled');
       await new Promise(resolve => setTimeout(resolve, 0));

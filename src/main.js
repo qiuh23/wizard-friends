@@ -18,13 +18,14 @@ import { readRoomSession, saveRoomSession, clearRoomSession } from './room-sessi
 import { RoomDirectory } from './room-directory.js';
 import { applyPublicAction } from './spectator-events.js';
 import { normalizeOptions, RULE_CHOICES } from './rules-options.js';
-import { preloadCardFaces } from './card-face.js';
+import { readGraphicsTier, saveGraphicsTier, nextGraphicsTier } from './graphics-quality.js';
 import { captureHand, HandMotion } from './hand-motion.js';
 import { CARD_ENTER_MS, LEADING_CARD_SCALE, COMPACT_LEADING_CARD_SCALE, TableMotion } from './table-motion.js';
 import { MEDIA_QUERIES, tableLayoutMode } from './breakpoints.js';
 import { frameScheduler } from './frame-scheduler.js';
 import { createLayoutScheduler } from './layout-scheduler.js';
-import { updateTableLayout } from './table-layout-dom.js';
+import { deriveFeedback } from './ui/feedback-events.ts';
+import { positionFeltReadouts, updateTableLayout } from './table-layout-dom.js';
 import { tableViewKey } from './ui-regions.js';
 import { playBlockedReason, isSwipe, autoSelectedCard, sortCards } from './hand-model.js';
 import { readRoomRecoveries, saveRoomRecovery, removeRoomRecovery } from './room-recovery.js';
@@ -63,6 +64,7 @@ function updateOnlineCount() {
 }
 
 let tableScene, scenePending = false, sceneFailed = false;
+let graphicsTier = readGraphicsTier();
 let tableLayoutSnapshot = null;
 function syncSceneOverlays() {
   social.setSuppressed(!!(scoresOpen || menuOpen || lastTrickOpen || rulesOpen || confirmation || modalIsOpen()));
@@ -78,6 +80,10 @@ const sceneOverlayObserver = new MutationObserver(records => {
 let refreshHandOnLayout = false;
 const layoutSchedule = createLayoutScheduler(({force}) => {
   if (updateLayoutMetrics(force)) tableScene?.resize();
+  if (tableLayoutSnapshot?.table.isConnected) {
+    const deck = document.body.classList.contains('has-webgl') ? tableScene?.deckScreenRect() : null;
+    positionFeltReadouts(tableLayoutSnapshot, deck);
+  }
   social?.positionNotices();
   qualityHint.refresh();
   if (refreshHandOnLayout) {
@@ -110,41 +116,40 @@ motionMedia.addEventListener('change', () => {
   layoutSchedule.request({force:true}); htmlFrame.request(); tableScene?.requestDraw();
 });
 function syncScene() {
-  const target = document.querySelector('.table') || document.querySelector('.hero');
-  let mount = document.querySelector('#scene-host');
-  if (target && !mount) {
-    mount = document.createElement('div'); mount.id = 'scene-host';
-    mount.className = 'scene-host'; mount.setAttribute('aria-hidden', 'true');
-    target.prepend(mount);
-  }
   if (!state) tableMotion.sync(null);
+  if (!state || graphicsTier === 'pure-2d' || sceneFailed) {
+    if (tableScene?.host) tableScene.attach(null, null);
+    document.body.classList.remove('has-webgl');
+    return;
+  }
+  const mount = document.querySelector('#scene-host');
+  if (!mount) return;
   if (tableScene) {
     syncSceneOverlays();
-    tableScene.motion = tableMotion; tableScene.viewer = me;
-    tableScene.attach(mount, state, {deferResize:true}); layoutSchedule.request();
-  }
-  else if (target && !scenePending && !sceneFailed) {
+    tableScene.motion = tableMotion;
+    tableScene.viewer = me;
+    const low = graphicsTier === 'smooth-3d';
+    if (tableScene.low !== low) tableScene.setLow(low);
+    tableScene.attach(mount, state, {deferResize:true, serverClockOffset});
+    layoutSchedule.request();
+  } else if (!scenePending) {
     scenePending = true;
     import('./table-scene.js').then(({ TableScene }) => {
-      try {
-        tableScene = new TableScene({onInvalidate:() => {
-          layoutSchedule.request({force:true}); htmlFrame.request();
-        }, onQualitySuggestion: time => qualityHint.suggest(time)});
-        updateTrumpMotion(); syncScene(); updateGraphicsButton();
-      } catch {
-        sceneFailed = true; document.body.classList.remove('has-webgl'); updateGraphicsButton();
-      }
-    }).catch(() => { sceneFailed = true; updateGraphicsButton(); });
+      scenePending = false;
+      // A room can close or switch to 2D while the chunk is in flight.
+      if (!state || graphicsTier === 'pure-2d') return;
+      tableScene = new TableScene({onInvalidate:() => {
+        layoutSchedule.request({force:true}); htmlFrame.request();
+      }, onQualitySuggestion: time => qualityHint.suggest(time)});
+      updateTrumpMotion();
+      syncScene();
+    }).catch(() => {
+      scenePending = false;
+      sceneFailed = true;
+      syncScene();
+      updateUIDraft({sceneFailed});
+    });
   }
-}
-function updateGraphicsButton() {
-  const button = document.querySelector('#graphics');
-  if (!button) return;
-  button.textContent = sceneFailed ? '◇ 2D 模式' : tableScene?.low ? '◇ 省电' : '◇ 3D 质感';
-  button.disabled = sceneFailed || !tableScene;
-  button.setAttribute('aria-label', sceneFailed ? 'WebGL 不可用，已自动使用二维界面' : '切换三维画面质量与省电模式');
-  button.setAttribute('aria-pressed', String(!!tableScene?.low));
-  qualityHint.refresh();
 }
 
 const $ = s => document.querySelector(s);
@@ -174,13 +179,14 @@ const handMotion = new HandMotion(showHoveredCard, {retainNodes:false, bindEvent
 const tableMotion = new TableMotion();
 const trumpReveal = new TrumpReveal();
 const scoreBubbles = new ScoreBubbles();
+let feedback = { feed: [] };
 const qualityHint = new GraphicsQualityHint({
-  canShow: () => !!tableScene && !tableScene.low && !sceneFailed && !document.hidden && document.hasFocus()
+  canShow: () => graphicsTier === 'standard-3d' && !!tableScene && !sceneFailed && !document.hidden && document.hasFocus()
     && state?.phase === 'play' && !state.lifecycle?.paused && !state.lifecycle?.reconnecting && !state.lifecycle?.continuationVote
     && (practice || networkReady) && !menuOpen && !scoresOpen && !rulesOpen && !confirmation && !settingsOpen && !modalIsOpen()
     && !state.foresightActive && !tableMotion.isAnimating()
     && (spectating || state.players[state.turn]?.id !== me),
-  lower: () => { if (tableScene) { tableScene.setLow(true); updateGraphicsButton(); } },
+  lower: () => applyGraphicsTier('smooth-3d'),
 });
 globalThis.addEventListener('blur', () => qualityHint.dismiss());
 document.addEventListener('visibilitychange', () => { if (document.hidden) qualityHint.dismiss(); });
@@ -329,6 +335,10 @@ const actions = {
   changeSettings,
   toggleTableMenu,
   closeTableMenu: () => closeTableMenu(true),
+  focusScorePlayer(id) {
+    scoreSource = scoreSource === id ? null : id;
+    updateUIDraft({scoreSource});
+  },
   selectScoreTab(tab) {
     scoreTab = tab;
     updateUIDraft({scoreTab});
@@ -364,7 +374,8 @@ function uiModel() {
     pendingBid: pendingBid?.value ?? null, pendingTrump: pendingTrump?.suit ?? null, quickPlay, lastTrickOpen,
     pendingSettlement: !!pendingSettlement, settlementBoardPeek, scoresOpen, menuOpen, scoreSource, scoreTab, settingsOpen, rulesOpen,
     confirmation, continuationMinimized, disconnected: navigator.onLine === false, serverClockOffset,
-    turnSound, actions, roomEpoch, ruleDraft, cardTiming: id => tableMotion.timing(id),
+    feedback: practice || networkReady ? feedback : undefined,
+    graphicsTier, sceneFailed, turnSound, actions, roomEpoch, ruleDraft, cardTiming: id => tableMotion.timing(id),
   };
 }
 function render() {
@@ -420,7 +431,6 @@ function render() {
     return;
   }
   returnRooms = [];
-  if (['lobby','roundEnd','finished'].includes(state.phase)) void preloadCardFaces();
   const settlementContext = `${room}:${state.round}:${state.completedTricks}:${state.phase}`;
   if (pendingSettlement && (pendingSettlement.context !== settlementContext || !networkReady && !practice || state.lifecycle?.resultsConfirmed?.includes(me))) pendingSettlement = null;
   const context = pendingContext();
@@ -559,11 +569,20 @@ function toggleSettlementPeek() {
   tableScene?.requestDraw();
 }
 function toggleGraphics() {
-  if (!tableScene) return;
+  if (sceneFailed) return;
+  applyGraphicsTier(nextGraphicsTier(graphicsTier));
+}
+function applyGraphicsTier(tier) {
   qualityHint.once.consumed = true;
   qualityHint.dismiss();
-  tableScene.setLow(!tableScene.low);
-  updateGraphicsButton();
+  graphicsTier = tier;
+  saveGraphicsTier(tier);
+  updateUIDraft({graphicsTier});
+  syncScene();
+  if (state) {
+    layoutSchedule.request({force:true});
+    htmlFrame.request();
+  }
 }
 function toggleTrumpMotion() {
   trumpMotionPreference = String(document.body.dataset.trumpMotion !== 'on');
@@ -618,7 +637,7 @@ function syncPresentation() {
   social.positionNotices?.();
   if (structureChanged) layoutSchedule.request({force:true});
   else layoutSchedule.request();
-  const observed = '.table,.own-badge,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.north-badge,.turn-status-dock,.lifecycle-banner,#notice,.play-confirm,.table-result,.opponents .player,.spectator-banner,.spectator-activity' + (state?.foresightActive ? ',.foresight-heading' : '');
+  const observed = '.table,.own-badge,.action-panel,.hand-section,.concealed-hand,.game-toolbar,.north-badge,.turn-status-dock,.lifecycle-banner,#notice,.play-confirm,.play-guidance,.table-result,.opponents .player,.spectator-banner,.spectator-activity' + (state?.foresightActive ? ',.foresight-heading' : '');
   const layoutNodes = new Set(document.querySelectorAll(observed));
   for (const node of observedLayoutNodes) {
     if (!layoutNodes.has(node)) { tableLayoutObserver.unobserve(node); observedLayoutNodes.delete(node); }
@@ -626,7 +645,7 @@ function syncPresentation() {
   for (const node of layoutNodes) {
     if (!observedLayoutNodes.has(node)) { tableLayoutObserver.observe(node); observedLayoutNodes.add(node); }
   }
-  syncScene(); updateGraphicsButton();
+  syncScene();
   if (trumpReveal.effect && !trumpReveal.root) layoutSchedule.flush();
   let deckRect = null;
   if (trumpReveal.effect?.type === 'reveal' && !trumpReveal.root) {
@@ -711,8 +730,8 @@ const htmlFrame = frameScheduler.add(frameTime => {
   const sample = tableMotion.snapshot(frameTime);
   drawHTMLCards(sample);
   const revealDelay = trumpReveal.nextUpdateDelay();
-  const delays = [sample.nextDelay, revealDelay, scoreBubbles.draw()].filter(delay => delay !== null);
-  return delays.length ? Math.min(...delays) : null;
+  const delay = Math.min(sample.nextDelay ?? Infinity, revealDelay ?? Infinity, scoreBubbles.draw() ?? Infinity);
+  return Number.isFinite(delay) ? delay : null;
 });
 function cacheHTMLCards() {
   htmlLinks = $('.played-links');
@@ -734,7 +753,7 @@ function drawHTMLCards(sample = tableMotion.snapshot()) {
       const visibility = sample.labelOpacity === 0 ? 'hidden' : '';
       if (label.style.visibility !== visibility) label.style.visibility = visibility;
     }
-    if (!card) continue;
+    if (!card || webgl && !shadow) continue;
     const pose = sample.poses.get(id);
     if (!pose) continue;
     const current = anchor?.node === node ? anchor : null;
@@ -743,14 +762,15 @@ function drawHTMLCards(sample = tableMotion.snapshot()) {
       ['--from-x', '--from-y', '--winner-dx', '--winner-dy'].map(offset);
     const x = fromX * (1 - pose.enter) + winnerDx * pose.collect;
     const y = fromY * (1 - pose.enter) + winnerDy * pose.collect - pose.lift;
-    const angle = current?.angle ?? offset('--table-angle');
-    const transform = `translate(${x}px, ${y}px) perspective(900px) rotateX(32deg) rotateZ(${angle}deg) scale(${pose.scale})`;
     const opacity = String(pose.enter * pose.opacity);
     if(shadow) {
-      shadow.style.transform=`translate(${x}px, ${y}px) scale(${pose.scale})`;
-      shadow.style.opacity=opacity;
+      const transform = `translate(${x}px, ${y}px) scale(${pose.scale})`;
+      if (shadow.style.transform !== transform) shadow.style.transform = transform;
+      if (shadow.style.opacity !== opacity) shadow.style.opacity = opacity;
     }
-    if(webgl)continue;
+    if (webgl) continue;
+    const angle = current?.angle ?? offset('--table-angle');
+    const transform = `translate(${x}px, ${y}px) perspective(900px) rotateX(32deg) rotateZ(${angle}deg) scale(${pose.scale})`;
     if (card.style.transform !== transform) card.style.transform = transform;
     if (card.style.opacity !== opacity) card.style.opacity = opacity;
   }
@@ -763,11 +783,11 @@ function updateLayoutMetrics(force = false) {
   }
   return updateTableLayout({
     state, me, spectating, tableMotion, playOrigins: handPlayOrigins, reducedMotion: motionMedia.matches, force,
-    feltBounds: (width, height, compact) => tableScene?.feltScreenBounds(width, height, compact),
+    feltBounds: (width, height, compact) => tableScene?.host ? tableScene.feltScreenBounds(width, height, compact) : null,
     onLayoutSnapshot(snapshot) {
       tableLayoutSnapshot = snapshot;
       for (const card of htmlCards) card.anchor = snapshot.cards.get(card.id);
-      tableScene?.setLayoutSnapshot(snapshot);
+      if (tableScene?.host) tableScene.setLayoutSnapshot(snapshot);
     },
     onLayoutInvalidated: () => layoutSchedule.request(),
   });
@@ -779,6 +799,11 @@ function changeSettings(open) {
   updateUIDraft({settingsOpen});
 }
 let countdownTimer;
+let lastClockState, lastClockTime;
+function crossedSecond(deadline, now) {
+  return Number.isFinite(deadline) && deadline > lastClockTime &&
+    Math.ceil((deadline - now) / 1000) !== Math.ceil((deadline - lastClockTime) / 1000);
+}
 function updateCountdown() {
   const now = Date.now() + serverClockOffset;
   const life = state?.lifecycle;
@@ -792,7 +817,16 @@ function updateCountdown() {
       (state.phase === 'roundEnd' && (future(life?.collectionAt) || future(life?.resultsDeadline)))
     ))
   );
-  if (state && !pageSuspended) tickClock(now);
+  // Compare seconds relative to each deadline, including fractional server offsets.
+  if (!state || pageSuspended) lastClockState = null;
+  else if (lastClockState !== state || now < lastClockTime || crossedSecond(state.turnDeadline, now) ||
+      crossedSecond(life?.nextTrickAt, now) || crossedSecond(life?.collectionAt, now) ||
+      crossedSecond(life?.resultsDeadline, now) || crossedSecond(life?.retentionDeadline, now) ||
+      crossedSecond(life?.reconnectUntil, now) || crossedSecond(life?.continuationVote?.deadline, now)) {
+    lastClockState = state;
+    lastClockTime = now;
+    tickClock(now);
+  }
   if (active && countdownTimer == null) countdownTimer = setInterval(updateCountdown, 250);
   if (!active && countdownTimer != null) { clearInterval(countdownTimer); countdownTimer = null; }
 }
@@ -1111,6 +1145,8 @@ function updateEventEffects(initial = seenEventSeq == null, prev) {
   updateTableAudio(state, prev, initial);
   syncRuleDraft();
   const seq = state?.eventSeq || 0;
+  feedback = deriveFeedback(prev, state, feedback, { initial: initial || seenEventSeq == null,
+    serverNow: Date.now() + serverClockOffset });
   scoreBubbles.sync(state, {initial:initial || seenEventSeq == null, scope:roomEpoch, serverNow:Date.now() + serverClockOffset});
   trumpReveal.sync(state, { initial: initial || seenEventSeq == null, scope: roomEpoch,
     serverNow: Date.now() + serverClockOffset, motion: document.body.dataset.trumpMotion !== 'off' && !motionMedia.matches });

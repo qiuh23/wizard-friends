@@ -104,7 +104,7 @@ test('home overlays freeze the scene clock and the lobby clears sample cards on 
   assert.equal(scene.trump.visible, true);
 });
 
-test('flat played cards use a physical edge, unlit art, and the rule engine leader without an elevated shadow caster',async t=>{
+test('flat played cards use a physical edge, lit paper, and the rule engine leader without an elevated shadow caster',async t=>{
   const original=globalThis.matchMedia;
   globalThis.matchMedia=()=>({matches:false});
   t.after(()=>{if(original)globalThis.matchMedia=original;else delete globalThis.matchMedia;});
@@ -119,8 +119,8 @@ test('flat played cards use a physical edge, unlit art, and the rule engine lead
     assert.equal(group.rotation.x,0);
     assert.equal(group.userData.target.y,.382);
     assert.equal(group.userData.face.rotation.x,-Math.PI/2);
-    assert.equal(group.userData.face.material.isMeshBasicMaterial,true);
-    assert.equal(group.userData.face.material.toneMapped,false);
+    assert.equal(group.userData.face.material.isMeshStandardMaterial,true);
+    assert.equal(group.userData.face.material.toneMapped,true);
     assert.equal(group.userData.face.material.fog,false);
     assert.equal(group.userData.rim.visible,id==='b');
     assert.equal(group.userData.rimBack.visible,id==='b');
@@ -128,6 +128,26 @@ test('flat played cards use a physical edge, unlit art, and the rule engine lead
     assert.equal(group.userData.rimBack.material.color.getHexString(),'0d2230');
   }
   assert.equal(scene.cards.size,2);
+  const environment = scene.scene.environment = new THREE.Texture();
+  const wizard = {player:2,card:{id:'w',kind:'wizard'}};
+  const jester = {player:3,card:{id:'j',kind:'jester'}};
+  scene.state = {phase:'play',trump:'red',options:{deckMode:'standard'}};
+  TableScene.prototype.updateCards.call(scene,[...entries,wizard,jester],scene.state);
+  TableScene.prototype.updateAssetLighting.call(scene);
+  for (const [id,group] of scene.cards) {
+    const {face,edge,sheen} = group.userData;
+    assert.equal(face.material.envMap,environment);
+    assert.equal(edge.material.envMap,environment);
+    assert.equal(face.material.roughnessMap,scene.cardGeometry.paper);
+    assert.ok(sheen.material.isShaderMaterial);
+    assert.equal(sheen.material.name,({w:'wizard',j:'jester'})[id] ?? 'trump');
+    assert.equal(sheen.material.depthWrite,false);
+    assert.equal(sheen.position.y,face.position.y+.0008);
+  }
+  scene.scene.environment = null;
+  TableScene.prototype.updateAssetLighting.call(scene);
+  assert.equal(scene.cards.get('w').userData.face.material.envMap,null);
+  environment.dispose();
 });
 
 test('high-contrast rim follows Wizard, Jester, trump, led-suit and mono ties after every play',async t=>{
@@ -224,7 +244,7 @@ test('mobile candle footprints retain their 21/24 px budget instead of shrinking
       const pixels=Math.abs(b.x-a.x)*width/2;
       assert.ok(Math.abs(pixels-(compact?24:21))<1e-7,`${width}x${height}: ${pixels}`);
     }
-    if(compact) { assert.equal(props[1].visible,true,'high quality retains the crystal'); assert.ok([props[0],props[2],props[3]].every(p=>p.visible === (width >= 640))); }
+    if(compact) { assert.equal(props[1].visible,true,'high quality retains the crystal'); assert.equal(props[2].visible,true); assert.ok([props[0],props[3]].every(p=>p.visible === (width >= 640))); }
   }
 });
 
@@ -431,9 +451,12 @@ test('special arrivals shimmer once, ordinary cards stay quiet and the last cove
     assert.equal(hex(0), kind === 'wizard' ? 'f5dfaf' : tint);
     table.cardsDirty = true;
     table.setGameOverlayOpen(true);
-    assert.equal(table.animate(landing + 679), 0);
+    assert.equal(table.animate(landing + 679), null);
+    assert.ok(table.sparkles.hasActive);
+    table.setGameOverlayOpen(false);
     assert.equal(table.animate(landing + 680), null);
     assert.equal(table.sparkles.hasActive, false);
+    table.setGameOverlayOpen(true);
     const draws = render.mock.callCount();
     assert.equal(table.animate(landing + 681), null);
     assert.equal(render.mock.callCount(), draws);
@@ -497,7 +520,7 @@ test('WebGL sleeps through trick review and wakes to animate collection', async 
     };
     const render = t.mock.fn();
     const scene = Object.assign(Object.create(TableScene.prototype), {
-      mode: 'game', gameOverlayOpen: phase === 'roundEnd', assets: { hasActiveTransition: false },
+      mode: 'game', gameOverlayOpen: false, assets: { hasActiveTransition: false },
       host: { isConnected: true }, motion, cards: new Map([[card.id, group]]), renderer: { render },
       dust: new THREE.Group(), orb: new THREE.Group(), trump: { visible: false }, assetLighting: {},
       updateAssetLighting() {},
@@ -513,10 +536,13 @@ test('WebGL sleeps through trick review and wakes to animate collection', async 
     assert.equal(frame, undefined);
     assert.equal(timer?.at, wakeAt - 16);
 
-    if (scene.gameOverlayOpen) {
+    if (phase === 'roundEnd') {
       const draws = render.mock.callCount();
-      assert.equal(scene.animate(now), wakeAt - now);
+      scene.setGameOverlayOpen(true);
+      assert.equal(scene.animate(now), null);
       assert.equal(render.mock.callCount(), draws);
+      scene.setGameOverlayOpen(false);
+      assert.equal(scene.animate(now), wakeAt - now);
     }
     scene.paused = true;
     assert.equal(scene.animate(now), null);

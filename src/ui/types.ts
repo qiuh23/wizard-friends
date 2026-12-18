@@ -4,7 +4,7 @@ export type Suit = 'blue' | 'red' | 'green' | 'yellow';
 export interface CardView { id?: string; kind: 'number' | 'wizard' | 'jester'; suit?: Suit; rank?: number }
 export interface PlayerView {
   id: string; name: string; online: boolean; bot: boolean; botDifficulty?: string;
-  nicknameId?: string; nicknameBadge?: number; automaticName?: boolean;
+  monoSuit?: Suit; nicknameId?: string; nicknameBadge?: number; automaticName?: boolean;
   score: number; matchWins?: number; won: number; bid: number | null;
   bidSubmitted: boolean; count: number; hand?: CardView[];
 }
@@ -21,7 +21,8 @@ export interface GameView {
   foresightActive: boolean; spectatorCount?: number; turnDeadline?: number | null;
   trick: {player: number; card: CardView}[];
   playedCards?: {player: number; card: CardView}[];
-  events?: {type: string; round: number; trick?: number; completedTricks?: number}[];
+  eventSeq?: number;
+  events?: {seq: number; time: number; player?: number; winner?: number; card?: CardView; type: string; round: number; trick?: number; completedTricks?: number}[];
   history: {round: number; cardsPerRound?: number; result: RoundResult[]}[];
   log: string[]; publicEvents?: {seq: number; text: string}[];
   lifecycle?: {
@@ -33,7 +34,7 @@ export interface GameView {
     continuationVote?: { accepted: string[]; voters: string[]; deadline: number };
   };
 }
-export type ScoreTab = 'ranking' | 'history' | 'log';
+export type ScoreTab = 'ranking' | 'matrix' | 'history' | 'log';
 export type HandSort = 'suit' | 'rank';
 export type LobbyPanel = 'players' | 'rules';
 export interface UIActions {
@@ -78,6 +79,7 @@ export interface UIActions {
   changeSettings(open: boolean): void;
   toggleTableMenu(): void;
   closeTableMenu(): void;
+  focusScorePlayer(id: string): void;
   selectScoreTab(tab: ScoreTab): void;
   toggleScores(): void;
   closeScores(): void;
@@ -105,8 +107,11 @@ export interface UIModel {
   returnRooms: {room: string; role: string}[]; practiceSaved: boolean;
   lobbyPanel: LobbyPanel; preferredBotDifficulty: string; practiceSeconds: number; status: string;
   selectedCard: string | null; hoveredCard: string | null; handExpanded: boolean; handPeekOpen: boolean;
+  graphicsTier?: 'standard-3d' | 'smooth-3d' | 'pure-2d';
+  sceneFailed?: boolean;
   pendingBid: number | null; pendingTrump: Suit | null; quickPlay: boolean; lastTrickOpen: boolean;
   handSort: HandSort; foresightSort: HandSort | null; pendingPlay: boolean; pendingSettlement: boolean; settlementBoardPeek: boolean;
+  feedback?: import('./feedback-events').Feedback;
   scoreTab: ScoreTab; disconnected?: boolean; serverClockOffset?: number;
   scoresOpen: boolean; menuOpen: boolean; scoreSource: string | null; settingsOpen: boolean; rulesOpen: boolean;
   confirmation?: {id: string; title: string; message: string} | null; continuationMinimized: boolean;

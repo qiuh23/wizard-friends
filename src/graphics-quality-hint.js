@@ -27,7 +27,7 @@ export class GraphicsQualityHint {
     this.nextAttempt = time + 1000;
     const node = this.doc.createElement('aside');
     node.className = 'graphics-quality-hint'; node.setAttribute('aria-label', '画质建议');
-    node.innerHTML = '<span role="status">画面持续卡顿？可试试省电模式。</span><div><button type="button" data-quality-lower>降低画质</button><button type="button" data-quality-keep>保持高画质</button><button type="button" data-quality-close aria-label="关闭画质建议">×</button></div>';
+    node.innerHTML = '<span role="status">画面持续卡顿？试试流畅 3D。</span><div><button type="button" data-quality-lower>切换到流畅 3D</button><button type="button" data-quality-keep>保持标准 3D</button><button type="button" data-quality-close aria-label="关闭画质建议">×</button></div>';
     node.style.visibility = 'hidden'; this.doc.body.append(node); this.node = node;
     if (!this.position()) { node.remove(); this.node = null; return false; }
     node.querySelector('[data-quality-lower]').onclick = () => { if (this.node !== node) return; this.dismiss(); this.lower(); };

@@ -1,3 +1,4 @@
+import { checkHomeLoading } from './home-loading-check.mjs';
 // Local/manual WebGL regression. No test globals ship in the application.
 import fs from 'node:fs';
 import { chromium, expect } from '@playwright/test';
@@ -41,6 +42,7 @@ async function open(width, height, count = 6, fail = false) {
     await route.fulfill({ response, body: (await response.text()).replace('this.buildTrump();', 'this.buildTrump();window.__wizardAssetsScene=this;') });
   });
   if (fail) await page.route('**/wizard_table_felt.glb', route => route.fulfill({ status: 404, body: 'Test missing asset' }));
+  if (!count) return { context, page, home: await checkHomeLoading(page, base, { cycle: true }) };
   await page.goto(base); await page.waitForFunction(() => window.__wizardAssetsScene?.assets && document.body.classList.contains('has-webgl'));
   await page.evaluate(() => window.__wizardAssetsScene.assetLoad);
   return { context, page };
@@ -78,7 +80,13 @@ async function inspect(page) {
 }
 try {
   for (const [width, height, count] of [[1440,900,0],[1440,900,3],[1440,900,6],[390,844,6],[844,390,6],[667,300,6]]) {
-    const { context, page } = await open(width, height, count);
+    const { context, page, home } = await open(width, height, count);
+    if (home) {
+      await page.screenshot({ path: `${out}/hero-${width}x${height}.png` });
+      results.push({ width, height, count, ...home });
+      await context.close();
+      continue;
+    }
     const result = await inspect(page); expect(result.status).toBe('ready'); expect(result.legacyOff).toBe(true);
     expect(result.points).toBe(6);
     expect(result.lights).toBeLessThanOrEqual(9); expect(result.overflow).toBe(false);
@@ -87,8 +95,8 @@ try {
     expect(result.orb.leftWarmth).toBeGreaterThan(result.orb.rightWarmth);
     expect(result.orb.sourceError).toBeLessThan(1e-6);
     expect(result.orb.pointVisible).toBe(true); expect(result.orb.lanternVisible).toBe(true);
-    if (count) for (const face of result.cardFaces) { expect(face.type).toBe('MeshBasicMaterial'); expect(face.toneMapped).toBe(false); expect(face.fog).toBe(false); expect(face.y).toBeCloseTo(.382, 10); }
-    await page.screenshot({ path: `${out}/${count ? `${count}-players` : 'hero'}-${width}x${height}.png` });
+    for (const face of result.cardFaces) { expect(face.type).toBe('MeshStandardMaterial'); expect(face.toneMapped).toBe(true); expect(face.fog).toBe(false); expect(face.y).toBeCloseTo(.382, 10); }
+    await page.screenshot({ path: `${out}/${count}-players-${width}x${height}.png` });
     const repeats = [];
     for (let i = 0; i < 6; i++) {
       await page.evaluate(async i => { const s = window.__wizardAssetsScene; s.setLow(i % 2 === 0); await s.assetLoad; s.resize(); }, i);

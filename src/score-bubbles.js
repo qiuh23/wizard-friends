@@ -38,7 +38,7 @@ export class ScoreBubbles {
       const delta = this.effect.results.get(avatar.closest('[data-player-details]').dataset.playerDetails);
       if (delta === undefined || this.nodes.has(avatar)) continue;
       const node = avatar.ownerDocument.createElement('span');
-      node.className = `round-score-bubble ${delta >= 0 ? 'score-gain' : 'score-loss'}`;
+      node.className = `round-score-bubble score-delta-pill ${delta >= 0 ? 'score-gain' : 'score-loss'}`;
       node.innerHTML = `${icon(delta >= 0 ? 'check' : 'miss')}<span>${delta >= 0 ? '+' : ''}${delta}</span>`;
       node.setAttribute('aria-hidden', 'true');
       node.style.animationDuration = `${SCORE_BUBBLE_MS}ms`;

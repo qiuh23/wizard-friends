@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readLowGraphics, saveLowGraphics, SlowFrameAdviser, QualityHintOnce, QUALITY_HINT_SEEN_KEY } from '../src/graphics-quality.js';
+import { GRAPHICS_TIERS, GRAPHICS_TIER_KEY, GRAPHICS_PREFERENCE_KEY, readGraphicsTier, saveGraphicsTier,
+  nextGraphicsTier, readLowGraphics, saveLowGraphics, SlowFrameAdviser, QualityHintOnce, QUALITY_HINT_SEEN_KEY } from '../src/graphics-quality.js';
 import { GraphicsQualityHint, qualityHintPosition } from '../src/graphics-quality-hint.js';
 import * as THREE from 'three';
 import { FrameScheduler } from '../src/frame-scheduler.js';
@@ -17,6 +18,31 @@ test('fresh phone/desktop defaults high, only explicit true stays low, persisten
   }
   assert.equal(readLowGraphics(blocked), false); assert.doesNotThrow(() => saveLowGraphics(true, blocked));
 });
+test('three tiers cycle, migrate legacy choices without writes and tolerate blocked storage', () => {
+  assert.deepEqual(GRAPHICS_TIERS, ['standard-3d', 'smooth-3d', 'pure-2d']);
+  assert.equal(GRAPHICS_TIER_KEY, 'wizard-graphics-tier');
+  const store = storage();
+  assert.equal(readGraphicsTier(store), 'standard-3d');
+  store.setItem(GRAPHICS_PREFERENCE_KEY, 'true');
+  assert.equal(readGraphicsTier(store), 'smooth-3d');
+  assert.equal(store.data.size, 1);
+  for (const tier of ['pure-2d', ...GRAPHICS_TIERS]) {
+    assert.equal(nextGraphicsTier(readGraphicsTier(store)), tier);
+    saveGraphicsTier(tier, store);
+    assert.equal(readGraphicsTier(store), tier);
+    assert.equal(store.getItem(GRAPHICS_TIER_KEY), tier);
+    assert.equal(store.getItem(GRAPHICS_PREFERENCE_KEY), String(tier !== 'standard-3d'));
+    assert.equal(readLowGraphics(store), tier === 'smooth-3d');
+    assert.doesNotThrow(() => saveGraphicsTier(tier, blocked));
+  }
+  saveLowGraphics(false, store);
+  assert.equal(readGraphicsTier(store), 'standard-3d');
+  saveLowGraphics(true, store);
+  assert.equal(readGraphicsTier(store), 'smooth-3d');
+  assert.equal(readGraphicsTier(blocked), 'standard-3d');
+  assert.equal(nextGraphicsTier('invalid'), 'standard-3d');
+});
+
 function stream(adviser, { time = 6000, delta = 100, delay = 33, count = 60, eligible = true } = {}) {
   let advised = 0;
   for (let i = 0; i < count; i++, time += delta) if (adviser.sample(time, delay, eligible)) advised++;
@@ -27,6 +53,10 @@ test('sustained genuinely missed cadence advises without changing settings', () 
   assert.equal(stream(adviser, { count: 50 }).advised, 0, 'two complete windows required');
   assert.equal(adviser.sample(11000, 33, true), true);
   assert.equal(readLowGraphics(storage()), false);
+});
+test('standard telemetry cadence distinguishes the 66 ms pulse from sustained stalls', () => {
+  assert.equal(stream(new SlowFrameAdviser(), {delta:70, delay:66, count:200}).advised, 0);
+  assert.ok(stream(new SlowFrameAdviser(), {delta:190, delay:66, count:60}).advised > 0);
 });
 test('intentional 20/30 Hz and normal 30/60 Hz card motion never trigger', () => {
   for (const [delta, delay] of [[50,50],[50,33],[33.4,33],[33.4,0],[16.7,0]]) {
@@ -130,7 +160,7 @@ test('TableScene setter is the only quality transition, persists across scenes a
   assert.doesNotThrow(()=>TableScene.prototype.setLow.call(scene,false));assert.equal(scene.low,false);
 });
 
-test('actual TableScene animate return values preserve ambient, card-motion and paused/reduced demand', async t => {
+test('actual TableScene sleeps at rest and paces active card motion by quality', async t => {
   const originalMedia=globalThis.matchMedia,originalDoc=globalThis.document;
   const media={matches:false};globalThis.matchMedia=()=>media;globalThis.document={hidden:false};
   t.after(()=>{if(originalMedia)globalThis.matchMedia=originalMedia;else delete globalThis.matchMedia;
@@ -143,12 +173,12 @@ test('actual TableScene animate return values preserve ambient, card-motion and 
   let renders=0;const scene={host:{isConnected:true},mode:'game',motion,assetLighting:{},low:false,paused:false,
     dust:new THREE.Object3D(),orb:{rotation:{}},trump:{visible:false},cards:new Map(),drawCards(){},updateAssetLighting(){},
     renderer:{render(){renders++;}}};
-  assert.equal(TableScene.prototype.animate.call(scene,now),33);
+  assert.equal(TableScene.prototype.animate.call(scene,now),null);
   state.trick.push({card:{id:'red-1'},player:0});
   state.events.push({type:'play',round:1,card:{id:'red-1'},time:0});motion.sync(state,{serverNow:0});
   now=50;assert.equal(TableScene.prototype.animate.call(scene,now),0);
   scene.low=true;assert.equal(TableScene.prototype.animate.call(scene,now),33);
-  now=2000;assert.equal(TableScene.prototype.animate.call(scene,now),50);
+  now=2000;assert.equal(TableScene.prototype.animate.call(scene,now),null);
   scene.paused=true;assert.equal(TableScene.prototype.animate.call(scene,now),null);
   scene.paused=false;media.matches=true;assert.equal(TableScene.prototype.animate.call(scene,now),null);
   globalThis.document.hidden=true;const before=renders;assert.equal(TableScene.prototype.animate.call(scene,now),null);assert.equal(renders,before);
@@ -165,7 +195,7 @@ test('default browser timers never receive the hint object as their native recei
   assert.equal(hint.suggest(0),true);callback();assert.equal(hint.node,null);assert.equal(cleared,true);
 });
 
-test('a game overlay sleeps when idle, finishes requested frames and wakes as soon as it closes', async t => {
+test('a game overlay suppresses even active frames and wakes as soon as it closes', async t => {
   const previous = globalThis.document;
   globalThis.document = { hidden: false };
   t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
@@ -185,17 +215,15 @@ test('a game overlay sleeps when idle, finishes requested frames and wakes as so
   assert.equal(render.mock.callCount(), 0);
   table.requestDraw();
   assert.equal(table.animate(1016), null);
-  assert.equal(render.mock.callCount(), 1);
   animating = true;
-  assert.equal(table.animate(1032), 0);
-  animating = false;
-  assert.equal(table.animate(1048), null);
-  assert.equal(render.mock.callCount(), 3);
   activeAura = true;
-  assert.equal(table.animate(1064), 0);
-  activeAura = false;
-  assert.equal(table.animate(1080), null);
+  assert.equal(table.animate(1032), null);
+  assert.equal(render.mock.callCount(), 0);
+  assert.equal(request.mock.callCount(), 0);
   table.setGameOverlayOpen(false);
-  assert.equal(request.mock.callCount(), 2);
-  assert.equal(table.animate(1100), 33);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(table.animate(1100), 0);
+  animating = activeAura = false;
+  assert.equal(table.animate(1200), null);
+  assert.equal(render.mock.callCount(), 2);
 });
