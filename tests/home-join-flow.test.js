@@ -34,7 +34,7 @@ for(const edition of ['global','cn']) test(`${edition}: modal submit enters a re
   practice:false,spectating:false,isHost:false,networkReady:false,me:'',room:'',roomFromURL:'',storedRoom:'',nickname:'访客',token:crypto.randomUUID(),domestic:edition==='cn',selectedNicknameId:'wizard-cn-02',automaticName:false,
   seenEventSeq:null,selectedCard:null,pendingPlay:null,pendingSettlement:null,serverClockOffset:0,crypto,Date,
   saveName:()=>true,normalizeJoinCode,parseRoomCode:value=>parseRoomCode(value,currentBackend),backendId:()=>currentBackend,FOREIGN_INVITATION,migrateCNGame,
-  floatingLayers:{closeOthers(){}},updateUIDraft(){},resetRoomEffects(){},notify:message=>statuses.push(message),
+  floatingLayers:{closeOthers(){}},syncSceneOverlays(){},updateUIDraft(){},resetRoomEffects(){},notify:message=>statuses.push(message),
   updateEventEffects(){},schedulePersistRoom(){},trumpReveal:{finish(){}},scoreBubbles:{finish(){}},clearRuleDraft(){},syncRuleDraft(){},
   createRoomTransport:connect,stopRoomTransport(){ctx.roomEpoch++;ctx.transport?.stop();},
   render(){if(ctx.state)ctx.joinOpen=false;},

@@ -32,7 +32,7 @@ test('three tiers cycle, migrate legacy choices without writes and tolerate bloc
     assert.equal(readGraphicsTier(store), tier);
     assert.equal(store.getItem(GRAPHICS_TIER_KEY), tier);
     assert.equal(store.getItem(GRAPHICS_PREFERENCE_KEY), String(tier !== 'standard-3d'));
-    assert.equal(readLowGraphics(store), tier === 'smooth-3d');
+    assert.equal(readLowGraphics(store), tier !== 'standard-3d', 'pure 2D remembers the previous smooth setting');
     assert.doesNotThrow(() => saveGraphicsTier(tier, blocked));
   }
   saveLowGraphics(false, store);
@@ -170,7 +170,7 @@ test('actual TableScene sleeps at rest and paces active card motion by quality',
   let now=0;const motion=new TableMotion(()=>now);
   const state={phase:'play',round:1,completedTricks:0,trick:[],events:[]};
   motion.sync(state,{serverNow:0});
-  let renders=0;const scene={host:{isConnected:true},mode:'game',motion,assetLighting:{},low:false,paused:false,
+  let renders=0;const scene={renderCamera:TableScene.prototype.renderCamera,host:{isConnected:true},mode:'game',motion,assetLighting:{},low:false,paused:false,
     dust:new THREE.Object3D(),orb:{rotation:{}},trump:{visible:false},cards:new Map(),drawCards(){},updateAssetLighting(){},
     renderer:{render(){renders++;}}};
   assert.equal(TableScene.prototype.animate.call(scene,now),null);

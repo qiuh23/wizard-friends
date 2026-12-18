@@ -18,7 +18,7 @@ import { readRoomSession, saveRoomSession, clearRoomSession } from './room-sessi
 import { RoomDirectory } from './room-directory.js';
 import { applyPublicAction } from './spectator-events.js';
 import { normalizeOptions, RULE_CHOICES } from './rules-options.js';
-import { readGraphicsTier, saveGraphicsTier, nextGraphicsTier } from './graphics-quality.js';
+import { readGraphicsTier, readLowGraphics, saveGraphicsTier, nextGraphicsTier } from './graphics-quality.js';
 import { captureHand, HandMotion } from './hand-motion.js';
 import { CARD_ENTER_MS, LEADING_CARD_SCALE, COMPACT_LEADING_CARD_SCALE, TableMotion } from './table-motion.js';
 import { MEDIA_QUERIES, tableLayoutMode } from './breakpoints.js';
@@ -68,7 +68,8 @@ let graphicsTier = readGraphicsTier();
 let tableLayoutSnapshot = null;
 function syncSceneOverlays() {
   social.setSuppressed(!!(scoresOpen || menuOpen || lastTrickOpen || rulesOpen || confirmation || modalIsOpen()));
-  tableScene?.setHomeOverlayOpen(!state && !!document.querySelector('dialog[open], #quick-settings[open], .home-directory[open]'));
+  tableScene?.setHomeOverlayOpen(!state && !!(joinOpen || rulesOpen || settingsOpen || confirmation ||
+    document.querySelector('dialog[open], #quick-settings[open], .home-directory[open]')));
   tableScene?.setGameOverlayOpen?.(!!state && !!(scoresOpen || rulesOpen || confirmation || modalIsOpen()));
 }
 const sceneOverlaySelector = 'dialog, #share-link-dialog, #quick-settings, .home-directory';
@@ -115,9 +116,50 @@ motionMedia.addEventListener('change', () => {
   tableMotion.setEmphasisScale(document.body.dataset.tableLayout === 'strip' ? COMPACT_LEADING_CARD_SCALE : LEADING_CARD_SCALE, {immediate:true});
   layoutSchedule.request({force:true}); htmlFrame.request(); tableScene?.requestDraw();
 });
-function syncScene() {
+// Leave a paint between mounting the interactive poster and loading WebGL.
+function afterHomePaint(start) {
+  let idle, timer;
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      if (globalThis.requestIdleCallback) idle = requestIdleCallback(start, { timeout: 120 });
+      else timer = setTimeout(start, 16);
+    });
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    if (idle != null) cancelIdleCallback(idle);
+    if (timer != null) clearTimeout(timer);
+  };
+}
+let cancelHomeLoad;
+async function loadScene() {
+  cancelHomeLoad = null;
+  scenePending = true;
+  try {
+    const { TableScene } = await import('./table-scene.js');
+    // Always mount into the current screen, even if navigation raced the import.
+    if (graphicsTier === 'pure-2d') return;
+    tableScene = new TableScene({onInvalidate:() => {
+      layoutSchedule.request({force:true}); htmlFrame.request();
+    }, onQualitySuggestion: time => qualityHint.suggest(time)});
+    updateTrumpMotion();
+    syncScene();
+  } catch {
+    sceneFailed = true;
+    syncScene();
+    updateUIDraft({sceneFailed});
+  } finally {
+    scenePending = false;
+  }
+}
+function syncScene(immediate = false) {
   if (!state) tableMotion.sync(null);
-  if (!state || graphicsTier === 'pure-2d' || sceneFailed) {
+  const disabled = graphicsTier === 'pure-2d' || sceneFailed;
+  if (disabled || state || immediate) {
+    cancelHomeLoad?.();
+    cancelHomeLoad = null;
+  }
+  if (disabled) {
     if (tableScene?.host) tableScene.attach(null, null);
     document.body.classList.remove('has-webgl');
     return;
@@ -126,29 +168,15 @@ function syncScene() {
   if (!mount) return;
   if (tableScene) {
     syncSceneOverlays();
-    tableScene.motion = tableMotion;
+    tableScene.motion = state ? tableMotion : null;
     tableScene.viewer = me;
     const low = graphicsTier === 'smooth-3d';
     if (tableScene.low !== low) tableScene.setLow(low);
     tableScene.attach(mount, state, {deferResize:true, serverClockOffset});
     layoutSchedule.request();
   } else if (!scenePending) {
-    scenePending = true;
-    import('./table-scene.js').then(({ TableScene }) => {
-      scenePending = false;
-      // A room can close or switch to 2D while the chunk is in flight.
-      if (!state || graphicsTier === 'pure-2d') return;
-      tableScene = new TableScene({onInvalidate:() => {
-        layoutSchedule.request({force:true}); htmlFrame.request();
-      }, onQualitySuggestion: time => qualityHint.suggest(time)});
-      updateTrumpMotion();
-      syncScene();
-    }).catch(() => {
-      scenePending = false;
-      sceneFailed = true;
-      syncScene();
-      updateUIDraft({sceneFailed});
-    });
+    if (state || immediate) void loadScene();
+    else cancelHomeLoad ??= afterHomePaint(loadScene);
   }
 }
 
@@ -323,6 +351,7 @@ const actions = {
   resumeContinuation: () => setContinuationMinimized(false),
   voteContinuation: accept => roomControl('continuationVote', {accept}),
   toggleGraphics,
+  toggleHomeStageMode,
   toggleTrumpMotion,
   toggleQuickPlay,
   toggleTurnSound(event) {
@@ -572,13 +601,18 @@ function toggleGraphics() {
   if (sceneFailed) return;
   applyGraphicsTier(nextGraphicsTier(graphicsTier));
 }
+function toggleHomeStageMode() {
+  if (sceneFailed || state) return;
+  const saved = readLowGraphics() ? 'smooth-3d' : 'standard-3d';
+  applyGraphicsTier(graphicsTier === 'pure-2d' ? saved : 'pure-2d');
+}
 function applyGraphicsTier(tier) {
   qualityHint.once.consumed = true;
   qualityHint.dismiss();
   graphicsTier = tier;
   saveGraphicsTier(tier);
   updateUIDraft({graphicsTier});
-  syncScene();
+  syncScene(true);
   if (state) {
     layoutSchedule.request({force:true});
     htmlFrame.request();
@@ -696,6 +730,7 @@ function setJoinOpen(open, restoreFocus = true) {
   joinOpen = open;
   joinNeedsNickname = open && !domestic && !nickname.trim();
   updateUIDraft({joinOpen, joinNeedsNickname, rulesOpen, settingsOpen}, {sync:open || restoreFocus});
+  syncSceneOverlays();
   if (!open && restoreFocus) restoreDialogFocus(busy ? '#cancel-connect' : '#join-menu', '[data-lobby-navigation]');
 }
 function setRulesOpen(open, trigger) {
@@ -798,6 +833,7 @@ function changeSettings(open) {
   settingsOpen = open;
   if (open) floatingLayers.closeOthers('settings');
   updateUIDraft({settingsOpen});
+  syncSceneOverlays();
 }
 let countdownTimer;
 let lastClockState, lastClockTime;
@@ -1371,7 +1407,7 @@ const detailsLayer = (id, selector) => ({
   close:({restoreFocus}) => {
     const details = $(selector);
     if (details) details.open = false;
-    if (id === 'settings' && settingsOpen) { settingsOpen = false; updateUIDraft({settingsOpen}); }
+    if (id === 'settings' && settingsOpen) changeSettings(false);
     if (restoreFocus) details?.querySelector(':scope > summary')?.focus({preventScroll:true});
   },
 });

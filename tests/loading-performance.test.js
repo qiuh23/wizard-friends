@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { buildSync } from 'esbuild';
 import * as THREE from 'three';
 import { mountUI, homeModel } from './ui-dom.js';
-import { nextGraphicsTier, readGraphicsTier, saveGraphicsTier } from '../src/graphics-quality.js';
+import { nextGraphicsTier, readGraphicsTier, readLowGraphics, saveGraphicsTier } from '../src/graphics-quality.js';
 import { createTableTelemetry } from '../src/rendering/table-telemetry.mjs';
 import { WizardTableAssets } from '../src/rendering/wizard-assets.mjs';
 import { positionFeltReadouts } from '../src/table-layout-dom.js';
@@ -17,7 +17,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const noop = () => {};
 const lobby = { phase: 'lobby', players: [], trick: [] };
 
-test('homeZero3dRequests: bootstrap and main have no static path to the renderer, Three or GLBs', () => {
+test('landingStatic3DModules: bootstrap and main have no static path to the renderer, Three or GLBs', () => {
   const { inputs } = buildSync({ entryPoints: ['src/bootstrap.js'], bundle: true, format: 'esm',
     packages: 'external', write: false, metafile: true, outdir: 'unused', loader: { '.css': 'empty' } }).metafile;
   const visited = new Set();
@@ -72,16 +72,27 @@ test('Vite keeps both landing graphs free of Three modules, scene preloads and m
     }
     // Vite's bootstrap dependency map must preload only the app and its CSS.
     for (const file of [scene,vendor]) assert.ok(!entry.code.includes(file.fileName.split('/').at(-1)));
-    t.diagnostic(`${edition} homeZero3dRequests=true · index/main 0 Three modules · ${total} in ${vendor.fileName} · ${Buffer.byteLength(vendor.code)} bytes`);
+    t.diagnostic(`${edition} landingStatic3DModules=0 · index/main 0 Three modules · ${total} in ${vendor.fileName} · ${Buffer.byteLength(vendor.code)} bytes`);
   }
 });
 
 function controller(loader) {
   const storage = new Map();
-  const classes = new Set();
+  const classes = new Set(), tasks = new Map();
+  let id = 0;
+  const enqueue = fn => { tasks.set(++id,fn); return id; };
+  const cancel = key => tasks.delete(key);
   const context = {
     graphicsTier: 'standard-3d', state: null, scenePending: false, sceneFailed: false, tableScene: null,
-    me: 'self', serverClockOffset: 0, loadScene: loader, nextGraphicsTier, updateUIDraft: noop,
+    me: 'self', serverClockOffset: 0, importChunk: loader, nextGraphicsTier,
+    requestAnimationFrame:enqueue, cancelAnimationFrame:cancel,
+    requestIdleCallback:enqueue, cancelIdleCallback:cancel, setTimeout:enqueue, clearTimeout:cancel,
+    tasks, step() {
+      const [key,fn] = tasks.entries().next().value;
+      tasks.delete(key);
+      fn();
+    },
+    readLowGraphics:()=>readLowGraphics({getItem:k=>storage.get(k)}), updateUIDraft: noop,
     saveGraphicsTier: tier => saveGraphicsTier(tier, {setItem: (k,v) => storage.set(k,v)}),
     saved: () => readGraphicsTier({getItem: k => storage.get(k)}),
     tableMotion: {sync: noop}, layoutSchedule: {request: noop}, htmlFrame: {request: noop},
@@ -90,36 +101,99 @@ function controller(loader) {
     classes, mount: {},
   };
   // Exercise the real controller, substituting only the network boundary.
-  runInNewContext(between('function syncScene()', 'const $ =').replace("import('./table-scene.js')", 'loadScene()') +
+  runInNewContext(between('function afterHomePaint(', 'const $ =').replace("import('./table-scene.js')", 'importChunk()') +
     between('function toggleGraphics()', 'function toggleTrumpMotion()'), context);
   return context;
 }
 
-test('home and pure 2D skip import, including a late import after leaving or disabling WebGL', async t => {
-  for (const leave of [true,false]) {
+test('poster paints before the only import and a 2D choice cancels every scheduling phase', async t => {
+  for (const fallback of [false,true]) for (const steps of [0,1,2,3]) {
     const pending = Promise.withResolvers();
-    const load = t.mock.fn(() => pending.promise);
+    const load = t.mock.fn(()=>pending.promise);
     const c = controller(load);
+    if (fallback) delete c.requestIdleCallback;
     c.syncScene();
-    c.toggleGraphics();
-    assert.equal(c.saved(), 'smooth-3d');
-    c.toggleGraphics();
-    c.state = lobby;
     c.syncScene();
-    assert.equal(load.mock.callCount(), 0);
-    c.toggleGraphics();
+    assert.equal(c.tasks.size,1);
+    for (let i=0;i<steps;i++) {
+      assert.equal(load.mock.callCount(),0);
+      c.step();
+    }
+    c.toggleHomeStageMode();
+    assert.equal(c.saved(),'pure-2d');
     c.syncScene();
-    assert.equal(load.mock.callCount(), 1);
-    if (leave) { c.state = null; c.syncScene(); }
-    else { c.toggleGraphics(); c.toggleGraphics(); }
-    const construct = t.mock.fn();
+    assert.equal(c.tasks.size,0);
+    assert.equal(load.mock.callCount(),Number(steps===3));
+    c.state=lobby;
+    c.syncScene();
+    assert.equal(load.mock.callCount(),Number(steps===3));
+    const construct=t.mock.fn();
     pending.resolve({TableScene:construct});
     await tick();
-    assert.equal(construct.mock.callCount(), 0);
-    assert.equal(c.scenePending, false);
-    assert.equal(c.tableScene, null);
-    assert.equal(c.sceneFailed, false);
+    assert.equal(construct.mock.callCount(),0);
+    assert.equal(c.scenePending,false);
   }
+});
+
+test('entering a room bypasses idle and a late import mounts into the current home host', async t => {
+  const pending=Promise.withResolvers(), load=t.mock.fn(()=>pending.promise);
+  const c=controller(load);
+  c.syncScene();
+  c.step();
+  c.state=lobby;
+  c.syncScene();
+  assert.equal(c.tasks.size,0);
+  assert.equal(load.mock.callCount(),1);
+  c.state=null;
+  c.mount={};
+  c.syncScene();
+  const attach=t.mock.fn();
+  pending.resolve({TableScene:class {low=false;attach=attach;}});
+  await tick();
+  assert.equal(attach.mock.calls[0].arguments[0],c.mount);
+  assert.equal(attach.mock.calls[0].arguments[1],null);
+  assert.equal(c.sceneFailed,false);
+});
+
+test('the home toggle immediately restores the last 3D quality and cold pure 2D stays idle', async t => {
+  for (const tier of ['standard-3d','smooth-3d']) {
+    const load=t.mock.fn(async()=>({TableScene:class {low=tier==='smooth-3d';attach= noop;}}));
+    const c=controller(load);
+    c.graphicsTier=tier;
+    c.saveGraphicsTier(tier);
+    c.toggleHomeStageMode();
+    c.syncScene();
+    assert.equal(c.tasks.size,0);
+    assert.equal(load.mock.callCount(),0);
+    c.toggleHomeStageMode();
+    assert.equal(c.saved(),tier);
+    assert.equal(load.mock.callCount(),1);
+    await tick();
+    assert.equal(c.sceneFailed,false);
+  }
+});
+
+test('home freeze includes controller state and open native panels, and clears on room entry', () => {
+  const c={state:null,social:{setSuppressed:noop},scoresOpen:false,menuOpen:false,lastTrickOpen:false,
+    rulesOpen:false,joinOpen:false,settingsOpen:false,confirmation:null,modalIsOpen:()=>false,
+    tableScene:{setHomeOverlayOpen:open=>{c.frozen=open;}},document:{querySelector:selector=>selector.includes(c.selector)}};
+  runInNewContext(between('function syncSceneOverlays()', 'const sceneOverlaySelector'),c);
+  for (const key of ['rulesOpen','joinOpen','settingsOpen','confirmation']) {
+    c[key]=true;
+    c.syncSceneOverlays();
+    assert.equal(c.frozen,true);
+    c[key]=false;
+    c.syncSceneOverlays();
+    assert.equal(c.frozen,false);
+  }
+  for (const selector of ['dialog[open]','#quick-settings[open]','.home-directory[open]']) {
+    c.selector=selector;
+    c.syncSceneOverlays();
+    assert.equal(c.frozen,true);
+  }
+  c.state=lobby;
+  c.syncSceneOverlays();
+  assert.equal(c.frozen,false);
 });
 
 test('WebGL initialization failure falls back once and keeps the saved quality intact', async t => {
@@ -142,12 +216,18 @@ test('React renders the inlay, three illustrated cards, all tier labels and disa
   for (const [graphicsTier, label] of [['standard-3d','◇ 标准 3D'],['smooth-3d','◇ 流畅 3D'],['pure-2d','◇ 纯 2D']]) {
     ui.renderUI({...homeModel, graphicsTier});
     assert.ok(ui.find('.study-dial'));
-    assert.equal(ui.find('.hero-cards').children.length, 3);
+    const cards = ui.find('.hero-cards').children;
+    assert.equal(cards.length,3);
+    assert.deepEqual(Array.from(cards,card=>card.getAttribute('aria-label').split(' ').at(-1)),['J','W','13']);
+    assert.ok(cards[2].getAttribute('class').includes('blue'));
+    assert.equal(ui.find('#home-stage-toggle').getAttribute('aria-pressed'),String(graphicsTier!=='pure-2d'));
     assert.equal(ui.find('canvas'), undefined);
     assert.equal(ui.find('#graphics').textContent, label);
     assert.equal(ui.find('#graphics').getAttribute('disabled'), null);
   }
   ui.renderUI({...homeModel, sceneFailed:true});
+  assert.equal(ui.find('#home-stage-toggle').getAttribute('disabled'),'');
+  assert.equal(ui.find('#home-stage-toggle').getAttribute('aria-pressed'),'false');
   assert.equal(ui.find('#graphics').textContent, '◇ 纯 2D');
   assert.equal(ui.find('#graphics').getAttribute('disabled'), '');
 });
@@ -165,7 +245,7 @@ async function sceneClass(t) {
   return (await import('../src/table-scene.js')).TableScene;
 }
 
-test('one TableScene and canvas survive lobby, game, modal, 2D, re-entry and home', async t => {
+test('one TableScene and canvas survive home, lobby, game, modal, 2D, re-entry and home', async t => {
   const Scene = await sceneClass(t);
   const mount = () => ({isConnected:true, classList:{remove:noop}, append(node) { node.parent = this; }});
   const canvas = {remove() { this.parent = null; }};
@@ -177,6 +257,7 @@ test('one TableScene and canvas survive lobby, game, modal, 2D, re-entry and hom
       return Object.assign(Object.create(Scene.prototype), {
         renderer:{domElement:canvas}, observer:{disconnect:noop,observe:noop},
         drawFrame:{cancel:t.mock.fn(),request:t.mock.fn()}, cards:new Map(), surround:{},
+        scene:new THREE.Scene(),face:()=>null,figurines:{release:noop,releaseAura:noop},
         assets:{suspend:t.mock.fn()}, trumpRingMaterial:{color:new THREE.Color()},
         updateTrump:noop, requestResize:noop, setLow(low){this.low=low;},
       });
@@ -184,10 +265,15 @@ test('one TableScene and canvas survive lobby, game, modal, 2D, re-entry and hom
   }
   const c = controller(async () => ({TableScene}));
   c.mount = mount();
-  c.state = lobby;
   c.syncScene();
+  for (let i=0;i<3;i++) c.step();
   await tick();
   const scene = c.tableScene;
+  assert.equal(canvas.parent,c.mount);
+  assert.equal(scene.cards.size,3);
+  c.mount = mount();
+  c.state = lobby;
+  c.syncScene();
   assert.equal(canvas.parent, c.mount);
   c.mount = mount();
   c.state = {...lobby, phase:'play', round:1, completedTricks:0};
@@ -209,10 +295,11 @@ test('one TableScene and canvas survive lobby, game, modal, 2D, re-entry and hom
   assert.equal(scene.low, false);
   assert.equal(canvas.parent, c.mount);
   c.state = null;
+  c.mount = mount();
   c.syncScene();
-  assert.equal(canvas.parent, null);
+  assert.equal(canvas.parent, c.mount);
   c.toggleGraphics();
-  assert.equal(canvas.parent, null);
+  assert.equal(canvas.parent, c.mount);
   c.state = lobby;
   c.mount = mount();
   c.syncScene();

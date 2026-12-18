@@ -53,14 +53,14 @@ test('home overlays freeze the scene clock and the lobby clears sample cards on 
   const oldMatchMedia = globalThis.matchMedia;
   const oldDocument = globalThis.document;
   globalThis.matchMedia = () => ({matches:false});
-  globalThis.document = {hidden:false};
+  globalThis.document = {hidden:false,body:{classList:{add(){}}}};
   t.after(() => {
     if (oldMatchMedia) globalThis.matchMedia = oldMatchMedia; else delete globalThis.matchMedia;
     if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document;
   });
   const {TableScene} = await import('../src/table-scene.js');
   const canvas = {};
-  const mount = () => ({isConnected:true, append(node) { this.canvas = node; }});
+  const mount = () => ({isConnected:true, classList:{add(){this.ready=true;},remove(){this.ready=false;}}, append(node) { this.canvas = node; }});
   const home = mount(), lobby = mount(), game = mount();
   const scene = Object.assign(Object.create(TableScene.prototype), {
     mode:'hero', key:'', homeOverlayOpen:false, cards:new Map(), scene:new THREE.Scene(),
@@ -68,21 +68,27 @@ test('home overlays freeze the scene clock and the lobby clears sample cards on 
     trumpCard:new THREE.Group(), trumpFace:{material:{}}, trumpRingMaterial:{color:new THREE.Color()},
     surround:new THREE.Group(), orb:new THREE.Group(), dust:new THREE.Group(), flames:[],
     face:()=>null, observer:{disconnect(){}, observe(){}}, requestResize(){},
-    renderer:{domElement:canvas, render(){}}, drawFrame:{request:t.mock.fn()},
+    renderer:{domElement:canvas, render:t.mock.fn()}, drawFrame:{request:t.mock.fn(),cancel:t.mock.fn()},
+    qualityAdviser:{reset(){}}, assets:{suspend:t.mock.fn(),setEnvironment(){},update(){}},
   });
   scene.trump.userData.baseHeight = 1.9;
   scene.trumpMotion = true;
   scene.attach(home, null, {deferResize:true});
-  assert.deepEqual([...scene.cards.keys()], ['sample-blue','sample-red']);
-  assert.equal(scene.trump.visible, true);
+  assert.deepEqual([...scene.cards.keys()], ['hero-jester','hero-wizard','hero-trump']);
+  assert.equal(scene.trump.visible, false);
   assert.equal(scene.animate(100), 33);
   scene.animate(133);
-  const samplePosition = scene.cards.get('sample-blue').position.clone();
+  const samplePosition = scene.cards.get('hero-trump').position.clone();
   scene.setHomeOverlayOpen(true);
   assert.equal(scene.animate(200), null);
   assert.equal(scene.animate(5000), null);
   assert.equal(scene.animationTime, 33);
-  assert.deepEqual(scene.cards.get('sample-blue').position, samplePosition);
+  assert.equal(scene.frame, 0);
+  assert.equal(scene.drawFrame.cancel.mock.callCount(), 1);
+  assert.equal(scene.assets.suspend.mock.callCount(), 1);
+  assert.equal(scene.renderer.render.mock.callCount(), 2);
+  assert.equal(scene.canWarm(), false);
+  assert.deepEqual(scene.cards.get('hero-trump').position, samplePosition);
   scene.setHomeOverlayOpen(false);
   assert.equal(scene.drawFrame.request.mock.callCount(), 1);
   assert.equal(scene.animate(6000), 33);
@@ -90,18 +96,31 @@ test('home overlays freeze the scene clock and the lobby clears sample cards on 
   scene.animate(6033);
   assert.equal(scene.animationTime, 66);
 
+  document.hidden = true;
+  scene.onFocusChange();
+  assert.equal(scene.frame, 0);
+  assert.equal(scene.drawFrame.cancel.mock.callCount(), 2);
+  assert.equal(scene.assets.suspend.mock.callCount(), 2);
+  assert.equal(scene.animate(7000), null);
+  document.hidden = false;
+  scene.onFocusChange();
+  assert.equal(scene.drawFrame.request.mock.callCount(), 2);
+
   scene.attach(lobby, {phase:'lobby', trick:[]}, {deferResize:true});
   assert.equal(scene.mode, 'lobby');
+  assert.equal(lobby.classList.ready, true);
+  assert.ok(scene.glide);
   assert.equal(scene.cards.size, 0);
   assert.equal(scene.scene.children.length, 0);
   assert.equal(scene.trump.visible, false);
   scene.attach(game, {phase:'play', trick:[], options:{deckMode:'standard'}}, {deferResize:true});
   assert.equal(scene.mode, 'game');
   assert.equal(scene.cards.size, 0);
+  assert.equal(game.classList.ready, true);
   assert.deepEqual([home.canvas,lobby.canvas,game.canvas], [canvas,canvas,canvas]);
   scene.attach(home, null, {deferResize:true});
-  assert.equal(scene.cards.size, 2);
-  assert.equal(scene.trump.visible, true);
+  assert.equal(scene.cards.size, 3);
+  assert.equal(scene.trump.visible, false);
 });
 
 test('flat played cards use a physical edge, lit paper, and the rule engine leader without an elevated shadow caster',async t=>{

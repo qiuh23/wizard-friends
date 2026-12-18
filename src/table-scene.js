@@ -1,4 +1,4 @@
-import { BREAKPOINTS, MEDIA_QUERIES } from './breakpoints.js';
+import { BREAKPOINTS } from './breakpoints.js';
 import * as THREE from 'three';
 import { cardImage, loadedCardImage } from './card-art.js';
 import { TRUMP_COLORS, trumpStyle } from './trump-style.js';
@@ -10,7 +10,8 @@ import { readLowGraphics, saveLowGraphics, SlowFrameAdviser } from './graphics-q
 import { WizardTableAssets } from './rendering/wizard-assets.mjs';
 import { SpecialFigurines, SPECIAL_FIGURINE_SCALE } from './rendering/special-figurines.mjs';
 import { layoutMobileProps } from './rendering/mobile-table-props.mjs';
-import { frameTableCamera, projectedFeltBounds, projectedAstrolabeBounds, TABLE_DEPTH_SCALE } from './rendering/table-framing.mjs';
+import { HomeOrbit } from './rendering/home-orbit.mjs';
+import { frameHomeCamera, frameTableCamera, projectedFeltBounds, projectedAstrolabeBounds, TABLE_DEPTH_SCALE } from './rendering/table-framing.mjs';
 import { layoutHomeTableProps } from './rendering/home-table-props.mjs';
 import { isPhoneRenderTarget, updateDrawingBuffer, configureCardSampling } from './rendering/render-quality.mjs';
 import { createWizardEnvironment, setMaterialEnvironment } from './rendering/wizard-environment.mjs';
@@ -67,9 +68,29 @@ function frameGameTable(camera, width, height) {
 }
 export const TABLE_CARD_Y = .382;
 export const TABLE_VIEW_ANGLE = 58;
-const heroCameraHeight = 7.3, heroCameraDepth = 10.2;
-const heroCameraRadius = Math.hypot(heroCameraHeight, heroCameraDepth);
-const heroCameraElevation = Math.atan2(heroCameraHeight, heroCameraDepth);
+const showcaseCards = [
+  { id: 'hero-jester', kind: 'jester' },
+  { id: 'hero-wizard', kind: 'wizard' },
+  { id: 'hero-trump', kind: 'number', suit: 'blue', rank: 13 },
+].map((card, player) => ({ card, player }));
+
+function placeShowcaseCard(group, index) {
+  const side = index - 1;
+  const data = group.userData;
+  // Pitch about local X before fanning around world Y. The -Z edge rises,
+  // and even the low point of the breath leaves the +Z edge above the felt.
+  data.target = new THREE.Vector3(side * 1.27, side ? .66 : .805, side ? 1.89 : 1.74);
+  data.rotation = -side * .20;
+  group.position.copy(data.target);
+  group.rotation.set(.25, data.rotation, 0, 'YXZ');
+  group.scale.setScalar(1.24);
+  if (data.shadow) {
+    data.shadow.position.set(data.target.x, .356, data.target.z);
+    data.shadow.rotation.z = data.rotation;
+    data.shadow.scale.set(1.24, 1.24 * Math.cos(.25), 1);
+    data.shadow.material.opacity = side ? .32 : .26;
+  }
+}
 
 function setCardEnvironment(table, texture) {
   if (table.cardEnvironment === texture) return;
@@ -106,28 +127,24 @@ export class TableScene {
     this.refreshRenderCapabilities();
     this.mode = 'hero'; this.key = ''; this.frame = 0; this.homeOverlayOpen = this.gameOverlayOpen = false;
     this.proceduralTextures = {};
-    this.figurines = new SpecialFigurines({ canRequest: () => !this.assets.suspended && !this.low,
+    this.figurines = new SpecialFigurines({ canRequest: () => this.mode !== 'hero' && !this.assets.suspended && !this.low,
       lod: this.low ? 'low' : 'high', sharedTextures: this.proceduralTextures, onReady: () => {
       this.syncFigurines();
       this.shadersPending = true;
       this.requestDraw();
     } });
-    this.heroPointer = new THREE.Vector2();
-    this.heroParallax = new THREE.Vector2();
     this.trumpMotion = !motionMedia.matches;
     this.drawFrame = frameScheduler.add(time => {
-      if (this.lost || !this.host?.isConnected || document.hidden || this.gameOverlayOpen) return null;
+      if (this.lost || !this.host?.isConnected || document.hidden || this.gameOverlayOpen || this.homeOverlayOpen) return null;
       this.drawing = true;
       const ready = !this.lost && this.host?.isConnected && !this.host.classList.contains('ready');
       try {
-        // Apply WebGL geometry only inside the frame that will draw it. Until
-        // then the readable HTML fallback remains visible on the first paint.
-        if (ready) {
-          this.host.classList.add('ready'); document.body.classList.add('has-webgl');
-          this.resizePending = true;
-        }
-        if (this.resizePending) this.resize();
+        // The game measures its DOM seats in WebGL layout before drawing.
+        // Home keeps the poster opaque until the first successful render.
+        if (ready && this.mode !== 'hero') this.markReady();
+        if (ready || this.resizePending) this.resize();
         const delay = this.animate(time);
+        if (ready && this.mode === 'hero') this.markReady();
         this.startBackgroundWork();
         // Advisory failure must never interrupt the table or its demand-driven queue.
         try {
@@ -166,43 +183,21 @@ export class TableScene {
     this.assets.suspend();
     this.environmentPending = this.shadersPending = true;
     this.onInteraction = () => {
-      if (this.host && !this.paused && !this.gameOverlayOpen) this.requestDraw();
+      if (this.mode !== 'hero' && this.host && !this.paused && !this.gameOverlayOpen) this.requestDraw();
     };
     document.addEventListener('pointerover', this.onInteraction);
     document.addEventListener('click', this.onInteraction);
     // A DPR/zoom/monitor change can leave the CSS content rectangle unchanged.
     this.onViewportResize = () => this.requestResize();
     globalThis.addEventListener('resize', this.onViewportResize);
-    this.onFocusChange = () => {
-      this.qualityAdviser.reset(performance.now(), 2000);
-      if (document.hidden) {
-        this.assets.suspend();
-        this.facesPending = true;
-        this.frame = 0;
-      }
-    };
-    this.onHeroPointerMove = event => {
-      if (event.pointerType === 'touch' || !this.canParallax()) return;
-      const clamp = value => THREE.MathUtils.clamp(value, -1, 1);
-      this.heroPointer.set(clamp(2 * event.clientX / globalThis.innerWidth - 1),
-        clamp(1 - 2 * event.clientY / globalThis.innerHeight));
-      this.requestDraw();
-    };
-    this.onHeroPointerExit = () => {
-      this.heroPointer.set(0, 0);
-      if (this.heroParallaxApplied) this.requestDraw();
-    };
-    globalThis.addEventListener('pointermove', this.onHeroPointerMove, { passive: true });
-    globalThis.addEventListener('blur', this.onHeroPointerExit);
-    document.addEventListener('mouseleave', this.onHeroPointerExit);
+    this.onFocusChange = this.onFocusChange.bind(this);
     globalThis.addEventListener('blur', this.onFocusChange);
     globalThis.addEventListener('focus', this.onFocusChange);
     document.addEventListener('visibilitychange', this.onFocusChange);
     this.onContextLost = e => {
       e.preventDefault(); this.lost = true; this.host?.classList.remove('ready');
       document.body.classList.remove('has-webgl');
-      this.drawFrame.cancel();
-      this.assets.suspend();
+      this.freeze();
       this.onInvalidate?.();
     };
     this.onContextRestored = () => {
@@ -223,7 +218,7 @@ export class TableScene {
     this.onMotionChange = () => {
       this.trumpMotion = !motionMedia.matches;
       if (motionMedia.matches) {
-        this.resetHeroParallax();
+        this.homeOrbit?.reset();
         this.figurines.update({ reducedMotion: true });
         this.sparkles.update({ reducedMotion: true });
       }
@@ -232,9 +227,26 @@ export class TableScene {
     };
     motionMedia.addEventListener?.('change', this.onMotionChange);
   }
+  markReady() {
+    this.host.classList.add('ready');
+    document.body.classList.add('has-webgl');
+  }
+  freeze() {
+    this.drawFrame?.cancel?.();
+    this.assets?.suspend?.();
+    this.homeOrbit?.reset();
+    this.frame = 0;
+  }
+  onFocusChange() {
+    this.qualityAdviser.reset(performance.now(), 2000);
+    if (document.hidden) {
+      this.freeze();
+      this.facesPending = !!this.state;
+    } else this.requestDraw();
+  }
   canWarm() {
     return this.renderedScene && this.host?.isConnected && !this.disposed && !this.lost &&
-      !this.paused && !this.gameOverlayOpen && !document.hidden;
+      !this.paused && !this.gameOverlayOpen && !this.homeOverlayOpen && !document.hidden;
   }
   startBackgroundWork() {
     if (!this.canWarm()) return;
@@ -244,11 +256,11 @@ export class TableScene {
         this.resuming = false;
         if (!this.canWarm()) return false;
         const pending = this.assets.resume();
-        if (!this.low) this.figurineLoad = this.figurines.load();
+        if (this.mode !== 'hero' && !this.low) this.figurineLoad = this.figurines.load();
         return this.loadAssets(pending);
       });
     }
-    if (this.facesPending && !this.warmingFaces) void this.prewarmCardFaces();
+    if (this.mode !== 'hero' && this.facesPending && !this.warmingFaces) void this.prewarmCardFaces();
     if (!this.low && this.environmentPending && !this.baking) {
       this.baking = true;
       void idleSlice().then(() => {
@@ -264,7 +276,9 @@ export class TableScene {
         this.requestDraw();
       });
     }
-    if (this.shadersPending && !this.compiling && (this.low || !this.environmentPending)) {
+    // The three showcase variants are already compiled by the visible draw.
+    // Defer match-only proxy shaders until there is a room to prepare.
+    if (this.mode !== 'hero' && this.shadersPending && !this.compiling && (this.low || !this.environmentPending)) {
       this.compiling = true;
       void idleSlice().then(async () => {
         if (!this.canWarm()) return;
@@ -277,14 +291,16 @@ export class TableScene {
     }
   }
   async prewarmCardFaces() {
+    const available = () => this.mode !== 'hero' && this.canWarm();
+    if (!available()) return;
     this.warmingFaces = true;
     try {
       await idleSlice();
-      if (!this.canWarm()) return;
+      if (!available()) return;
       // This is the fixed artwork catalog. Only the current public view and
       // the viewer's own exposed hand are eligible for actual GPU uploads.
-      void preloadCardFaces(() => this.canWarm());
-      while (this.facesPending && this.canWarm()) {
+      void preloadCardFaces(available);
+      while (this.facesPending && available()) {
         this.facesPending = false;
         const state = this.state;
         if (!state) return;
@@ -295,7 +311,7 @@ export class TableScene {
           if (self?.hand) cards.push(...self.hand);
         }
         for (const card of cards) {
-          if (this.facesPending || !this.canWarm()) break;
+          if (this.facesPending || !available()) break;
           const cached = this.textures.get(cardImage(card));
           if (cached && cached.userData.warmedVersion === cached.version) continue;
           const texture = this.face(card);
@@ -319,7 +335,7 @@ export class TableScene {
   }
   async warmShaders() {
     const compile = this.renderer.compileAsync ?? this.renderer.compile;
-    if (this.disposed || this.lost || !compile) return;
+    if (this.mode === 'hero' || this.disposed || this.lost || !compile) return;
     try {
       const proxy = new THREE.Group();
       const addMesh = mesh => {
@@ -361,11 +377,11 @@ export class TableScene {
       // actual scene to preserve instancing on chip wells and seat channels.
       await compile.call(this.renderer, this.scene, this.camera);
       if (this.disposed || this.lost) return;
-      if (this.host === null || this.gameOverlayOpen || this.paused || document.hidden) {
+      if (this.host === null || this.gameOverlayOpen || this.homeOverlayOpen || this.paused || document.hidden) {
         this.shadersPending = true;
         return;
       }
-      await compile.call(this.renderer, proxy, this.camera, this.scene);
+      if (this.mode !== 'hero') await compile.call(this.renderer, proxy, this.camera, this.scene);
     } catch { /* The renderer can compile on demand, including after a context loss. */ }
   }
   refreshRenderCapabilities() {
@@ -509,6 +525,7 @@ export class TableScene {
   buildTrump() {
     this.trump = new THREE.Group();
     this.trump.name = 'floating-trump';
+    this.trump.visible = false;
     this.trumpCard = new THREE.Group();
     this.trump.add(this.trumpCard);
     const geometry = this.cardGeometry ??= createCardGeometry({ THREE });
@@ -537,10 +554,9 @@ export class TableScene {
     this.scene.add(glow);
   }
   updateTrump(state) {
-    const card = this.mode === 'hero' ? { kind: 'wizard', id: 'sample-wizard' } : state.options?.deckMode === 'mono' ? null : state.reveal;
-    // In-game reveals share the DOM layer with 2D. Keep the existing hero mesh
-    // on the home page, and never draw a second copy underneath a reveal.
-    this.trump.visible = this.mode === 'hero' && Boolean(card);
+    // The home fan owns its three faces. Match reveals stay in the DOM.
+    this.trump.visible = false;
+    const card = state?.options?.deckMode === 'mono' ? null : state?.reveal;
     if (card) {
       const texture = this.face(card);
       if (this.trumpFace.material.map !== texture) {
@@ -566,22 +582,34 @@ export class TableScene {
     this.assets?.groundCasket?.();
   }
   attach(host, state, { deferResize = false, serverClockOffset = 0 } = {}) {
+    const nextMode = !state ? 'hero' : ['lobby','rules'].includes(state.phase) ? 'lobby' : 'game';
+    if (!host || host !== this.host || nextMode !== this.mode) {
+      this.homeOrbit?.dispose();
+      this.homeOrbit = null;
+    }
     if (!host) {
+      this.glide = null;
       this.observer.disconnect();
-      this.drawFrame.cancel();
-      this.assets?.suspend?.();
+      this.freeze();
       this.host?.classList.remove('ready');
       this.renderer.domElement.remove();
       this.host = this.state = this.canvasLayout = null;
       this.renderedScene = false;
       this.setLayoutSnapshot(null);
       this.telemetry?.sync(null);
-      this.frame = 0;
       this.key = this.layoutKey = null;
       return;
     }
-    if(host!==this.host){
-      this.observer.disconnect();this.host=host;host.append(this.renderer.domElement);this.observer.observe(host);
+    if (host !== this.host) {
+      this.host?.classList?.remove('ready');
+      this.observer.disconnect();
+      this.host = host;
+      host.append(this.renderer.domElement);
+      this.observer.observe(host);
+    }
+    if (nextMode === 'hero' && !this.homeOrbit && host.addEventListener) {
+      this.homeOrbit = new HomeOrbit(host.closest('.home-scene') ?? host,
+        () => !motionMedia.matches && !this.homeOverlayOpen && !this.paused && !this.lost && !document.hidden);
     }
     const paused = !!state?.lifecycle?.paused;
     if (this.paused !== paused) this.frame = 0;
@@ -595,11 +623,25 @@ export class TableScene {
       previous.round === state.round && previous.completedTricks + 1 === state.completedTricks) {
       this.pendingTrickRipple = true;
     }
-    if (state && this.heroParallax) this.resetHeroParallax();
-    this.mode = !state ? 'hero' : ['lobby','rules'].includes(state.phase) ? 'lobby' : 'game';
+    if (this.mode !== nextMode) {
+      const forward = this.mode === 'hero' || (this.mode === 'lobby' && nextMode === 'game');
+      const reuse = this.renderedScene && !this.lost && forward;
+      if (reuse) this.markReady();
+      // Keep the layout camera at its destination, including during interruptions.
+      this.glide = reuse && !motionMedia.matches && !paused
+        ? { from: (this.glide?.view ?? this.camera).clone(), view: this.camera.clone() } : null;
+      this.mode = nextMode;
+      this.shadersPending = true;
+    }
+    const scope = this.mode === 'hero' ? 'home' : 'full';
+    if (this.assets?.setScope && this.assets.scope !== scope) {
+      this.assets.suspend();
+      this.assets.setScope(scope);
+    }
     this.serverClockOffset = serverClockOffset;
-    this.telemetry?.sync(this.mode === 'game' ? state : null, this.viewer, this.animationTime);
-    if (this.tableInlay) this.tableInlay.visible = !this.telemetry?.root.visible;
+    if (this.mode === 'hero') this.telemetry?.syncShowcase(true);
+    else this.telemetry?.sync(this.mode === 'game' ? state : null, this.viewer, this.animationTime);
+    if (this.tableInlay) this.tableInlay.visible = this.mode !== 'game' || !this.telemetry?.root.visible;
     if (this.deckLayers) this.updateDeck(state);
     this.foresight = Boolean(state?.foresightActive);
     this.surround.visible = this.mode === 'game';
@@ -608,8 +650,7 @@ export class TableScene {
     this.facesPending = !!state;
     this.trumpRingMaterial.opacity = this.mode === 'game' ? .22 : .35;
     this.updateTrump(state);
-    const sample=[{kind:'number',suit:'blue',rank:13,id:'sample-blue'},{kind:'number',suit:'red',rank:7,id:'sample-red'}];
-    const cards = this.mode === 'hero' ? sample.map((card,player)=>({card,player})) : this.mode === 'game' ? state.trick : [];
+    const cards = this.mode === 'hero' ? showcaseCards : this.mode === 'game' ? state.trick : [];
     const newKey = this.mode === 'game' ? `${state.round}-${state.completedTricks}-${state.trump}-${cards.map(x=>x.card.id).join(',')}-${state.phase}` : this.mode;
     if(newKey!==this.key){
       this.key=newKey;this.updateCards(cards,state);
@@ -665,17 +706,17 @@ export class TableScene {
             group.userData.figurineAura = aura;
           }
         }
-        if (this.contactShadowTexture && this.mode === 'game') {
+        if (this.contactShadowTexture) {
           const shadow = this.mesh(new THREE.PlaneGeometry(1.28,1.94),new THREE.MeshBasicMaterial({map:this.contactShadowTexture,transparent:true,opacity:.28,depthWrite:false}),0,.355,0);
           shadow.rotation.x=-Math.PI/2; shadow.castShadow=false;
-          shadow.visible=this.mode==='game';
+          shadow.userData.isContactShadow = true;
           group.userData.shadow=shadow;
         }
         group.position.set((i-entries.length/2)*1.1, motionMedia.matches? .43 : 2.8, 3.5);
         group.userData.face=face;group.userData.edge=edge;this.scene.add(group);this.cards.set(card.id,group);
       }
       const kind = card.kind === 'wizard' || card.kind === 'jester' ? card.kind
-        : state?.trump && card.suit === state.trump ? 'trump' : null;
+        : this.mode === 'hero' || (state?.trump && card.suit === state.trump) ? 'trump' : null;
       const data = group.userData;
       if (data.sheen && data.sheen.material.name !== kind) {
         data.sheen.removeFromParent();
@@ -697,8 +738,9 @@ export class TableScene {
       group.userData.leading = isLeading;
       group.userData.card = card;
       group.userData.player=player;
-      (group.userData.target ??= new THREE.Vector3()).set((i-(entries.length-1)/2)*(this.mode==='hero' ? 3.1 : 1.28),this.mode==='hero' ? .43 : TABLE_CARD_Y,this.mode==='hero' ? .65 : 1.4);
-      group.userData.rotation=(i-(entries.length-1)/2)*(this.mode==='hero' ? -.14 : -.035);
+      if (this.mode === 'hero') return placeShowcaseCard(group, i);
+      (data.target ??= new THREE.Vector3()).set((i-(entries.length-1)/2)*1.28,TABLE_CARD_Y,1.4);
+      data.rotation=(i-(entries.length-1)/2)*-.035;
       if(motionMedia.matches || this.homeOverlayOpen){group.position.copy(group.userData.target);group.rotation.y=group.userData.rotation;}
     });
   }
@@ -726,8 +768,12 @@ export class TableScene {
     frameGameTable(this.camera, width, height);
   }
   resize() {
+    if (this.mode === 'hero' && (this.homeOverlayOpen || document.hidden)) {
+      this.resizePending = true;
+      return;
+    }
     this.resizePending = false;
-    if(!this.host)return;
+    if (!this.host) return;
     const element = this.renderer?.domElement;
     const snapshot = this.snapshotForResize;
     this.snapshotForResize = null;
@@ -738,48 +784,47 @@ export class TableScene {
     this.canvasLayout = this.mode === 'game' ? { element, bounds } : null;
     const compact = this.host.closest('.table')?.dataset.layoutMode === 'strip';
     this.compact = compact;
-    // Use the viewport breakpoint, not the shorter home canvas aspect ratio.
-    // Only the props move inward; the original oblique hero camera is retained.
-    this.homePortrait = this.mode === 'hero'
-      && matchMedia(`${MEDIA_QUERIES.mobile} and (orientation:portrait)`).matches;
+    this.homePortrait = this.mode === 'hero' && width < height;
     const layoutKey = [width,height,compact,this.mode,this.foresight,this.low,this.homePortrait].join(':');
     const changed = layoutKey !== this.layoutKey;
     this.layoutKey = layoutKey;
     updateDrawingBuffer(this.renderer,{width,height,devicePixelRatio:globalThis.devicePixelRatio,
       low:this.low,phone:this.phoneQuality,maxDimension:this.maxDrawingBufferDimension});
     this.width = width; this.height = height;
-    if (this.heroParallax && !this.canParallax()) this.resetHeroParallax();
     if (changed) {
-    this.qualityAdviser?.reset(performance.now());
-    this.camera.aspect=width/height;
-    this.camera.clearViewOffset();
-    this.trump.quaternion.identity();
-    for (const surface of this.tableSurface) surface.visible = true;
-    this.tableInlay.scale.set(1,1,1);
-
-    if (this.mode === 'game') {
-      const mobile = width <= BREAKPOINTS.mobileMax;
-      if (this.frameGameTable) this.frameGameTable(width, height);
-      else frameTableCamera(this.camera, width, height, { compact });
+      this.qualityAdviser?.reset(performance.now());
+      this.camera.far = 80;
+      this.camera.aspect=width/height;
+      this.camera.clearViewOffset();
+      this.trump.quaternion.identity();
+      for (const surface of this.tableSurface) surface.visible = true;
       this.tableInlay.scale.set(1,1,1);
-      // Actual game cards are positioned only from their persistent DOM slots
-      // in alignCardSeats(); resize must not requeue them by cards played so far.
-      this.trump.scale.setScalar(mobile ? 1.4 : height <= 520 ? .65 : .95);
-      this.trump.position.set(0, mobile ? 1.7 : height <= 520 ? .95 : 1.25, 0);
-      if (this.foresight) {
-        this.trump.scale.multiplyScalar(.85);
-        this.trump.position.set(0, mobile ? 1.4 : .95, mobile ? 1.1 : 1.25);
+
+      if (this.mode === 'game') {
+        const mobile = width <= BREAKPOINTS.mobileMax;
+        if (this.frameGameTable) this.frameGameTable(width, height);
+        else frameTableCamera(this.camera, width, height, { compact });
+        this.tableInlay.scale.set(1,1,1);
+        // Actual game cards are positioned only from their persistent DOM slots
+        // in alignCardSeats(); resize must not requeue them by cards played so far.
+        this.trump.scale.setScalar(mobile ? 1.4 : height <= 520 ? .65 : .95);
+        this.trump.position.set(0, mobile ? 1.7 : height <= 520 ? .95 : 1.25, 0);
+        if (this.foresight) {
+          this.trump.scale.multiplyScalar(.85);
+          this.trump.position.set(0, mobile ? 1.4 : .95, mobile ? 1.1 : 1.25);
+        }
+      } else if (this.mode === 'hero') {
+        this.homePose = frameHomeCamera(this.camera, width, height);
+      } else {
+        this.camera.fov = 43;
+        this.camera.position.set(0,7.3,10.2);
+        if (width <= BREAKPOINTS.mobileMax) this.camera.position.multiplyScalar(1.4);
+        this.trump.scale.setScalar(1.5);
+        this.trump.position.set(0, 1.9, 0);
       }
-    } else {
-      this.camera.fov = 43;
-      this.camera.position.set(0,7.3,10.2);
-      if (this.mode === 'lobby' && width <= BREAKPOINTS.mobileMax) this.camera.position.multiplyScalar(1.4);
-      this.trump.scale.setScalar(1.5);
-      this.trump.position.set(0, 1.9, 0);
-    }
-    this.trump.userData.baseHeight = this.trump.position.y;
-    if (this.mode !== 'game') this.camera.lookAt(0,0,0);
-    this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
+      this.trump.userData.baseHeight = this.trump.position.y;
+      if (this.mode === 'lobby') this.camera.lookAt(0,0,0);
+      this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
     }
     // Seats and reserved play slots may change without resizing the canvas.
     if (changed || (supplied && (compact || width <= BREAKPOINTS.tabletMax))) this.layoutDecorations(width, height);
@@ -790,56 +835,22 @@ export class TableScene {
     this.requestDraw();
   }
   requestDraw() {
-    if (this.drawing || !this.host || this.gameOverlayOpen || this.lost || document.hidden) return;
+    if (this.drawing || !this.host || this.gameOverlayOpen || this.homeOverlayOpen || this.lost || document.hidden) return;
     this.drawFrame?.request();
   }
   requestResize() { this.resizePending = true; this.requestDraw(); }
-  canParallax() {
-    return this.mode === 'hero' && !this.homePortrait && !this.low && !motionMedia.matches
-      && !this.homeOverlayOpen && !this.paused && this.width > BREAKPOINTS.tabletMax;
-  }
-  resetHeroParallax() {
-    this.heroPointer?.set(0, 0);
-    this.heroParallax?.set(0, 0);
-    if (!this.heroParallaxApplied) return false;
-    this.heroParallaxApplied = false;
-    this.camera.position.set(0, heroCameraHeight, heroCameraDepth);
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateMatrixWorld();
-    this.trumpCard.rotation.x = this.trumpCard.rotation.z = 0;
-    return true;
-  }
-  updateHeroParallax() {
-    if (!this.canParallax()) { this.resetHeroParallax(); return; }
-    if (!this.heroParallax) return;
-    const { x, y } = this.heroParallax.lerp(this.heroPointer, .08);
-    if (Math.abs(x) + Math.abs(y) < 1e-5 && this.heroPointer.lengthSq() === 0) {
-      this.resetHeroParallax();
-      return;
-    }
-    const yaw = x * THREE.MathUtils.degToRad(1.10);
-    const elevation = heroCameraElevation + y * THREE.MathUtils.degToRad(.75);
-    const horizontalRadius = heroCameraRadius * Math.cos(elevation);
-    this.camera.position.set(horizontalRadius * Math.sin(yaw), heroCameraRadius * Math.sin(elevation),
-      horizontalRadius * Math.cos(yaw));
-    this.camera.lookAt(0, 0, 0);
-    this.trumpCard.rotation.x = -y * .020;
-    this.trumpCard.rotation.z = -x * .016;
-    this.heroParallaxApplied = true;
-  }
   setHomeOverlayOpen(open) {
     if (this.homeOverlayOpen === open) return;
     this.homeOverlayOpen = open;
-    this.frame = 0;
-    if (!open || this.resetHeroParallax()) this.requestDraw();
+    if (open) this.freeze();
+    else this.requestDraw();
   }
   setGameOverlayOpen(open) {
     if (this.gameOverlayOpen === open) return;
     this.gameOverlayOpen = open;
     this.frame = 0;
     if (open) {
-      this.drawFrame?.cancel?.();
-      this.assets?.suspend?.();
+      this.freeze();
     } else {
       this.cardsDirty = this.facesPending = true;
       this.requestDraw();
@@ -865,21 +876,10 @@ export class TableScene {
     }
     const paused = this.paused || this.homeOverlayOpen, reducedMotion = motionMedia.matches;
     const time = this.animationTime || 0;
-    const hero = this.mode === 'hero' && !this.low;
-    const trumpTime = this.trumpMotion ? time * .001 : 0;
-    const heroGlow = hero && !reducedMotion && !paused
-      ? .09 * (.5 - .5 * Math.sin(trumpTime * Math.PI / 2.4)) : 0;
-    if (this.heroRuneGlow) {
-      this.heroRuneGlow.visible = hero && !this.homePortrait;
-      if (this.heroRuneGlow.visible && !paused) {
-        this.heroRuneGlow.material.opacity = reducedMotion ? .09 : .08 + .07 * (heroGlow / .09);
-      }
-    }
     viewport.mode = this.mode === 'game' ? 'game' : 'hero';
     viewport.reducedMotion = reducedMotion;
     viewport.paused = paused;
     viewport.time = time;
-    viewport.heroGlow = heroGlow;
     roundDecorations(this, viewport);
     return this.assets?.update(viewport);
   }
@@ -896,9 +896,7 @@ export class TableScene {
     document.removeEventListener('visibilitychange', this.onFocusChange);
     document.removeEventListener('pointerover', this.onInteraction);
     document.removeEventListener('click', this.onInteraction);
-    globalThis.removeEventListener('pointermove', this.onHeroPointerMove);
-    globalThis.removeEventListener('blur', this.onHeroPointerExit);
-    document.removeEventListener('mouseleave', this.onHeroPointerExit);
+    this.homeOrbit?.dispose();
     for (const { userData } of this.cards.values()) {
       this.figurines.release(userData.figurine);
       this.figurines.releaseAura(userData.figurineAura);
@@ -963,7 +961,7 @@ export class TableScene {
   }
   layoutDecorations(width, height) {
     for (const { group, position, scale } of this.tableProps) { group.position.copy(position); group.scale.copy(scale); group.visible = true; }
-    if (this.homePortrait) { layoutHomeTableProps(this,width,height);return; }
+    if (this.mode === 'hero') return layoutHomeTableProps(this, width, height);
     if (this.mode !== 'game') return;
     const table = this.host.closest('.table');
     const compact = table?.dataset.layoutMode === 'strip';
@@ -1167,11 +1165,10 @@ export class TableScene {
     if (this.low) this.sparkles?.update({ lowPower: true });
     if (this.assets?.setLow) this.assetLoad = this.loadAssets(this.assets.setLow(this.low));
     this.environment.setLow(this.low);
-    if (this.low && this.heroParallax) this.resetHeroParallax();
     if (this.figurines) {
       this.figurines.lod = this.low ? 'low' : 'high';
       if (this.low) this.figurines.update({ lowPower: true });
-      else if (!this.assets?.suspended) this.figurineLoad = this.figurines.load();
+      else if (this.mode !== 'hero' && !this.assets?.suspended) this.figurineLoad = this.figurines.load();
       this.syncFigurines();
     }
     this.qualityAdviser?.reset(performance.now());
@@ -1185,9 +1182,28 @@ export class TableScene {
     this.resize();
     this.updateAssetLighting();
   }
+  renderCamera(time) {
+    if (!this.glide) return this.camera;
+    const glide = this.glide;
+    glide.start ??= time;
+    const progress = THREE.MathUtils.clamp((time - glide.start) / 420, 0, 1);
+    if (progress === 1 || this.paused || motionMedia.matches) {
+      this.glide = null;
+      return this.camera;
+    }
+    const { from, view } = glide;
+    const ease = 1 - (1 - progress) ** 3;
+    view.copy(this.camera);
+    view.position.lerpVectors(from.position, this.camera.position, ease);
+    view.quaternion.slerpQuaternions(from.quaternion, this.camera.quaternion, ease);
+    view.fov = lerp(from.fov, this.camera.fov, ease);
+    view.updateProjectionMatrix();
+    view.updateMatrixWorld();
+    return view;
+  }
   animate(time) {
-    if (this.lost || document.hidden || !this.host?.isConnected || this.gameOverlayOpen) return null;
-    const paused = this.paused || this.homeOverlayOpen;
+    if (this.lost || document.hidden || !this.host?.isConnected || this.gameOverlayOpen || this.homeOverlayOpen) return null;
+    const paused = !!this.paused;
     const sample = this.motion?.snapshot(time);
     const nextMotionDelay = !paused && !motionMedia.matches && Number.isFinite(sample?.nextDelay) ? sample.nextDelay : null;
     let interval = sample?.animating && !motionMedia.matches ? this.low ? 33 : 0 : this.low ? 50 : 33;
@@ -1196,14 +1212,14 @@ export class TableScene {
     if (!paused) this.animationTime = (this.animationTime || 0) + elapsed;
     const sceneTime = this.animationTime || 0;
     const rippleTime = sample?.time ?? sceneTime;
-    const telemetryDelay = this.telemetry?.update(sceneTime, Date.now() + (this.serverClockOffset ?? 0), motionMedia.matches, this.low);
+    const telemetryDelay = this.telemetry?.update(sceneTime, Date.now() + (this.serverClockOffset ?? 0), motionMedia.matches, this.low, paused);
     const t=motionMedia.matches?0:sceneTime*.001;
     if (!this.assetLighting) for (const { flame, point, offset } of this.flames) {
       const animateFlame = !this.low && !motionMedia.matches;
       flame.scale.y = 1.7 + (animateFlame ? Math.sin(t * 1.7 + offset) * .06 : 0);
       point.intensity = (this.mode === 'game' ? 6 : 12) + (animateFlame ? Math.sin(t * 1.4 + offset) * .12 : 0);
     }
-    this.dust.visible=!this.low && this.mode !== 'game';
+    this.dust.visible = !this.low && this.mode === 'lobby';
     this.dust.rotation.y=t*.014;
     this.dust.position.y=Math.sin(t*.25)*.12;
     if (this.outerDust) {
@@ -1213,18 +1229,16 @@ export class TableScene {
       this.outerDust.position.y = Math.sin(t*.25)*.05;
     }
     this.orb.rotation.y=t*.2;
-    if (this.trump.visible) {
-      const animateTrump = this.trumpMotion && !motionMedia.matches;
-      const trumpTime = animateTrump ? sceneTime * .001 : 0;
-      this.trump.position.y = this.trump.userData.baseHeight + Math.sin(trumpTime * Math.PI / 2.4) * (animateTrump ? .07 * (this.mode === 'game' ? this.trump.scale.y : 1) : 0);
-      this.trumpCard.rotation.y = this.mode === 'game' ? -.12 + Math.sin(trumpTime * .65) * .22 : -.25 + trumpTime * Math.PI / 8;
-      if (this.trumpFoil) for (const foil of this.trumpFoil) {
-        foil.visible = !this.low;
-        foil.material.uniforms.still.value = !animateTrump;
+    if (this.mode === 'hero') {
+      const still = motionMedia.matches || paused;
+      if (this.homePose) this.homeOrbit?.update(this.camera, this.homePose, sceneTime, still);
+      for (const group of this.cards.values()) {
+        const { target, player, sheen } = group.userData;
+        group.position.y = target.y + (still ? 0 : .018 * Math.sin(t * .81 + player * .74));
+        sheen.visible = !this.low;
+        sheen.material.uniforms.still.value = still;
       }
-    }
-    if (this.heroParallax) this.updateHeroParallax();
-    if (!paused && (this.mode !== 'game' || !this.motion)) for (const group of this.cards.values()) {
+    } else if (!paused && (this.mode !== 'game' || !this.motion)) for (const group of this.cards.values()) {
       if (motionMedia.matches) { group.position.copy(group.userData.target); group.rotation.y = group.userData.rotation; continue; }
       group.position.lerp(group.userData.target,.19);
       group.rotation.y=THREE.MathUtils.lerp(group.rotation.y,group.userData.rotation,.15);
@@ -1261,9 +1275,10 @@ export class TableScene {
       if (userData.leading) userData.rim.material.opacity = (userData.rimOpacity ?? 1) * rimPulse;
     }
     this.updateAssetLighting();
-    this.renderer.render(this.scene,this.camera);
+    this.renderer.render(this.scene, this.renderCamera(time));
     this.renderedScene = true;
-    if (paused) return null;
+    if (paused || (this.mode === 'hero' && motionMedia.matches)) return null;
+    if (this.glide) return 0;
     if (!motionMedia.matches) {
       if (this.assets?.hasActiveTransition && !this.low) return 0;
       if (this.mode === 'hero' || sample?.animating || activeEffects(this)) return interval;

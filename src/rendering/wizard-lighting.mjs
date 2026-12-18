@@ -60,7 +60,7 @@ export function createWizardLighting({THREE,scene,renderer,candles,orb=null,crys
     const s=Math.max(.08,Math.abs(scale.y));
     source.visible=active;source.intensity=active?intensity*s*s:0;source.distance=range*Math.max(.35,s);
   }
-  function update(options={}){
+  function update(options={},showcase=false){
     const {lowPower=false,reducedMotion=false,paused=false,time=0,trumpColor=null,trumpSuit=null}=options;
     if(disposed)return;
     const profile=chooseProfile(options),config=LIGHT_PROFILES[profile];
@@ -73,7 +73,7 @@ export function createWizardLighting({THREE,scene,renderer,candles,orb=null,crys
     // Every main candle now contributes a local pool. Accent lights no longer
     // consume candle slots; low-power still uses just the main left/right pair.
     const orbActive=Boolean(orb&&!small&&effectivelyVisible(orb));
-    const lanternActive=Boolean(lantern&&!small&&effectivelyVisible(lantern.root.parent));
+    const lanternActive=Boolean(lantern&&!showcase&&!small&&effectivelyVisible(lantern.root.parent));
     if(lantern){
       lantern.root.visible=lanternActive;
       if(lantern.root.parent){

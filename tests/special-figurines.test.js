@@ -5,7 +5,6 @@ import { FIGURINE_AURA_Y, FIGURINE_AURA_DURATION_MS, SpecialFigurines, SPECIAL_F
 import { specialCardPose } from '../src/special-card-motion.js';
 import { TableMotion } from '../src/table-motion.js';
 import { FIGURINE_ASSETS } from '../src/rendering/wizard-assets.mjs';
-import { createRuneInlay } from '../src/rendering/wizard-effects.mjs';
 import { CARD_FACE_Y } from '../src/rendering/card-geometry.mjs';
 import { readWizardGLB } from './fixtures/wizard-glb.mjs';
 
@@ -732,109 +731,28 @@ test('TableScene triggers a single landing and keeps full-rate frames through th
   assert.equal(aura.visible, false);
 });
 
-test('desktop hero parallax maintains radius and restores the exact centered matrix behind every gate', async t => {
-  const table = await makeScene(t, {
-    mode: 'hero', trumpMotion: true, heroPointer: new THREE.Vector2(), heroParallax: new THREE.Vector2(),
-  });
+test('home skips figurine loading, figurine prewarm and additive wizard glow', async t => {
+  const table = await makeScene(t, {mode:'hero', figurines:new SpecialFigurines()});
   table.buildTrump();
-  table.figurines = new SpecialFigurines({ loader: packagedLoader });
-  await table.figurines.load();
-  table.trump.userData.baseHeight = 1.9;
-  const base = new THREE.Vector3(0, 7.3, 10.2);
-  const expected = table.camera.clone();
-  expected.position.copy(base); expected.lookAt(0, 0, 0); expected.updateMatrixWorld();
-  table.camera.copy(expected);
-  const positionParallax = () => {
-    table.heroPointer.set(1, -1);
-    table.animate(100);
-    assert.deepEqual(table.heroParallax.toArray(), [.08, -.08]);
-    for (let i = 0; i < 180; i++) table.animate(101 + i);
-    const position = table.camera.position;
-    close(position.length(), base.length());
-    close(Math.atan2(position.x, position.z), THREE.MathUtils.degToRad(1.10));
-    close(Math.atan2(position.y, Math.hypot(position.x, position.z)) - Math.atan2(base.y, base.z),
-      THREE.MathUtils.degToRad(-.75));
-    assert.ok(THREE.MathUtils.radToDeg(position.angleTo(base)) <= 1.5);
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(table.camera.quaternion);
-    close(forward.distanceTo(position.clone().normalize().negate()), 0);
-    assert.ok(table.trumpCard.rotation.x > 0 && table.trumpCard.rotation.x <= .020);
-    assert.ok(table.trumpCard.rotation.z < 0 && Math.abs(table.trumpCard.rotation.z) <= .016);
-  };
-  const centered = () => {
-    assert.deepEqual(table.camera.position.toArray(), [0, 7.3, 10.2]);
-    assert.deepEqual(table.camera.matrixWorld.toArray(), expected.matrixWorld.toArray());
-    assert.deepEqual(table.camera.projectionMatrix.toArray(), expected.projectionMatrix.toArray());
-    assert.deepEqual([table.trumpCard.rotation.x, table.trumpCard.rotation.z], [0, 0]);
-    assert.deepEqual(table.heroPointer.toArray(), [0, 0]);
-  };
-  for (const [disable, restore] of [
-    [() => { table.homePortrait = true; }, () => { table.homePortrait = false; }],
-    [() => table.setLow(true), () => table.setLow(false)],
-    [() => { motionPreference.matches = true; }, () => { motionPreference.matches = false; }],
-    [() => { table.paused = true; }, () => { table.paused = false; }],
-    [() => table.setHomeOverlayOpen(true), () => table.setHomeOverlayOpen(false)],
-    [() => { table.width = 850; }, () => { table.width = 1440; }],
-    [() => { table.mode = 'game'; }, () => { table.mode = 'hero'; }],
-  ]) {
-    positionParallax();
-    disable();
-    table.animate(300);
-    centered();
-    restore();
-  }
-  table.mode = 'game';
-  table.camera.position.set(0, 8.48, 5.3);
-  table.animate(500);
-  assert.deepEqual(table.camera.position.toArray(), [0, 8.48, 5.3]);
-});
-
-test('hero rune emission tracks the floating wizard and the floor glow freezes, hides and disposes cleanly', async t => {
-  const table = await makeScene(t, { mode: 'hero', trumpMotion: true, figurines: new SpecialFigurines() });
-  table.buildTrump();
-  table.trump.userData.baseHeight = 1.9;
-  const original = new THREE.MeshStandardMaterial();
-  const runeMesh = new THREE.Mesh(new THREE.PlaneGeometry(), original);
-  const rune = createRuneInlay({ THREE, inlay: runeMesh, state: new THREE.MeshBasicMaterial({ opacity: .35 }) });
-  table.assets.update = options => rune.update(options);
-  t.after(() => { rune.dispose(); original.dispose(); runeMesh.geometry.dispose(); });
-  const glow = table.heroRuneGlow;
-  const releases = [glow.geometry, glow.material, glow.material.map].map(disposalCount);
-  assert.deepEqual(glow.position.toArray(), [0, .3545, 0]);
-  assert.equal(glow.geometry.parameters.width, 3.2);
-  assert.equal(glow.geometry.parameters.height, 3.2);
-  assert.deepEqual(Array.from(glow.material.map.image.data.slice(0, 3)), [186, 224, 245]);
-  assert.deepEqual([glow.material.map.image.width, glow.material.map.image.height], [64, 64]);
-  assert.deepEqual([glow.material.blending, glow.material.depthWrite, glow.material.toneMapped, glow.userData.isContactShadow],
-    [THREE.AdditiveBlending, false, false, true]);
-  for (const [time, expectedHeight, extra, opacity] of [[1200, 1.97, 0, .08], [3600, 1.83, .09, .15]]) {
-    table.frame = table.animationTime = time;
-    table.animate(time);
-    close(table.trump.position.y, expectedHeight);
-    close(runeMesh.material.emissiveIntensity, .32 + .08 * Math.sin(time * .0016) + extra);
-    close(glow.material.opacity, opacity);
-    assert.equal(glow.visible, true);
-  }
-  const intensity = runeMesh.material.emissiveIntensity;
-  table.paused = true;
-  table.animate(8000);
-  assert.equal(runeMesh.material.emissiveIntensity, intensity);
-  close(glow.material.opacity, .15);
-  table.paused = false;
-  motionPreference.matches = true;
-  table.animate(8016);
-  assert.equal(glow.material.opacity, .09);
-  assert.equal(runeMesh.material.emissiveIntensity, .28);
-  motionPreference.matches = false;
-  for (const [field, active, baseline] of [
-    ['mode', 'game', 'hero'], ['mode', 'lobby', 'hero'], ['homePortrait', true, false], ['low', true, false],
-  ]) {
-    table[field] = active;
-    table.updateAssetLighting();
-    assert.equal(glow.visible, false);
-    table[field] = baseline;
-  }
-  table.dispose();
-  table.dispose();
-  assert.equal(glow.parent, null);
-  assert.ok(releases.every(count => count() === 1));
+  table.trump.visible = false;
+  table.figurines.load = t.mock.fn();
+  table.figurines.createAura = t.mock.fn();
+  table.renderer.compile = t.mock.fn();
+  table.prewarmCardFaces = t.mock.fn();
+  table.facesPending = table.assets.suspended = true;
+  table.assets.resume = () => { table.assets.suspended = false; return Promise.resolve(false); };
+  table.animate(100);
+  table.startBackgroundWork();
+  await table.assetLoad;
+  await table.warmShaders();
+  assert.equal(table.figurines.load.mock.callCount(),0);
+  assert.equal(table.figurines.createAura.mock.callCount(),0);
+  assert.equal(table.prewarmCardFaces.mock.callCount(),0);
+  assert.equal(table.heroRuneGlow.visible,false);
+  table.mode = 'lobby';
+  table.assets.suspended = true;
+  table.startBackgroundWork();
+  await table.assetLoad;
+  assert.equal(table.figurines.load.mock.callCount(),1);
+  assert.equal(table.prewarmCardFaces.mock.callCount(),1);
 });

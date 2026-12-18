@@ -12,7 +12,8 @@ const homePortraitBackdrop = new URL('../assets/home-study-portrait.webp', impor
 
 /** The existing home composition, with imperative directory/presence islands. */
 export function HomeScreen({ model }: { model: UIModel }) {
-  const { domestic, busy, nickname, joinOpen, returnRooms, practiceSaved, actions } = model;
+  const { domestic, busy, nickname, joinOpen, returnRooms, practiceSaved, actions, graphicsTier, sceneFailed } = model;
+  const is3D = !sceneFailed && graphicsTier !== 'pure-2d';
   return <main className="home-screen">
     <section className="hero home-scene" aria-label="烛光牌桌">
       <div id="scene-host" className="scene-host" aria-hidden="true" />
@@ -44,10 +45,15 @@ export function HomeScreen({ model }: { model: UIModel }) {
         </g>)}
       </svg>
       <div className="hero-cards">
-        <Card card={{ kind: 'number', suit: 'blue', rank: 13 }} />
+        <Card card={{ kind: 'jester' }} />
         <Card card={{ kind: 'wizard' }} />
-        <Card card={{ kind: 'number', suit: 'red', rank: 7 }} />
+        <Card card={{ kind: 'number', suit: 'blue', rank: 13 }} />
       </div>
+      <button type="button" id="home-stage-toggle" className="home-stage-toggle"
+        aria-pressed={is3D} disabled={sceneFailed} onClick={actions?.toggleHomeStageMode}
+        aria-label={sceneFailed ? '纯 2D 舞台，WebGL 不可用' : is3D ? '切换为 2D 静态书房背景' : '切换为 3D 实时书房舞台'}>
+        <span data-active={is3D}>3D</span><span className="home-stage-toggle-sep" aria-hidden="true">/</span><span data-active={!is3D}>2D</span>
+      </button>
     </section>
     <section className="home-menu" aria-label="主菜单">
       <div className="menu-identity">

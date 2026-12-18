@@ -216,7 +216,21 @@ export function createTableTelemetry(scene) {
     target = channels[actor]?.angle ?? 0;
     if (lastTime == null) pointer.rotation.y = target;
   }
+  let showcase = false;
+  function syncShowcase(active) {
+    sync(null);
+    showcase = active;
+    root.visible = active;
+    // Seat the dial inside the far half of the circular inlay, clear of the fan.
+    root.position.z = active ? -1.46 : 0;
+    root.scale.x = root.scale.z = active ? 1.12 : 1;
+    for (const { mount } of channels) mount.visible = false;
+  }
   function sync(state, viewer, time = 0) {
+    showcase = false;
+    root.position.z = 0;
+    root.scale.x = root.scale.z = 1;
+    for (const part of [progress, wells, collars, studs, bids, chips]) part.visible = !!state;
     const players = state?.players;
     count = seats[players?.length] ? players.length : 0;
     root.visible = !!count;
@@ -257,7 +271,12 @@ export function createTableTelemetry(scene) {
   }
   // Called with the frozen scene clock for motion and the authority clock
   // for deadlines. Return the next useful frame delay, or null to sleep.
-  function update(time, now, reduced = false, low = false) {
+  function update(time, now, reduced = false, low = false, frozen = false) {
+    if (showcase) {
+      if (reduced) pointer.rotation.y = -.42;
+      else if (!frozen) pointer.rotation.y = time * (2 * Math.PI / 72000);
+      return reduced || frozen ? null : low ? 50 : 33;
+    }
     if (!count) return null;
     const elapsed = lastTime == null ? 0 : Math.max(0,time-lastTime);
     lastTime = time;
@@ -301,5 +320,5 @@ export function createTableTelemetry(scene) {
     disposeObjectResources([root]);
     root.clear();
   }
-  return { root, channels, wells, bids, chips, pointer, progress, glow, sync, layout, update, dispose };
+  return { root, channels, wells, collars, studs, bids, chips, pointer, progress, glow, syncShowcase, sync, layout, update, dispose };
 }
