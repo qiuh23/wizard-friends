@@ -155,10 +155,11 @@ export function stripCardSlots(area, seats, preferredWidth, emphasis = 1.15) {
 // before the first play, so neither play order nor a new leader moves a card.
 // Short landscape uses a clockwise row; elsewhere the viewer sits at the foot
 // of a small, readable circle. Opposite cards still face the local viewer.
-export function tablePlaySlots(area, seats, preferredWidth, strip = false, obstacles = []) {
+export function tablePlaySlots(area, seats, preferredWidth, strip = false, obstacles = [], centerKeepOut = null) {
+  const dial = !strip && visibleTableRect(centerKeepOut) ? centerKeepOut : null;
   const rings = {
     3: [[0, .52], [-.58, -.48], [.58, -.48]],
-    4: [[0, .52], [-1, -.52], [0, -.52], [1, -.52]],
+    4: dial ? [[0, 1], [-1, 0], [0, -1], [1, 0]] : [[0, .52], [-1, -.52], [0, -.52], [1, -.52]],
     5: [[0, .52], [-1, .52], [-.55, -.52], [.55, -.52], [1, .52]],
     6: [[0, .52], [-1, .52], [-1, -.52], [0, -.52], [1, -.52], [1, .52]],
   };
@@ -166,27 +167,44 @@ export function tablePlaySlots(area, seats, preferredWidth, strip = false, obsta
   if (!positions || area.bottom <= area.top || area.right <= area.left) return null;
   const xRange = Math.max(...positions.map(p => p[0])) - Math.min(...positions.map(p => p[0]));
   const yRange = Math.max(...positions.map(p => p[1])) - Math.min(...positions.map(p => p[1]));
+  const center = dial ?? area;
+  const cx = (center.left + center.right) / 2, cy = (center.top + center.bottom) / 2;
+  const gap = 8;
+  const offsets = dial ? [0] : [0, 12, -12, 24, -24, 36, -36, 48, -48, 64, -64, 80, -80, 96, -96, 112, -112];
   // Perspective makes the outer landscape faces slightly wider at their near
   // edge. Leave air for that trapezoid, including the leading card's gold rim.
   const pitchX = strip ? 1.30 : 1.24;
   const gapX = strip ? area.right-area.left > 600 ? 16 : area.right-area.left > 440 ? 12 : 8 : 12;
-  const center = { x:(area.left + area.right) / 2, y:(area.top + area.bottom) / 2 };
-  for (let width = Math.floor(Math.min(preferredWidth, area.right - area.left, area.bottom - area.top)); width >= 28; width--) {
+  const minimum = dial ? Math.min(44, preferredWidth) : 28;
+  for (let width = Math.floor(Math.min(preferredWidth, area.right - area.left, area.bottom - area.top)); width >= minimum; width--) {
     const { slotWidth, slotHeight } = playedCardFootprint(width);
     const stepX = Math.max(width * pitchX, slotWidth) + gapX;
     const stepY = slotHeight + 6;
-    if (slotWidth + stepX * xRange > area.right - area.left ||
-        slotHeight + stepY * yRange > area.bottom - area.top) continue;
-    for (const dy of [0, 12, -12, 24, -24, 36, -36, 48, -48, 64, -64, 80, -80, 96, -96, 112, -112]) {
+    const radiusX = dial && seats.length === 4 ? Math.max(stepX, (dial.right - dial.left + slotWidth) / 2 + gap) : stepX;
+    const radiusY = dial ? (dial.bottom - dial.top + slotHeight) / 2 + gap : 0;
+    if (slotWidth + radiusX * xRange > area.right - area.left ||
+        (!dial && slotHeight + stepY * yRange > area.bottom - area.top)) continue;
+    if (dial && (cy - radiusY - slotHeight/2 < area.top || cy + radiusY + slotHeight/2 > area.bottom)) continue;
+    for (const dy of offsets) {
       const slots = new Map(seats.map((seat, index) => {
         const [px, py] = positions[index];
-        const x = center.x + px * stepX, y = center.y + dy + py * stepY;
+        // The whole slot includes the two owner/status rows below the face.
+        const x = cx + px * radiusX;
+        const y = dial ? cy + Math.sign(py) * radiusY : cy + dy + py * stepY;
         return [seat.id, { x, y, angle: [ -2, 3, -3, 2, -2, 3 ][index], rect: { left:x-slotWidth/2, right:x+slotWidth/2, top:y-slotHeight/2, bottom:y+slotHeight/2 } }];
       }));
       const boxes = [...slots.values()].map(slot => slot.rect);
       if (boxes.every((r, i) => r.left >= area.left && r.right <= area.right && r.top >= area.top && r.bottom <= area.bottom &&
         !obstacles.some(o => intersects(r, o)) && !boxes.slice(i + 1).some(o => intersects(r, o)))) return { width, slotWidth, slotHeight, slots };
     }
+  }
+  // If the clock is too close to an edge, try a readable row beside it.
+  if (dial) {
+    // The region search already leaves 6px at each obstacle.
+    const extra = gap - 6;
+    const padded = tableRect(dial.left-extra, dial.top-extra, dial.right+extra, dial.bottom+extra);
+    const beside = adaptiveTablePlaySlots(area, seats, [...obstacles, padded], preferredWidth);
+    if (beside && beside.width >= minimum) return beside;
   }
   return null;
 }

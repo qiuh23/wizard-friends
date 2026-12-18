@@ -1,3 +1,4 @@
+import { TABLE_DEPTH_SCALE } from './table-framing.mjs';
 import { createSoftDiscTexture } from './wizard-effects.mjs';
 import { setMaterialEnvironment } from './wizard-environment.mjs';
 
@@ -68,10 +69,10 @@ export function createStudyBackdrop({ THREE, scene }) {
   const walnut = standard('#231710', .74, { envMapIntensity: .45 });
   const brass = standard('#7a6234', .42, { metalness: .70, envMapIntensity: .45 });
   const floor = standard('#0d1314', .92, { envMapIntensity: .25 });
-  box('StudyTableApron', walnut, [12.64, .72, 8.42], [0, -.76, 0]);
-  box('StudyApronBrassTrim', brass, [12.67, .044, 8.45], [0, -.60, 0]);
+  box('StudyTableApron', walnut, [12.64, .72, 8.42 * TABLE_DEPTH_SCALE], [0, -.76, 0]);
+  box('StudyApronBrassTrim', brass, [12.67, .044, 8.45 * TABLE_DEPTH_SCALE], [0, -.60, 0]);
   const legs = [-5.65, 5.65].flatMap(x => [-3.52, 3.52].map(z => ({
-    position: [x, -2.435, z], yaw: Math.PI / 4,
+    position: [x, -2.435, z * TABLE_DEPTH_SCALE], yaw: Math.PI / 4,
   })));
   instances('StudyTaperedLegs', new THREE.CylinderGeometry(.54, .30, 2.73, 4), walnut, legs);
   panel('StudyFloor', floor, [88, 76], [0, -3.8, 4]).rotation.x = -Math.PI / 2;

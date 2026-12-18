@@ -1,3 +1,4 @@
+import { TABLE_DEPTH_SCALE } from './table-framing.mjs';
 import * as THREE from 'three';
 import { finishJoinery } from './table-architecture.mjs';
 import { WizardAssetLibrary } from './wizard-asset-library.mjs';
@@ -22,13 +23,13 @@ export const FIGURINE_ASSETS = Object.freeze({ wizard: 'wizard_figurine_wizard',
 
 const ESSENTIAL = ['wizard_candle', 'wizard_open_tome'];
 const ACCENTS = [
-  { asset: 'wizard_potion_tray', position: [5.35, .36, -.15], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62,
+  { asset: 'wizard_potion_tray', position: [5.35, .36, -.15 * TABLE_DEPTH_SCALE], rotation: -.35, game: .60, hero: .74, width: 1.62, depth: 1.62,
     portrait: [.65, .755, 28], flank: [.83, .59, 28] },
-  { asset: 'wizard_ink_quill', position: [-5.35, .36, .05], rotation: .45, game: .65, hero: .78, width: .84, depth: .84,
+  { asset: 'wizard_ink_quill', position: [-5.35, .36, .05 * TABLE_DEPTH_SCALE], rotation: .45, game: .65, hero: .78, width: .84, depth: .84,
     portrait: [.37, .755, 24], flank: [.16, .46, 26] },
-  { asset: 'wizard_scroll', position: [-3.25, .36, -3.45], rotation: .18, game: .64, hero: .76, width: 1.38, depth: 1.74,
+  { asset: 'wizard_scroll', position: [-3.25, .36, -3.45 * TABLE_DEPTH_SCALE], rotation: .18, game: .64, hero: .76, width: 1.38, depth: 1.74,
     portrait: [.38, .195, 28], flank: [.16, .29, 30], home: [.20, .72, 24, 24] },
-  { asset: 'wizard_astrolabe', position: [3.35, .36, -3.42], rotation: -.22, game: .62, hero: .78, width: 1.18,
+  { asset: 'wizard_astrolabe', position: [3.35, .36, -3.42 * TABLE_DEPTH_SCALE], rotation: -.22, game: .62, hero: .78, width: 1.18,
     portrait: [.62, .19, 30], flank: [.84, .29, 32], home: [.85, .72, 24, 28] },
 ];
 const lightingAssets = new Set(['wizard_candle', 'wizard_orb_stand', 'wizard_rune_lantern']);
@@ -37,16 +38,17 @@ const frameYield = () => typeof requestAnimationFrame === 'function'
 
 // Same clockwise order as tablePlaySlots, starting at the viewer. Leave the
 // casket and book on the left, coin scatter on the right and votives behind.
-const bottom = [[0, 3.055], [-3.05, 3.05]];
-const top = [[0, -3.055], [3.93, -3.04]];
-const farLeft = [-3.72, -2.61], farRight = [3.8, -2.61];
-const left = [[-3.9, 2.85]], right = [[3.26, 2.75]];
-const upperLeft = [[-2.25, -3.04], farLeft], upperRight = [[2.25, -3.04], farRight];
+const pocket = (x, z) => [x, z * TABLE_DEPTH_SCALE];
+const bottom = [pocket(0, 3.055), pocket(-3.05, 3.05), pocket(-3.45, 3.05)];
+const top = [pocket(0, -3.055), pocket(3.93, -3.04), pocket(4.74, -3.04)];
+const farLeft = pocket(-3.72, -2.61), farRight = pocket(3.8, -2.61);
+const left = [pocket(-3.9, 2.85)], right = [pocket(3.26, 2.75), pocket(3.55, 2.95)];
+const upperLeft = [pocket(-2.25, -3.04), farLeft], upperRight = [pocket(2.25, -3.04), farRight];
 const tokenPockets = {
   3: [bottom, upperLeft, upperRight],
-  4: [bottom, [[-4.46, -.46], farLeft], top, [[4.46, -.46], farRight]],
+  4: [bottom, [pocket(-4.46, -.46), farLeft], top, [pocket(4.46, -.46), farRight]],
   5: [bottom, left, upperLeft, upperRight, right],
-  6: [bottom, left, [[-3.64, -1.85], farLeft], top, [[3.64, -1.85], farRight], right],
+  6: [bottom, left, [pocket(-3.64, -1.85), farLeft, pocket(-4.72, -1.05)], top, [pocket(3.64, -1.85), farRight, pocket(4.72, -1.05)], right],
 };
 
 // A tall stack can project across a card even outside the play circle. Check
@@ -122,7 +124,7 @@ function instances(source, plates) {
     batch.receiveShadow = true;
     batch.count = plates ? 4 : 0;
     if (plates) corners.forEach(([x, z, yaw], i) => {
-      const transform = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, .321, z);
+      const transform = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, .321, z * TABLE_DEPTH_SCALE);
       batch.setMatrixAt(i, transform.multiply(mesh.matrixWorld));
     });
     else batch.frustumCulled = false; // The empty pool has no permanent bounding sphere.
@@ -373,6 +375,7 @@ export class WizardTableAssets {
       const felt = name === 'wizard_table_felt';
       root.name = felt ? 'WizardTableFelt' : 'WizardTableFrame';
       root.position.y = felt ? .3225 : -.395;
+      root.scale.z = TABLE_DEPTH_SCALE;
       model.surface = this.surfaces[Number(felt)];
       // Keep a solid procedural underlay until the new surface is opaque.
       table.scene.add(root);

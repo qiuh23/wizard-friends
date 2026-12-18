@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import * as THREE from 'three';
+import { TABLE_DEPTH_SCALE } from '../src/rendering/table-framing.mjs';
 import { adaptiveTablePlaySlots, fitCompactTablePlaySlots } from '../src/table-layout.js';
 import { FIGURINE_ASSETS, TABLE_ASSETS, TIER1_ASSETS, TIER2_ASSETS, TIER2_CONCURRENCY, WizardAssetLibrary, WizardTableAssets, disposeObjectResources } from '../src/rendering/wizard-assets.mjs';
 import { enhanceTablePBRMaterials } from '../src/rendering/wizard-environment.mjs';
@@ -548,7 +549,7 @@ test('instanced plates face outward, token batches start empty and six flames sh
     for (let i = 0; i < 4; i++) {
       mesh.getMatrixAt(i, matrix);
       const origin = new THREE.Vector3().setFromMatrixPosition(matrix);
-      assert.ok(Math.abs(Math.abs(origin.x) - 5.7) < 1e-5 && Math.abs(Math.abs(origin.z) - 3.53) < 1e-5);
+      assert.ok(Math.abs(Math.abs(origin.x) - 5.7) < 1e-5 && Math.abs(Math.abs(origin.z) - 3.53 * TABLE_DEPTH_SCALE) < 1e-5);
       corners.add(origin.x + '/' + origin.z);
       const elbow = new THREE.Vector3(-.25, 0, .25).applyMatrix4(matrix);
       assert.ok(Math.abs(elbow.x) > Math.abs(origin.x) && Math.abs(elbow.z) > Math.abs(origin.z));
@@ -587,7 +588,7 @@ test('trick stacks cap at eight, share transforms across primitives and write on
     batch.getMatrixAt(i, matrix);
     const p = new THREE.Vector3().setFromMatrixPosition(matrix);
     assert.ok(Math.abs(p.y - (.352 + i * .052)) < 1e-6);
-    assert.ok(Math.abs(p.x) <= .012 && Math.abs(p.z - 3.055) <= .012001);
+    assert.ok(Math.abs(p.x) <= .012 && Math.abs(p.z - 3.055 * TABLE_DEPTH_SCALE) <= .012001);
     if (i) assert.notEqual(matrix.elements[0], initial[0]);
   }
   assets.update({ ...desktop, time: 700, trickCounts: [...counts] });

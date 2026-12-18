@@ -84,7 +84,7 @@ const layoutSchedule = createLayoutScheduler(({force}) => {
     const deck = document.body.classList.contains('has-webgl') ? tableScene?.deckScreenRect() : null;
     positionFeltReadouts(tableLayoutSnapshot, deck);
   }
-  social?.positionNotices();
+  social?.positionNotices?.();
   qualityHint.refresh();
   if (refreshHandOnLayout) {
     refreshHandOnLayout = false;
@@ -784,6 +784,7 @@ function updateLayoutMetrics(force = false) {
   return updateTableLayout({
     state, me, spectating, tableMotion, playOrigins: handPlayOrigins, reducedMotion: motionMedia.matches, force,
     feltBounds: (width, height, compact) => tableScene?.host ? tableScene.feltScreenBounds(width, height, compact) : null,
+    centerKeepOut: canvas => tableScene?.astrolabeScreenRect(canvas),
     onLayoutSnapshot(snapshot) {
       tableLayoutSnapshot = snapshot;
       for (const card of htmlCards) card.anchor = snapshot.cards.get(card.id);
@@ -1288,10 +1289,6 @@ function startPractice(seconds = 0) {
   addPlayer(game, uuidV4(), '', true, true); addPlayer(game, uuidV4(), '', true, true);
   game.options.turnSeconds = seconds;
   networkReady = true; busy = false; game.options.short = true; practicePaused = false; practiceRemaining = null; practiceCollection = null; pendingSettlement = null; seenEventSeq = null;
-  // Prime the presentation clock on the lobby projection before the first deal.
-  state = viewFor(game, me);
-  updateEventEffects(true);
-  applyPublicAction(game, me, { type: 'start' });
   notify(''); broadcast();
 }
 function launch(host, restored = null, {nameSaved = false} = {}) {
@@ -1362,7 +1359,8 @@ function returnFromChatToTable() {
 
 // Eliminate the interactive social panel from CN artifacts at build time.
 const social = __SITE_EDITION__ === 'cn' ? {
-  update() {}, setSuppressed() {}, handleSendFailure() { return false; },
+  update() {}, setSuppressed() {}, positionNotices() {},
+  closeChat() {}, closeRename() {}, handleSendFailure() { return false; },
 } : new RoomSocial(send, () => {
   layoutSchedule.request();
 }, layer => floatingLayers.closeOthers(layer), returnFromChatToTable, notify);

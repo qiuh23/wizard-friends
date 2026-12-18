@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createGame, addPlayer, viewFor } from '../src/game.js';
+import { createLayoutScheduler } from '../src/layout-scheduler.js';
+import { normalizeOptions, RULE_CHOICES } from '../src/rules-options.js';
+import { enforceRequest, migrateCNGame } from '../src/site-policy.js';
+import { saveRoomSession, readRoomSession, clearRoomSession } from '../src/room-session.js';
+import { PRACTICE_KEEP_MS, syncPracticeCollection, practiceCollectionLifecycle, savePractice, readPractice, restorePracticeClock } from '../src/practice-save.js';
+import { createGame, addPlayer, viewFor, botAction, canBid, normalizeGame, TRICK_REVIEW_MS } from '../src/game.js';
 import { applyPublicAction } from '../src/spectator-events.js';
 import { validateName } from '../src/player-names.js';
 import { mountUI, homeModel } from './ui-dom.js';
@@ -395,31 +400,136 @@ test('overseas directory joining validates the nickname and carries the chosen r
  }
 });
 
-test('the home practice action deals a five-round game with two bots in its first published state', () => {
- const ui = mountUI(), published = [];
+// Run the production controller and layout callback with synchronous UI commits.
+// Only the browser measurements, effects and transport are stubbed.
+function practiceFixture(t, seconds = 0) {
+ t.mock.timers.enable({apis:['setTimeout']});
+ const ui = mountUI(), notices = [];
+ const storage = () => {
+  const data = new Map();
+  return {getItem:key => data.get(key), setItem:(k,v) => data.set(k,v), removeItem:k => data.delete(k)};
+ };
  const ctx = {
-  domestic:false, nickname:'星河', automaticName:false, sessionStore:{},
-  saveName:()=>true, stopRoomTransport(){}, resetRoomEffects(){}, clearRoomSession(){}, notify(){},
+  __SITE_EDITION__:'cn', domestic:true, nickname:'天狼星', selectedNicknameId:'wizard-cn-01', automaticName:true,
+  sessionStore:storage(), localStore:storage(), saveName:()=>true, stopRoomTransport(){}, resetRoomEffects(){},
+  notify(message) { if (message) notices.push(message); },
   uuidV4:(() => { let id = 0; return () => 'p' + id++; })(),
-  createGame, addPlayer, viewFor, applyPublicAction,
-  updateEventEffects(initial) { assert.equal(initial, true); assert.equal(ctx.state.phase, 'lobby'); },
-  broadcast() {
-   const state = viewFor(ctx.game, ctx.me);
-   published.push(state);
-   ui.renderUI({...homeModel, state, practice:ctx.practice, isHost:ctx.isHost, me:ctx.me});
+  createGame, addPlayer, viewFor, applyPublicAction, botAction, canBid, normalizeGame, TRICK_REVIEW_MS,
+  PRACTICE_KEEP_MS, syncPracticeCollection, practiceCollectionLifecycle, savePractice, restorePracticeClock,
+  saveRoomSession, clearRoomSession, enforceRequest, migrateCNGame, normalizeOptions, RULE_CHOICES,
+  state:null, ruleDraft:null, pendingRuleSync:[], lobbyPanel:'players', preferredBotDifficulty:'smart',
+  botTimer:null, turnTimer:null, noticeTimer:null, persistTimer:undefined, setTimeout, clearTimeout,
+  createLayoutScheduler, updateLayoutMetrics:()=>false, tableLayoutSnapshot:null, refreshHandOnLayout:false,
+  qualityHint:{refresh(){}}, htmlFrame:{request(){}}, $:ui.find, updateEventEffects(){}, updateUIDraft(){},
+  render() {
+   ctx.syncRuleDraft();
+   ui.renderUI({...homeModel, domestic:true, state:ctx.state, practice:ctx.practice, isHost:ctx.isHost,
+    networkReady:ctx.networkReady, me:ctx.me, preferredBotDifficulty:ctx.preferredBotDifficulty, actions});
+   ctx.layoutSchedule.flush();
   },
  };
- runInNewContext(main.slice(main.indexOf('function startPractice('),main.indexOf('function launch(host,')),ctx);
- ui.renderUI({...homeModel, actions:{startPractice:ctx.startPractice}});
+ const part = (start,end) => main.slice(main.indexOf(start),main.indexOf(end,main.indexOf(start)));
+ runInNewContext([
+  part('const social = __SITE_EDITION__', 'const detailsLayer'),
+  part('const layoutSchedule =', 'const tableLayoutObserver'),
+  part('function sameRuleOptions(', 'function submitBid('),
+  part('function addBotToLobby(', 'function toggleSettlementPeek('),
+  part('function persistRoom()', 'function stopRoomTransport('),
+  part('function broadcast(', 'function launch(host,'),
+  part('function restoreRoom(', "window.addEventListener('pagehide'"),
+  'Object.assign(this, {social, layoutSchedule});',
+ ].join('\n'),ctx);
+ t.after(() => ctx.layoutSchedule.dispose());
+ const actions = {startPractice:()=>ctx.startPractice(seconds), startGame:ctx.startGame, configureRules:ctx.configureRules,
+  addBot:ctx.addBotToLobby, removePlayer:ctx.removePlayer,
+  ...runInNewContext('({' + part('changeBotDifficulty(value)', 'addBot: fill') + '})',ctx)};
+ ui.renderUI({...homeModel, domestic:true, actions});
  ui.dispatch('click', ui.find('#practice'));
- assert.equal(published.length, 1);
- const [state] = published;
- assert.match(state.phase, /^(bid|trump)$/);
- assert.equal(state.round, 1);
- assert.equal(state.maxRounds, 5);
- assert.deepEqual(state.players.map(player => !!player.bot), [false,true,true]);
- assert.equal(ui.find('.page').getAttribute('data-screen-node'), 'game');
- assert.equal(ui.find('#rules-form'), undefined);
+ return {ctx, ui, notices};
+}
+
+test('practice opens a ready three-seat lobby and starts round one only on #start', t => {
+ const {ctx,ui} = practiceFixture(t);
+ const {state} = ctx;
+ assert.equal(state.phase,'lobby');
+ assert.equal(state.round,0);
+ assert.equal(state.options.short,true);
+ assert.equal(state.options.turnSeconds,0);
+ assert.deepEqual(state.players.map(p => p.bot),[false,true,true]);
+ assert.deepEqual(state.players.slice(1).map(p => p.botDifficulty),['smart','smart']);
+ assert.match(ui.find('.room-identity').find('span').textContent,/练习牌桌/);
+ assert.ok(ui.find('#rules-form'));
+ assert.equal(ui.find('#start').getAttribute('disabled'),null);
+ ui.dispatch('click',ui.find('#start'));
+ assert.match(ctx.state.phase,/^(bid|trump)$/);
+ assert.equal(ctx.state.round,1);
+ assert.equal(ctx.state.maxRounds,5);
+ assert.equal(ui.find('.page').getAttribute('data-screen-node'),'game');
+});
+
+test('CN practice layout flush leaves both robot bids and plays scheduled', t => {
+ const {ctx,ui,notices} = practiceFixture(t);
+ for (const method of ['update','setSuppressed','positionNotices','closeChat','closeRename','handleSendFailure'])
+  assert.equal(typeof ctx.social[method],'function',method);
+ assert.doesNotThrow(() => ctx.social.positionNotices());
+ ui.dispatch('click',ui.find('#start'));
+ if (ctx.state.phase === 'trump') assert.ok(ctx.send({type:'trump',suit:'yellow'}));
+ const tick = () => t.mock.timers.tick(750);
+ t.mock.timers.tick(749);
+ assert.equal(ctx.state.players[1].bid,null);
+ t.mock.timers.tick(1);
+ assert.ok(Number.isInteger(ctx.state.players[1].bid));
+ tick();
+ assert.ok(Number.isInteger(ctx.state.players[2].bid));
+ assert.ok(ctx.send({type:'bid',value:ctx.state.bids[0]}));
+ tick(); tick();
+ assert.deepEqual(ctx.state.trick.map(p => p.player),[1,2]);
+ assert.ok(ctx.send({type:'play',card:ctx.state.legal[0]}));
+ assert.equal(ctx.state.phase,'roundEnd');
+ assert.deepEqual(notices,[]);
+});
+
+test('practice lobby edits seats and every rule, saves and restores before dealing', t => {
+ const {ctx,ui} = practiceFixture(t,90);
+ assert.equal(ctx.state.options.turnSeconds,90);
+ const difficulty = ui.find('#bot-difficulty');
+ difficulty.value = 'simple'; ui.dispatch('change',difficulty);
+ for (let i=0;i<3;i++) ui.dispatch('click',ui.find('#addbot'));
+ ctx.addBotToLobby(false);
+ assert.equal(ctx.state.players.length,6);
+ assert.equal(ctx.state.players.at(-1).botDifficulty,'simple');
+ for (const id of ['p1','p2']) ui.dispatch('click',ui.find('[data-remove="'+id+'"]'));
+ assert.equal(ctx.state.players.length,4);
+ const timer = ui.find('.timer-setting').find('select');
+ timer.value = '60'; ui.dispatch('change',timer);
+ // React restores the other controlled radios in the same group after a click.
+ const radios = key => ui.find('[data-rule="'+key+'"]').find('.rule-choices').children.map(label=>label.find('input'));
+ ui.document.querySelectorAll = selector => radios(selector.match(/name="(\w+)"/)[1]);
+ for (const [key,value] of [['short',false],['strict',true],['predictionMode','hidden'],['predictionMode','secret'],
+   ['predictionMode','public'],['deckMode','mono'],['foresight',true]]) {
+  const radio = radios(key).find(input=>input.value===String(value));
+  assert.equal(radio.getAttribute('disabled'),null);
+  radio.checked = true;
+  ui.dispatch('click',radio);
+  assert.equal(ctx.state.options[key],value);
+  assert.equal(ctx.ruleDraft,null);
+ }
+ assert.equal(ctx.state.options.turnSeconds,60);
+ assert.equal(ctx.state.options.strict,false);
+ t.mock.timers.tick(400);
+ const saved = readRoomSession(ctx.sessionStore);
+ assert.deepEqual(saved.game.options,readPractice(ctx.localStore).game.options);
+ const before = ctx.state;
+ ctx.restoreRoom(saved);
+ assert.equal(ctx.state.phase,'lobby');
+ assert.deepEqual(ctx.state.players,before.players);
+ assert.deepEqual(ctx.state.options,before.options);
+ assert.equal(ctx.game.turnDeadline,null);
+ ui.dispatch('click',ui.find('#start'));
+ assert.equal(ctx.state.round,1);
+ assert.equal(ctx.state.maxRounds,12);
+ assert.equal(ctx.state.foresightActive,true);
+ assert.deepEqual(ctx.state.options,before.options);
 });
 
 test('online summary reflects room count and retains current presence status', () => {

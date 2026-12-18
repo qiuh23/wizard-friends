@@ -10,7 +10,7 @@ import { readLowGraphics, saveLowGraphics, SlowFrameAdviser } from './graphics-q
 import { WizardTableAssets } from './rendering/wizard-assets.mjs';
 import { SpecialFigurines, SPECIAL_FIGURINE_SCALE } from './rendering/special-figurines.mjs';
 import { layoutMobileProps } from './rendering/mobile-table-props.mjs';
-import { frameTableCamera, projectedFeltBounds } from './rendering/table-framing.mjs';
+import { frameTableCamera, projectedFeltBounds, projectedAstrolabeBounds, TABLE_DEPTH_SCALE } from './rendering/table-framing.mjs';
 import { layoutHomeTableProps } from './rendering/home-table-props.mjs';
 import { isPhoneRenderTarget, updateDrawingBuffer, configureCardSampling } from './rendering/render-quality.mjs';
 import { createWizardEnvironment, setMaterialEnvironment } from './rendering/wizard-environment.mjs';
@@ -403,16 +403,16 @@ export class TableScene {
     this.candle(4.60,-1.8,.85,brass);
     this.candle(-4.55,-2.35,.7,brass);
     this.candle(4.55,-2.5,1.35,brass);
-    const book = this.book = new THREE.Group(); book.position.set(-5,.5,1.55); book.rotation.y=.25; this.scene.add(book);
+    const book = this.book = new THREE.Group(); book.position.set(-5,.5225,1.55); book.rotation.y=.25; this.scene.add(book);
     this.mesh(new THREE.BoxGeometry(1.2,.18,1.7),this.material('#b3a080'),0,0,0,book);
     for (const y of [-.13,.13]) this.mesh(new THREE.BoxGeometry(1.3,.065,1.8),this.material('#402128'),0,y,0,book);
     this.mesh(new THREE.BoxGeometry(.15,.04,1.75),brass,.35,.18,0,book);
-    this.orbStand = new THREE.Group(); this.orbStand.position.set(4.8,0,1.5); this.scene.add(this.orbStand);
+    this.orbStand = new THREE.Group(); this.orbStand.position.set(4.8,-.045,1.5); this.scene.add(this.orbStand);
     this.mesh(new THREE.CylinderGeometry(.48,.6,.15,32),brass,0,.48,0,this.orbStand);
     this.orb = this.mesh(new THREE.SphereGeometry(.43,28,20),this.material('#65aaac',{metalness:.4,roughness:.13,emissive:'#183b44',emissiveIntensity:1}),0,.96,0,this.orbStand);
     const orbLight = new THREE.PointLight('#9bc9c4',2,4); orbLight.position.set(0,1.3,0); this.orbStand.add(orbLight);
     this.legacyLights.push(orbLight);
-    this.coins = new THREE.Group(); this.coins.position.set(3.85,0,2.6); this.scene.add(this.coins);
+    this.coins = new THREE.Group(); this.coins.position.set(3.85,-.0175,2.6); this.scene.add(this.coins);
     // One turned profile forms both rims and the relief rings, inside the
     // original .32 × .045 envelope used by the portrait layout.
     const coinFace = [[0,.018], [.103,.018], [.105,.021], [.110,.021], [.112,.018],
@@ -434,7 +434,10 @@ export class TableScene {
     this.deckLayers = [...this.deck.children];
     this.deckBounds = new THREE.Box3();
     this.deckCorner = new THREE.Vector3();
-    this.tableProps = [this.book, this.orbStand, this.coins, this.deck, ...this.candles].map(group => ({ group, position: group.position.clone(), scale: group.scale.clone() }));
+    this.tableProps = [this.book, this.orbStand, this.coins, this.deck, ...this.candles].map(group => {
+      group.position.z *= TABLE_DEPTH_SCALE;
+      return { group, position: group.position.clone(), scale: group.scale.clone() };
+    });
     const positions = [], outerPositions = [];
     for (let i = 0; i < 80; i++) {
       const x = Math.sin(i * 43) * 7, z = Math.cos(i * 17) * 5;
@@ -758,7 +761,6 @@ export class TableScene {
       const mobile = width <= BREAKPOINTS.mobileMax;
       if (this.frameGameTable) this.frameGameTable(width, height);
       else frameTableCamera(this.camera, width, height, { compact });
-      for (const surface of this.tableSurface) surface.scale.set(1,1,1);
       this.tableInlay.scale.set(1,1,1);
       // Actual game cards are positioned only from their persistent DOM slots
       // in alignCardSeats(); resize must not requeue them by cards played so far.
@@ -770,7 +772,6 @@ export class TableScene {
       }
     } else {
       this.camera.fov = 43;
-      for (const surface of this.tableSurface) surface.scale.set(1,1,1);
       this.camera.position.set(0,7.3,10.2);
       if (this.mode === 'lobby' && width <= BREAKPOINTS.mobileMax) this.camera.position.multiplyScalar(1.4);
       this.trump.scale.setScalar(1.5);
@@ -947,8 +948,18 @@ export class TableScene {
     const camera = new THREE.PerspectiveCamera(43, width / height, .1, 80);
     frameGameTable(camera, width, height);
     const rect = projectedFeltBounds(camera, width, height);
-    this.feltBounds = { width, height, rect };
+    this.feltBounds = { width, height, rect, dial: projectedAstrolabeBounds(camera, width, height) };
     return rect;
+  }
+  astrolabeScreenRect(canvas) {
+    if (this.mode !== 'game' || !this.host?.isConnected) return null;
+    canvas ??= this.renderer?.domElement?.getBoundingClientRect?.();
+    if (!canvas?.width || !canvas.height) return null;
+    // The DOM pass runs before resize(), so use the same pending frame as the felt.
+    this.feltScreenBounds(canvas.width, canvas.height);
+    const dial = this.feltBounds.dial;
+    return { left:canvas.left + dial.left, top:canvas.top + dial.top,
+      right:canvas.left + dial.right, bottom:canvas.top + dial.bottom };
   }
   layoutDecorations(width, height) {
     for (const { group, position, scale } of this.tableProps) { group.position.copy(position); group.scale.copy(scale); group.visible = true; }
@@ -961,8 +972,12 @@ export class TableScene {
     this.trumpRingMaterial.opacity = compact ? .28 : .34;
     if (this.low) this.book.visible = this.coins.visible = false;
     if (width > BREAKPOINTS.tabletMax && !compact) {
-      for (const { group } of this.tableProps) group.scale.multiplyScalar(this.candles.includes(group) ? .55 : .68);
-      this.deck.position.y = .36 * (1-this.deck.scale.y);
+      for (const { group } of this.tableProps) {
+        const scale = this.candles.includes(group) ? .55 : .68;
+        group.scale.multiplyScalar(scale);
+        // Scale about the felt, including props with a nonzero local base.
+        group.position.y = .36 + (group.position.y - .36) * scale;
+      }
       return;
     }
     if (compact) {

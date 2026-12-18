@@ -24,7 +24,7 @@ function data(node, property, value) {
   if (node.dataset[property] !== text) node.dataset[property] = text;
 }
 
-function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
+function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds, centerKeepOut) {
   const boxes = new Map();
   const measure = (node, includeHidden = false) => {
     if (!node) return null;
@@ -57,6 +57,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
   const felt = physical && tableRect(frame.left + physical.left + 8, frame.top + physical.top + 8,
     frame.left + physical.right - 8, frame.top + physical.bottom - 8);
 
+  const dial = typeof centerKeepOut === 'function' ? centerKeepOut(frame) : centerKeepOut;
   const badge = read('.north-badge'), toolbar = read('.game-toolbar');
   const headerBottom = Math.max(rect.top, ...[badge, toolbar, read('[data-lobby-navigation]')].filter(Boolean).map(box => box.bottom));
   const actionPanel = read('.action-panel') ?? read('.turn-status-dock'), settlement = $('.settlement-panel');
@@ -100,7 +101,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
     node, id: node.dataset.cardId, player: node.dataset.player, winner: node.classList.contains('winner'),
     name: node.querySelector('.played-name'), face: node.querySelector('.card'),
   }));
-  const key = JSON.stringify([rect, safeArea, visualViewport, felt, canvasRect, mode, table.dataset.lowHeight,
+  const key = JSON.stringify([rect, safeArea, visualViewport, felt, dial, canvasRect, mode, table.dataset.lowHeight,
     headerBottom, actionBoxes, confirmBox, handRect, ownStatusRect, ownAvatarRect, spectatorBannerRect, spectatorActivityRect,
     docks, obstacles, chatRect, overlayDocks, settlementRect, handExpanded, handPeeking, foresightActive, fanHeight, handCount,
     state.phase, state.round, state.completedTricks, !!state.lifecycle?.paused, spectating, me, reducedMotion,
@@ -109,7 +110,7 @@ function layoutInputs(table, state, me, spectating, reducedMotion, feltBounds) {
     cards.map(({ id, player, winner }) => [id, player, winner])]);
   const nodes = [canvas, played, links, ...[...seats.values()].flatMap(({ node, avatar }) => [node, avatar]),
     ownAvatar, chat, settlement, handNode, confirmNode, ...cards.flatMap(({ node, name, face }) => [node, name, face])];
-  return { key, nodes, rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, felt,
+  return { key, nodes, rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, felt, centerKeepOut: dial,
     host, canvas, canvasRect, notice, headerBottom, actionRect, actionPanel, handNode, handRect,
     ownStatusRect, ownAvatar, ownAvatarRect, spectatorBannerRect, spectatorActivityRect, lifecycleBanner, foresightPanel,
     docks, obstacles, chat, chatRect, overlayDocks, settlement, settlementRect, seats, played, links, cards, mode,
@@ -154,17 +155,24 @@ function computeSeats(input, zones, ordered, me) {
     const transitionHeight = ordered.length >= 5 ? 28 : 32;
     const height = Math.max(measured.height, transitionHeight);
     const rowIndex = player.seat + (hasOwnSeat ? -.5 : .5);
-    const ringX = left + width * player.position.x / 100;
+    // Put upper desktop plates on the rear rail, clear of the candle clusters.
+    const rear = input.centerKeepOut && !row && rect.width > BREAKPOINTS.tabletMax &&
+      landscape === 0 && player.position.y <= 32;
+    const rearSide = Math.sign(player.seat * 2 - ordered.length);
+    const ringX = rear ? left + width / 2 + rearSide * Math.max(width * .17, seatWidth + 6)
+      : left + width * player.position.x / 100;
     const ringY = top + (player.position.y - 12) / 78 * Math.max(0, bottom - top);
     const stripX = left + width * (player.seat + .5) / ordered.length;
     const insetX = left + seatWidth / 2;
     const targetX = lerp(row ? left + width * rowIndex / Math.max(1, seatCount) : ringX, stripX, landscape);
     const x = Math.max(insetX, Math.min(right - seatWidth / 2, targetX));
     const halfHeight = height / 2;
-    const minY = (row ? input.headerBottom : lerp(stageRect.top, input.headerBottom, landscape)) + halfHeight + 6;
+    const upperEdge = rear ? Math.max(zones.headerRect.bottom, input.notice?.bottom ?? 0)
+      : row ? input.headerBottom : lerp(stageRect.top, input.headerBottom, landscape);
+    const minY = upperEdge + halfHeight + 6;
     const maxY = stageRect.bottom - halfHeight;
     const blocked = seatObstacles.filter(box => box.left < x + seatWidth / 2 && box.right > x - seatWidth / 2);
-    const preferredY = lerp(row ? top : ringY, rowY, landscape);
+    const preferredY = rear ? stageRect.top - halfHeight - 6 : lerp(row ? top : ringY, rowY, landscape);
     const candidates = [Math.max(minY, Math.min(maxY, preferredY)),
       ...blocked.flatMap(box => [box.top - 4 - halfHeight, box.bottom + 4 + halfHeight])];
     candidates.sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
@@ -187,10 +195,10 @@ function computeSeats(input, zones, ordered, me) {
  * @returns {boolean} Whether table layout was recalculated.
  */
 export function updateTableLayout({ state, me, tableMotion, playOrigins, reducedMotion = false, drawHTMLCards,
-  feltBounds, force = false, spectating = !!state?.spectator, onLayoutSnapshot, onLayoutInvalidated }) {
+  feltBounds, centerKeepOut, force = false, spectating = !!state?.spectator, onLayoutSnapshot, onLayoutInvalidated }) {
   const table = $('.table');
   if (!table || !state) return false;
-  const input = layoutInputs(table, state, me, spectating, reducedMotion, feltBounds);
+  const input = layoutInputs(table, state, me, spectating, reducedMotion, feltBounds, centerKeepOut);
   if (!input || (!force && sameInputs(layouts.get(table), input))) return false;
   const { rect, safeArea, visualViewport, handExpanded, handPeeking, foresightActive, cards, played, host, canvas, canvasRect } = input;
   const zones = computeTableZones({ ...rect, safeArea, visualViewport, phase: state.phase, spectating, handExpanded,
@@ -215,15 +223,17 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   if (played && cards.length && ordered.length) {
     const done = ['trickEnd', 'roundEnd', 'finished'].includes(state.phase);
     const scope = `${state.round}:${state.completedTricks + (done ? 0 : 1)}`;
-    const geometry = [rect.left, rect.top, rect.width, rect.height, foresightActive, handExpanded, me,
+    const dial = mode === 'ring' ? input.centerKeepOut : null;
+    const geometry = [dial?.left, dial?.top, dial?.right, dial?.bottom, rect.left, rect.top, rect.width, rect.height, foresightActive, handExpanded, me,
       ...ordered.map(p => p.id)].join(':');
     const previous = trickLayout;
-    const reusable = previous?.scope === scope && previous.geometry === geometry && tableLayoutFits(previous.layout, area, obstacles);
+    const reusable = previous?.scope === scope && previous.geometry === geometry &&
+      tableLayoutFits(previous.layout, area, dial ? [...obstacles, dial] : obstacles);
     const preferredWidth = 112;
     // Keep compact landscape packing through the strip-to-ring transition.
     const adaptive = rect.width <= BREAKPOINTS.mobileMax || landscape >= .4;
-    layout = reusable ? previous.layout : (mode === 'ring' && !adaptive
-      ? tablePlaySlots(area, ordered, preferredWidth, false, obstacles) : null) ??
+    layout = reusable ? previous.layout : (mode === 'ring' && (dial || !adaptive)
+      ? tablePlaySlots(area, ordered, preferredWidth, false, obstacles, dial) : null) ??
       adaptiveTablePlaySlots(area, ordered, obstacles, preferredWidth) ??
       fitCompactTablePlaySlots(area, ordered, obstacles) ?? fitCompactTablePlaySlots(stageRect, ordered, obstacles);
     nextTrickLayout = { scope, geometry, layout };
@@ -244,7 +254,7 @@ export function updateTableLayout({ state, me, tableMotion, playOrigins, reduced
   }
   // TableLayoutSnapshot uses viewport CSS pixels for both renderers.
   // Its DOM identities and trick ownership let consumers reject stale anchors.
-  const snapshot = { table, host, canvas, canvasRect, tableRect: rect, zones, seats, layout, cards: anchors,
+  const snapshot = { table, host, canvas, canvasRect, tableRect: rect, zones, seats, centerKeepOut: input.centerKeepOut, layout, cards: anchors,
     trickPlayers: new Map(cards.map(({ id, player }) => [id, player])), viewer: me };
   const chatClearance = input.chatRect && Math.max(0, Math.min(rect.bottom - zones.keyboardInset, ...input.overlayDocks
     .filter(box => box.left < input.chatRect.right && box.right > input.chatRect.left && box.bottom > input.chatRect.top)
@@ -365,11 +375,11 @@ function writeForesight(table, input, zones, seats) {
 
 // Place optional ink after card packing. These badges must never shrink the playable area.
 const deckPositions = new WeakMap();
-export function positionFeltReadouts({ table, tableRect: frame, layout, seats, zones }, deck) {
+export function positionFeltReadouts({ table, tableRect: frame, layout, seats, zones, centerKeepOut }, deck) {
   const capsule = table.querySelector('.deck-count-capsule');
   const badges = [...table.querySelectorAll('.felt-seat-telemetry')];
   const area = zones.stageRect;
-  const obstacles = [...zones.stageObstacles, ...Array.from(seats.values(), s => s.rect),
+  const obstacles = [...zones.stageObstacles, centerKeepOut, ...Array.from(seats.values()).flatMap(s => [s.rect, s.detail]),
     ...Array.from(layout?.slots.values() ?? [], s => s.rect)].filter(Boolean);
   if (capsule) {
     data(capsule, 'positioned', !!deck);
@@ -385,22 +395,26 @@ export function positionFeltReadouts({ table, tableRect: frame, layout, seats, z
   }
   if (!badges.length || zones.mode !== 'ring' || frame.width <= 480) return;
   const cx = (area.left + area.right) / 2, cy = (area.top + area.bottom) / 2;
-  const rx = Math.min(area.width * .38, 390), ry = area.height * .42;
+  const rx = Math.min(area.width * .38, 390);
+  // Full three-card rows can fill a sector. Try the outer lip and then
+  // the gaps beside the dial before dropping a score on crowded tables.
+  const radii = centerKeepOut ? [.42, .47, .32, .22, .14, .10] : [.42];
   for (const badge of badges) {
     const angle = Number(badge.dataset.seat) * 2 * Math.PI / badges.length;
     let placed = false;
-    // Keep within the seat's sector, leaving clearance for the raised score.
-    for (const shift of [0, .14, -.14, .28, -.28, .42, -.42]) {
-      const x = cx - Math.sin(angle + shift) * rx, y = cy + Math.cos(angle + shift) * ry;
-      const box = tableRect(x - 40, y - 19, x + 40, y + 14);
-      if (box.left < area.left || box.top < area.top || box.right > area.right || box.bottom > area.bottom ||
-          obstacles.some(o => box.left < o.right + 4 && box.right > o.left - 4 &&
-            box.top < o.bottom + 4 && box.bottom > o.top - 4)) continue;
-      px(badge, '--felt-x', x - frame.left);
-      px(badge, '--felt-y', y - frame.top);
-      obstacles.push(box);
-      placed = true;
-      break;
+    search: for (const radius of radii) {
+      for (const shift of [0, .14, -.14, .28, -.28, .42, -.42]) {
+        const x = cx - Math.sin(angle + shift) * rx, y = cy + Math.cos(angle + shift) * area.height * radius;
+        const box = tableRect(x - 40, y - 19, x + 40, y + 14);
+        if (box.left < area.left || box.top < area.top || box.right > area.right || box.bottom > area.bottom ||
+            obstacles.some(o => box.left < o.right + 4 && box.right > o.left - 4 &&
+              box.top < o.bottom + 4 && box.bottom > o.top - 4)) continue;
+        px(badge, '--felt-x', x - frame.left);
+        px(badge, '--felt-y', y - frame.top);
+        obstacles.push(box);
+        placed = true;
+        break search;
+      }
     }
     data(badge, 'positioned', placed);
   }

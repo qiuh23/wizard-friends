@@ -5,7 +5,7 @@ import { TABLE_ASSETS, WizardTableAssets } from '../src/rendering/wizard-assets.
 import { createStudyBackdrop } from '../src/rendering/wizard-backdrop.mjs';
 import { createWizardEnvironment } from '../src/rendering/wizard-environment.mjs';
 import { createTableRipples } from '../src/rendering/wizard-effects.mjs';
-import { frameTableCamera, projectedFeltBounds } from '../src/rendering/table-framing.mjs';
+import { frameTableCamera, projectedFeltBounds, TABLE_DEPTH_SCALE, TABLE_FELT } from '../src/rendering/table-framing.mjs';
 import { adaptiveTablePlaySlots, computeTableZones, tablePlaySlots } from '../src/table-layout.js';
 import { readWizardGLB } from './fixtures/wizard-glb.mjs';
 
@@ -144,10 +144,10 @@ test('the four accent GLBs and their AO restore desktop transforms and retain bo
   assert.equal(await table.assets.load(), true);
   const group = table.scene.getObjectByName('WizardAccentProps');
   const expected = [
-    ['wizard_potion_tray', [5.35, .36, -.15], -.35, .60, .74],
-    ['wizard_ink_quill', [-5.35, .36, .05], .45, .65, .78],
-    ['wizard_astrolabe', [3.35, .36, -3.42], -.22, .62, .78],
-    ['wizard_scroll', [-3.25, .36, -3.45], .18, .64, .76],
+    ['wizard_potion_tray', [5.35, .36, -.15 * TABLE_DEPTH_SCALE], -.35, .60, .74],
+    ['wizard_ink_quill', [-5.35, .36, .05 * TABLE_DEPTH_SCALE], .45, .65, .78],
+    ['wizard_astrolabe', [3.35, .36, -3.42 * TABLE_DEPTH_SCALE], -.22, .62, .78],
+    ['wizard_scroll', [-3.25, .36, -3.45 * TABLE_DEPTH_SCALE], .18, .64, .76],
   ];
   assert.equal(group.children.length, 4);
   const { root, rings, core } = table.assets.astrolabe;
@@ -289,7 +289,9 @@ test('relief coins stay in the original layout envelope and the shared resources
   const table = await makeTable(t);
   const [coin] = table.coins.children, { geometry, material } = coin;
   assert.equal(table.coins.children.length, 7);
-  assert.deepEqual(table.coins.position.toArray(), [3.85, 0, 2.6]);
+  close(table.coins.position.x, 3.85);
+  close(table.coins.position.z, 2.6 * TABLE_DEPTH_SCALE);
+  close(table.coins.position.y + .3775 * table.coins.scale.y, TABLE_FELT.y);
   assert.equal(table.tableProps.find(entry => entry.group === table.coins).group, table.coins);
   assert.ok(table.coins.children.every(item => item.geometry === geometry && item.material === material));
   assert.equal(geometry.type, 'LatheGeometry');
@@ -389,7 +391,7 @@ test('viewer-relative stacks fit the felt outside the play circle and clear each
       previousAngle = angle;
       if (!index) assert.ok(Math.abs(p.x) < .02 && p.z > 2.9);
       // A conservative .17 radius includes all yaw and micro-offsets.
-      assert.ok(Math.abs(p.x) + .17 < 5.17 && Math.abs(p.z) + .17 < 3.25);
+      assert.ok(Math.abs(p.x) + .17 < 5.17 && Math.abs(p.z) + .17 < TABLE_FELT.halfDepth);
       assert.ok(Math.hypot(p.x, p.z) - .17 > 2.82);
       const stack = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(p.x, .57, p.z), new THREE.Vector3(.34, .46, .34));
       for (const obstacle of obstacles) assert.ok(!stack.intersectsBox(obstacle), JSON.stringify({ p, obstacle }));
